@@ -485,6 +485,18 @@ function admin_email(): string {
     $e = trim((string)(cfg()['admin_email'] ?? ''));
     return $e !== '' ? $e : 'roohpaulino555@gmail.com';
 }
+
+// Pedido nº 44 (URGENTE seguranca): SO o dono abre o admin. Dono = conta
+// comum logada cujo e-mail e EXATAMENTE o admin_email configurado.
+// Qualquer outra conta ou visitante NAO e dono, mesmo com a sessao antiga.
+function is_owner_user(): bool {
+    $u = current_user();
+    if (!$u) return false;
+    $ae = admin_email();
+    if ($ae === '') return false;
+    return mb_strtolower(trim((string)($u['email'] ?? ''))) === mb_strtolower($ae);
+}
+
 function admin_pass_hash(): string {
     return (string)(setting_get('admin_pass_hash') ?? '');
 }
@@ -515,6 +527,7 @@ function admin_clear_fails(): void {
     setting_set('admin_locked_until', '0');
 }
 function admin_session_ok(): bool {
+    if (!is_owner_user()) return false;
     if (empty($_SESSION['admin_ok']) || empty($_SESSION['admin_at'])) return false;
     if (time() - (int)$_SESSION['admin_at'] > 2 * 3600) {
         unset($_SESSION['admin_ok'], $_SESSION['admin_at']);
@@ -523,6 +536,7 @@ function admin_session_ok(): bool {
     return true;
 }
 function admin_session_start(): void {
+    if (!is_owner_user()) return;
     session_regenerate_id(true);
     $_SESSION['admin_ok'] = true;
     $_SESSION['admin_at'] = time();
