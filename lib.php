@@ -136,6 +136,13 @@ function db(): PDO {
             $pdo->exec("UPDATE groups_whats SET free_expires_at = datetime(created_at, '+1 day') WHERE free_expires_at IS NULL AND status='approved'");
         }
     } catch (Throwable $e) { /* backfill tenta de novo na proxima carga */ }
+    // Migracao pedido nº 37 (decisao do dono em 2026-12-22): grupos GARIMPADOS
+    // ficam FIXOS no site, SEM o prazo de 24h do gratis normal. Fixa os que ja
+    // estao cadastrados (as duas levas, 63 grupos): vencimento gratis vira a
+    // data fixa distante e qualquer marca de expirado e limpa, pra eles
+    // seguirem visiveis no feed, nas categorias e na busca. Grupo gratis de
+    // cadastro normal (source diferente de 'garimpado') NAO e tocado aqui.
+    try { $pdo->exec("UPDATE groups_whats SET free_expires_at = '9999-12-31 23:59:59', expired_at = NULL WHERE source = 'garimpado' AND status = 'approved'"); } catch (Throwable $e) { /* segue */ }
     return $pdo;
 }
 
@@ -713,7 +720,14 @@ function bump(string $kind): void {
 // grupo e botao Entrar. So continua visivel quem esta PAGO, pelo prazo do
 // plano (highlight_until: 7/20/30 dias). Pagar apos o gratis vencer faz o
 // grupo voltar pelo prazo do plano.
+function is_garimpado(array $g): bool {
+    return ($g['source'] ?? '') === 'garimpado';
+}
+// Pedido nº 37: data fixa dos garimpados (sem prazo de 24h).
+function garimpado_fixed_until(): string { return '9999-12-31 23:59:59'; }
 function free_expires_ts(array $g): ?int {
+    // Pedido nº 37: garimpado e FIXO, nunca vence pelo dia gratis.
+    if (is_garimpado($g)) return strtotime(garimpado_fixed_until());
     if (!empty($g['free_expires_at'])) return strtotime($g['free_expires_at']);
     if (!empty($g['created_at'])) return strtotime($g['created_at']) + 86400;
     return null;
@@ -721,10 +735,14 @@ function free_expires_ts(array $g): ?int {
 function is_visible_on_site(array $g): bool {
     if (($g['status'] ?? '') !== 'approved') return false;
     if (is_highlight($g)) return true;
+    // Pedido nº 37: garimpado aprovado fica visivel sem prazo.
+    if (is_garimpado($g)) return true;
     $exp = free_expires_ts($g);
     return $exp !== null && $exp > time();
 }
 function free_countdown_text(array $g): string {
+    // Pedido nº 37: garimpado nao tem contagem regressiva do dia gratis.
+    if (is_garimpado($g)) return 'fixo no site';
     $exp = free_expires_ts($g);
     if ($exp === null) return '';
     $left = $exp - time();
@@ -758,7 +776,8 @@ function visible_sql(string $alias = ''): string {
     $now = date('Y-m-d H:i:s');
     $dayAgo = date('Y-m-d H:i:s', time() - 86400);
     $a = $alias !== '' ? $alias . '.' : '';
-    return "(($a" . "highlight_until IS NOT NULL AND {$a}highlight_until > '$now') OR ({$a}free_expires_at IS NOT NULL AND {$a}free_expires_at > '$now') OR ({$a}free_expires_at IS NULL AND {$a}created_at > '$dayAgo'))";
+    // Pedido nº 37: garimpado entra sempre (source='garimpado'), sem prazo.
+    return "(($a" . "highlight_until IS NOT NULL AND {$a}highlight_until > '$now') OR ({$a}source = 'garimpado') OR ({$a}free_expires_at IS NOT NULL AND {$a}free_expires_at > '$now') OR ({$a}free_expires_at IS NULL AND {$a}created_at > '$dayAgo'))";
 }
 function notify_owner_free(array $g, string $type, string $title, string $body): bool {
     $st = db()->prepare("SELECT u.id, u.email, u.name FROM users u JOIN groups_whats gw ON gw.user_id=u.id WHERE gw.id=?");
@@ -776,11 +795,13 @@ function notify_owner_free(array $g, string $type, string $title, string $body):
 }
 function process_free_expiry(int $limit = 100): int {
     $now = date('Y-m-d H:i:s');
-    $st = db()->prepare("SELECT * FROM groups_whats WHERE status='approved' ORDER BY free_expires_at ASC LIMIT " . (int)$limit);
+    // Pedido nº 37: garimpados ficam fora do processamento de expiracao do gratis.
+    $st = db()->prepare("SELECT * FROM groups_whats WHERE status='approved' AND (source IS NULL OR source != 'garimpado') ORDER BY free_expires_at ASC LIMIT " . (int)$limit);
     $st->execute();
     $n = 0;
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $g) {
         if (is_highlight($g)) continue;
+        if (is_garimpado($g)) continue;
         $exp = free_expires_ts($g);
         if ($exp === null) continue;
         if ($exp > time() && ($exp - time()) <= 6 * 3600 && empty($g['free_warned_at'])) {
@@ -1131,7 +1152,7 @@ function seed_garimpados(bool $probeLinks = true): int {
     }
     $inserted = 0;
     $now = date('Y-m-d H:i:s');
-    $freeUntil = date('Y-m-d H:i:s', time() + 86400); // pedido nº 5: gratis por 24h
+    $freeUntil = garimpado_fixed_until(); // pedido nº 37: garimpado FIXO, sem as 24h do gratis normal
     foreach (garimpados_data() as [$name, $cat, $url, $photo, $desc]) {
         $dup = $pdo->prepare("SELECT id, source FROM groups_whats WHERE invite_url = ? LIMIT 1");
         $dup->execute([$url]);
@@ -1237,7 +1258,7 @@ function seed_garimpados2(): array {
     }
     $inserted = 0; $skipped = 0;
     $now = date('Y-m-d H:i:s');
-    $freeUntil = date('Y-m-d H:i:s', time() + 86400); // gratis por 24h, igual a 1a leva
+    $freeUntil = garimpado_fixed_until(); // pedido nº 37: garimpado FIXO, sem as 24h do gratis normal
     foreach (garimpados2_data() as [$name, $cat, $url, $photo, $desc]) {
         $dup = $pdo->prepare("SELECT id, source FROM groups_whats WHERE invite_url = ? LIMIT 1");
         $dup->execute([$url]);
