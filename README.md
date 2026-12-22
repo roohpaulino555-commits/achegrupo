@@ -165,3 +165,8 @@ Sem Supabase. PHP + MySQL/SQLite, roda em hospedagem compartilhada.
 - Dados estruturados schema.org: WebSite + SearchAction e FAQPage na home, CollectionPage + BreadcrumbList nas categorias, WebPage + BreadcrumbList na página do grupo e Article nos guias.
 - Conteúdo: seção "Como funciona + FAQ" na home, texto próprio em cada categoria e 4 guias (`guides()` em lib.php): como entrar, como divulgar, como criar grupo e segurança.
 - Velocidade: imagens com loading lazy/decoding async e alt descritivo, gzip (mod_deflate) e cache de 30 dias para CSS/imagens no .htaccess.
+
+## Pedido nº 15 — Ilustrações no lugar de emojis + site bonito e organizado (2026-12-22)
+- TODOS os emojis da interface foram trocados por ícones SVG desenhados (`icon_svg()` em lib.php, traço único, cor do texto): ícones das 18 categorias + "Todas", selos (Destaque/Verificado/Link funcionando), barra inferior (Início/Categorias/Divulgar/Meu Painel), títulos de seção (Destaques/Em alta/Recentes/Resultados), avisos do painel (expirado, link quebrado, notificações, prorrogação expressa, carência de 7 dias) e estados vazios. Nenhum emoji restante no código das páginas (conferido por varredura + renderização local).
+- Revisão visual (opção 1 aprovada): CSS do pedido nº 15 em assets/style.css (?v=15) e embutido no layout — seções com respiro e títulos com ícone, grade de cartões uniformes (mesma altura, alinhados, nome/meta organizados), hero e categorias com círculos limpos, selos e botões alinhados com os ícones, estados vazios ilustrados com ícone grande, mobile-first.
+- Testado localmente (PHP + SQLite): home, categoria, página do grupo, busca vazia, painel (grupo pago e expirado), cadastro e login renderizando com os novos ícones e sem nenhum emoji.
