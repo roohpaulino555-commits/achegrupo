@@ -234,3 +234,29 @@ main,footer,.header-inner,.hero,.box,.grid,.card,.card-body,.seo-text{min-width:
 /* Pedido nº 30: tag NOVO nas primeiras 24h do grupo */
 .badge-new{display:inline-flex;align-items:center;background:#e02424;color:#fff;font-size:.75rem;font-weight:900;letter-spacing:.06em;border-radius:999px;padding:2px 9px;vertical-align:middle}
 .new-ribbon{position:absolute;top:10px;right:10px;display:inline-flex;align-items:center;background:#e02424;color:#fff;font-weight:900;font-size:.85rem;letter-spacing:.06em;padding:6px 13px;border-radius:999px;box-shadow:0 4px 12px rgba(0,0,0,.28);line-height:1}
+
+/* Pedido nº 31: grupos LADO A LADO em grade — foto REDONDA em cima e
+   quadradinho de informacoes embaixo (nome, cliques, botao Entrar no fim).
+   Mobile-first: 2 colunas no celular, 3 no tablet, 4 no desktop.
+   VIP/pago mantem o destaque MAIOR do nº 20 (2 colunas, dourado). */
+.grid{grid-template-columns:repeat(2,1fr);gap:12px;align-items:stretch}
+@media(min-width:640px){.grid{grid-template-columns:repeat(3,1fr);gap:14px}}
+@media(min-width:960px){.grid{grid-template-columns:repeat(4,1fr)}}
+.card-v3{flex-direction:column;align-items:stretch;gap:0;padding:14px 10px 10px;overflow:visible;text-align:center;height:100%}
+.card-round{position:relative;display:block;width:96px;height:96px;margin:0 auto;line-height:0;flex:none}
+.card-round-img{width:96px;height:96px;border-radius:50%;object-fit:cover;display:block;background:var(--soft);border:3px solid #e9fbf0;box-shadow:0 4px 14px rgba(6,61,36,.14)}
+.vip-ribbon-round{top:auto;bottom:-8px;left:50%;transform:translateX(-50%);font-size:.78rem;padding:5px 11px;white-space:nowrap}
+.new-ribbon-round{top:-4px;right:-14px;font-size:.72rem;padding:5px 10px}
+.card-info-box{margin-top:12px;background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:12px 10px;display:flex;flex-direction:column;gap:8px;flex:1}
+.card-v3 .card-main{display:block;text-align:center}
+.card-v3 .card-info h3{font-size:.98rem;white-space:normal;line-height:1.3}
+.card-v3 .card-stats{display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap;margin-top:4px;font-size:.82rem}
+.card-v3 .card-stats strong{color:#0a7a42}
+.card-v3 .link-line{justify-content:center}
+.btn-join-card{display:block;margin-top:auto;text-align:center;background:var(--green);color:#04331b;font-weight:800;font-size:.98rem;padding:13px 10px;border-radius:12px;text-decoration:none;box-shadow:0 4px 12px rgba(37,211,102,.35)}
+.btn-join-card:active{transform:scale(.99)}
+.card-vip-lg{grid-column:span 2}
+.card-vip-lg .card-round,.card-vip-lg .card-round-img{width:128px;height:128px}
+.card-vip-lg .card-info h3{font-size:1.12rem}
+.card-vip-lg .btn-join-card{font-size:1.08rem;padding:16px 12px}
+@media(max-width:380px){.grid{gap:9px}.card-round,.card-round-img{width:84px;height:84px}.card-vip-lg .card-round,.card-vip-lg .card-round-img{width:112px;height:112px}.btn-join-card{font-size:.92rem;padding:12px 8px}}
