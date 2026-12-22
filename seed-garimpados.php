@@ -7,6 +7,7 @@
 // duplica nem renova o dia gratis de quem ja venceu).
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
+internal_script_guard(); // pedido nº 35: seed nao fica aberto na web
 
 $marker = __DIR__ . '/data/garimpados-seeded.txt';
 if (file_exists($marker)) {

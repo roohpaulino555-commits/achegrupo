@@ -5,6 +5,7 @@ session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'httponly' => true, '
     'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')]);
 session_start();
 require __DIR__ . '/lib.php';
+security_headers(); // pedido nº 35: cabecalhos de seguranca em toda pagina
 $c = cfg();
 $p = $_GET['p'] ?? 'home';
 expire_highlights();
@@ -311,17 +312,26 @@ if ($p === 'entrar-conta') {
             try {
                 db()->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,?)")
                     ->execute([trim($_POST['name']), trim($_POST['email']), $hash, $isAdmin]);
+                session_regenerate_id(true); // pedido nº 35: sessao nova no cadastro
                 $_SESSION['uid'] = (int)db()->lastInsertId();
                 header('Location: ?p=painel'); exit;
             } catch (Throwable $e) { $err = 'Este e-mail já tem conta. Faça login.'; }
         } else {
-            $st = db()->prepare("SELECT * FROM users WHERE email=?");
-            $st->execute([trim($_POST['email'] ?? '')]);
-            $u = $st->fetch(PDO::FETCH_ASSOC);
-            if ($u && password_verify($_POST['password'] ?? '', $u['pass_hash'])) {
-                $_SESSION['uid'] = (int)$u['id']; header('Location: ?p=painel'); exit;
+            // Pedido nº 35: trava anti forca-bruta (5 erros = 15 min).
+            if (login_is_locked($_POST['email'] ?? '')) {
+                $err = 'Muitas tentativas erradas. Aguarde 15 minutos e tente de novo.';
+            } else {
+                $st = db()->prepare("SELECT * FROM users WHERE email=?");
+                $st->execute([trim($_POST['email'] ?? '')]);
+                $u = $st->fetch(PDO::FETCH_ASSOC);
+                if ($u && password_verify($_POST['password'] ?? '', $u['pass_hash'])) {
+                    login_clear_fails($_POST['email'] ?? '');
+                    session_regenerate_id(true); // pedido nº 35: sessao nova no login
+                    $_SESSION['uid'] = (int)$u['id']; header('Location: ?p=painel'); exit;
+                }
+                login_register_fail($_POST['email'] ?? '');
+                $err = 'E-mail ou senha incorretos.';
             }
-            $err = 'E-mail ou senha incorretos.';
         }
     }
     layout('Entrar — AcheGrupo', '<section class="box auth-box"><h1>Entrar</h1><p class="meta">Entre para divulgar e gerenciar seus grupos.</p>' . ($err ? '<p class="err">' . e($err) . '</p>' : '') . '<form method="post"><label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha<input name="password" type="password" required placeholder="Senha" autocomplete="current-password"></label><button class="btn big">Entrar</button></form>' . '<div class="auth-create"><p><strong>Ainda não tem conta?</strong></p><p class="meta">Crie sua conta grátis para divulgar seu grupo.</p><a class="btn btn-create" href="?p=criar-conta">Criar conta</a></div></section>');
@@ -329,7 +339,7 @@ if ($p === 'entrar-conta') {
 }
 if ($p === 'sair') { session_destroy(); header('Location: ?p=home'); exit; }
 
-if($p==='criar-conta'){$err='';if($_SERVER['REQUEST_METHOD']==='POST'){$hash=password_hash($_POST['password']??'',PASSWORD_DEFAULT);$isAdmin=(cfg()['admin_email']&&mb_strtolower(trim($_POST['email']??''))===mb_strtolower(cfg()['admin_email']))?1:0;try{db()->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,?)")->execute([trim($_POST['name']??''),trim($_POST['email']??''),$hash,$isAdmin]);$_SESSION['uid']=(int)db()->lastInsertId();header('Location: ?p=painel');exit;}catch(Throwable $e){$err='Este e-mail já tem conta. Faça login.';}}layout('Criar conta — AcheGrupo','<section class="box auth-box"><h1>Criar conta grátis</h1>'.($err?'<p class="err">'.e($err).'</p>':'').'<form method="post"><label>Seu nome<input name="name" required placeholder="Seu nome" autocomplete="name"></label><label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha<input name="password" type="password" required placeholder="Senha" autocomplete="new-password"></label><button class="btn big">Criar conta</button></form><p class="meta auth-alt">Já tem conta? <a href="?p=entrar-conta">Entrar</a></p></section>');exit;}// ---------- Cadastro de grupo em 2 etapas + banner obrigatorio + antifraude ----------
+if($p==='criar-conta'){$err='';if($_SERVER['REQUEST_METHOD']==='POST'){$hash=password_hash($_POST['password']??'',PASSWORD_DEFAULT);$isAdmin=(cfg()['admin_email']&&mb_strtolower(trim($_POST['email']??''))===mb_strtolower(cfg()['admin_email']))?1:0;try{db()->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,?)")->execute([trim($_POST['name']??''),trim($_POST['email']??''),$hash,$isAdmin]);session_regenerate_id(true);$_SESSION['uid']=(int)db()->lastInsertId();header('Location: ?p=painel');exit;}catch(Throwable $e){$err='Este e-mail já tem conta. Faça login.';}}layout('Criar conta — AcheGrupo','<section class="box auth-box"><h1>Criar conta grátis</h1>'.($err?'<p class="err">'.e($err).'</p>':'').'<form method="post"><label>Seu nome<input name="name" required placeholder="Seu nome" autocomplete="name"></label><label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha<input name="password" type="password" required placeholder="Senha" autocomplete="new-password"></label><button class="btn big">Criar conta</button></form><p class="meta auth-alt">Já tem conta? <a href="?p=entrar-conta">Entrar</a></p></section>');exit;}// ---------- Cadastro de grupo em 2 etapas + banner obrigatorio + antifraude ----------
 if ($p === 'cadastrar-grupo') {
     $u = current_user();
     if (!$u) { header('Location: ?p=entrar-conta'); exit; }

@@ -7,6 +7,7 @@
 // convite que falhar na revalidacao.
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
+internal_script_guard(); // pedido nº 35: seed nao fica aberto na web
 
 $marker = __DIR__ . '/data/garimpados2-seeded.txt';
 if (file_exists($marker)) {

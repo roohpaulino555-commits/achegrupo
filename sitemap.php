@@ -3,6 +3,7 @@ declare(strict_types=1);
 // Sitemap dinamico do AcheGrupo (Agente de SEO): home, categorias, guias e
 // grupos visiveis no ar. Servido em /sitemap.xml via regra no .htaccess.
 require __DIR__ . '/lib.php';
+security_headers(); // pedido nº 35
 header('Content-Type: application/xml; charset=UTF-8');
 header('Cache-Control: public, max-age=3600');
 $urls = [];

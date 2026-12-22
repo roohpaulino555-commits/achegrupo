@@ -8,9 +8,11 @@
 // anunciante na hora (pedido nº 3: painel + e-mail).
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
+internal_script_guard(); // pedido nº 35: cron nao fica aberto na web (so CLI ou chave cron_key)
 $ofertas = process_expiry_offers(200);
 expire_highlights();
 $avisos = process_free_expiry(200);
 $n = revalidate_due_links(200);
 $cliques = notify_daily_clicks(); // pedido nº 29: resumo diario de cliques pro sininho
-echo "ok revalidados=$n avisos_gratis=$avisos ofertas_pago=$ofertas avisos_cliques=$cliques\n";
+$backup = make_daily_backup(); // pedido nº 35: backup diario do banco (1x/dia)
+echo "ok revalidados=$n avisos_gratis=$avisos ofertas_pago=$ofertas avisos_cliques=$cliques backup=$backup\n";

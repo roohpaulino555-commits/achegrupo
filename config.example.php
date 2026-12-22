@@ -8,4 +8,5 @@ return [
     'db_pass' => '',
     'mp_access_token' => '',
     'admin_email' => '',
+    'cron_key' => '', // pedido nº 35: chave p/ rodar cron.php/seeds pela web (via CLI nao precisa)
 ];

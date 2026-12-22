@@ -10,18 +10,120 @@ function cfg(): array {
     return $c;
 }
 
+// ---------- Pedido nº 35: SEGURANCA contra hackers ----------
+// Cabecalhos de seguranca em TODA resposta dinamica + remove a assinatura
+// da versao do PHP. HSTS so sobre HTTPS (site forcado pra HTTPS no
+// .htaccess e na CDN da Hostinger).
+function security_headers(): void {
+    if (headers_sent()) return;
+    header_remove('X-Powered-By');
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: SAMEORIGIN');
+    header('Referrer-Policy: strict-origin-when-cross-origin');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+    header("Content-Security-Policy: default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-ancestors 'self'; base-uri 'self'; form-action 'self' https://www.mercadopago.com.br https://www.mercadopago.com");
+    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+        header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+    }
+}
+// Scripts internos (cron/seed/backup): so CLI, ou web com a chave cron_key
+// do config.php (comparacao em tempo constante). Sem chave configurada,
+// web fica fechado — o cron da Hostinger roda via CLI.
+function internal_script_guard(): void {
+    if (PHP_SAPI === 'cli') return;
+    $key = trim((string)(cfg()['cron_key'] ?? ''));
+    $given = (string)($_GET['key'] ?? ($_SERVER['HTTP_X_CRON_KEY'] ?? ''));
+    if ($key !== '' && $given !== '' && hash_equals($key, $given)) return;
+    http_response_code(403);
+    echo "forbidden\n";
+    exit;
+}
+// Trava de login de USUARIO (o admin ja tinha a dele, pedido nº 34):
+// 5 erros seguidos do mesmo e-mail+IP bloqueiam por 15 minutos.
+function login_throttle_key(string $email): string {
+    return hash('sha256', mb_strtolower(trim($email)) . '|' . (string)($_SERVER['REMOTE_ADDR'] ?? ''));
+}
+function login_is_locked(string $email): bool {
+    try {
+        $st = db()->prepare("SELECT locked_until FROM login_attempts WHERE throttle_key = ?");
+        $st->execute([login_throttle_key($email)]);
+        $v = $st->fetchColumn();
+        return $v !== false && (int)$v > time();
+    } catch (Throwable $e) { return false; }
+}
+function login_register_fail(string $email): void {
+    try {
+        $k = login_throttle_key($email);
+        $st = db()->prepare("SELECT fails FROM login_attempts WHERE throttle_key = ?");
+        $st->execute([$k]); $cur = $st->fetchColumn();
+        $fails = ($cur === false ? 0 : (int)$cur) + 1;
+        $locked = $fails >= 5 ? time() + 15 * 60 : 0;
+        if ($fails >= 5) $fails = 0;
+        $isMy = db()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+        $sql = $isMy
+            ? "INSERT INTO login_attempts (throttle_key, fails, locked_until) VALUES (?,?,?) ON DUPLICATE KEY UPDATE fails=VALUES(fails), locked_until=VALUES(locked_until)"
+            : "INSERT INTO login_attempts (throttle_key, fails, locked_until) VALUES (?,?,?) ON CONFLICT(throttle_key) DO UPDATE SET fails=excluded.fails, locked_until=excluded.locked_until";
+        db()->prepare($sql)->execute([$k, $fails, $locked]);
+    } catch (Throwable $e) { /* a trava nunca derruba o login */ }
+}
+function login_clear_fails(string $email): void {
+    try { db()->prepare("DELETE FROM login_attempts WHERE throttle_key = ?")->execute([login_throttle_key($email)]); } catch (Throwable $e) {}
+}
+// Backup diario do banco (pedido nº 35, item 8): chamado pelo cron.php,
+// roda no maximo 1x por dia (marcador), guarda em data/backups (pasta
+// negada pro navegador no .htaccess) e mantem os ultimos 7 dias.
+function make_daily_backup(): string {
+    try {
+        $dir = __DIR__ . '/data/backups';
+        if (!is_dir($dir)) mkdir($dir, 0775, true);
+        @file_put_contents($dir . '/.htaccess', "Require all denied\nDeny from all\n");
+        $marker = $dir . '/last-backup.txt';
+        if (file_exists($marker) && trim((string)file_get_contents($marker)) === date('Y-m-d')) return 'ja feito hoje';
+        $pdo = db();
+        $stamp = date('Y-m-d_His');
+        $isSqlite = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
+        if ($isSqlite) {
+            $src = __DIR__ . '/data/achegrupo.sqlite';
+            if (is_file($src)) @copy($src, $dir . '/backup-' . $stamp . '.sqlite');
+        }
+        $tables = $isSqlite
+            ? $pdo->query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")->fetchAll(PDO::FETCH_COLUMN)
+            : $pdo->query("SHOW TABLES")->fetchAll(PDO::FETCH_COLUMN);
+        $out = "-- AcheGrupo backup " . date('c') . "\n";
+        foreach ($tables as $t) {
+            $tq = '"' . str_replace('"', '', (string)$t) . '"';
+            $rows = $pdo->query("SELECT * FROM $tq")->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($rows as $r) {
+                $cols = implode(', ', array_map(fn($c) => '"' . str_replace('"', '', (string)$c) . '"', array_keys($r)));
+                $vals = implode(', ', array_map(fn($v) => $v === null ? 'NULL' : $pdo->quote((string)$v), array_values($r)));
+                $out .= "INSERT INTO $tq ($cols) VALUES ($vals);\n";
+            }
+        }
+        $file = $dir . '/backup-' . $stamp . '.sql.gz';
+        if (function_exists('gzencode')) file_put_contents($file, gzencode($out, 6)); else file_put_contents($dir . '/backup-' . $stamp . '.sql', $out);
+        file_put_contents($marker, date('Y-m-d'));
+        $files = glob($dir . '/backup-*') ?: [];
+        sort($files);
+        while (count($files) > 14) { @unlink(array_shift($files)); }
+        return 'ok';
+    } catch (Throwable $e) { return 'falhou'; }
+}
+
 function db(): PDO {
     static $pdo = null;
     if ($pdo !== null) return $pdo;
     $c = cfg();
     if (!empty($c['db_name'])) {
         $dsn = "mysql:host={$c['db_host']};dbname={$c['db_name']};charset=utf8mb4";
-        $pdo = new PDO($dsn, $c['db_user'], $c['db_pass'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $pdo = new PDO($dsn, $c['db_user'], $c['db_pass'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false]);
     } else {
         $dir = __DIR__ . '/data';
         if (!is_dir($dir)) mkdir($dir, 0775, true);
-        $pdo = new PDO('sqlite:' . $dir . '/achegrupo.sqlite', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        $pdo = new PDO('sqlite:' . $dir . '/achegrupo.sqlite', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false]);
     }
+    // Pedido nº 35: tabela da trava de login de usuario (login_attempts).
+    $pdo->exec("CREATE TABLE IF NOT EXISTS login_attempts (
+        throttle_key TEXT PRIMARY KEY, fails INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0)");
     $ai = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
         ? 'INT PRIMARY KEY AUTO_INCREMENT' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
     $pdo->exec("CREATE TABLE IF NOT EXISTS users (
@@ -351,6 +453,10 @@ function process_image_upload(array $file, string $kind): array {
     if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
         return ['ok' => false, 'error' => 'Arquivo inválido: envie uma imagem JPG, PNG ou WebP.'];
     }
+    // Pedido nº 35: teto de dimensoes (anti imagem-bomba de descompressao).
+    if ((int)$info[0] > 8000 || (int)$info[1] > 8000) {
+        return ['ok' => false, 'error' => 'Imagem grande demais nas dimensões (máximo 8000px por lado).'];
+    }
     $dir = __DIR__ . '/uploads';
     if (!is_dir($dir)) mkdir($dir, 0775, true);
     $name = $kind . '-' . bin2hex(random_bytes(8)) . '.jpg';
@@ -374,6 +480,10 @@ function process_image_upload(array $file, string $kind): array {
             imagecopyresampled($out, $src, 0, 0, $cx, $cy, $tw, $th, $cw, $chh);
             $saved = imagejpeg($out, $dest, 82);
             imagedestroy($src); imagedestroy($out);
+        } else {
+            // Pedido nº 35: GD nao decodificou = nao salva o arquivo bruto
+            // com nome .jpg (so imagem real re-encodada entra em uploads/).
+            return ['ok' => false, 'error' => 'Não foi possível processar essa imagem. Tente outra JPG, PNG ou WebP.'];
         }
     }
     if (!$saved) { $saved = move_uploaded_file($file['tmp_name'], $dest); }
@@ -1130,6 +1240,11 @@ function confirm_payment(int $paymentRowId, string $mpPaymentId): void {
     $st->execute([$paymentRowId]);
     $row = $st->fetch(PDO::FETCH_ASSOC);
     if (!$row || $row['status'] === 'approved') return; // idempotente
+    // Pedido nº 35 (item 7): o valor confirmado na API do MP precisa cobrir
+    // o valor cobrado na linha do pagamento — webhook/pagina de retorno
+    // nunca ativa destaque por valor menor nem por referencia trocada.
+    if (isset($pay['transaction_amount']) && (float)$pay['transaction_amount'] + 0.01 < (float)$row['amount']) return;
+    if (!empty($pay['external_reference']) && is_numeric($pay['external_reference']) && (int)$pay['external_reference'] !== $paymentRowId) return;
     db()->prepare("UPDATE payments SET status='approved', mp_payment_id=?, paid_at=? WHERE id=?")
         ->execute([$mpPaymentId, date('Y-m-d H:i:s'), $paymentRowId]);
     // Pedido nº 25: vale a duracao comprada (plan_hours gravado no checkout),
