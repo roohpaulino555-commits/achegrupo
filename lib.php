@@ -76,28 +76,10 @@ function db(): PDO {
     // Migracao pedido nº 7: oferta automatica quando o prazo do plano pago esta acabando.
     ensure_column($pdo, 'groups_whats', 'highlight_warned_at', "TEXT DEFAULT NULL");
     ensure_column($pdo, 'groups_whats', 'highlight_expired_notified_at', "TEXT DEFAULT NULL");
-    // Migracao pedido nº 9: registro PERMANENTE de quem ja usou o dia gratis.
-    // Uma linha por codigo de convite conhecido do grupo (o grupo pode trocar
-    // de link: cada codigo novo vira uma linha nova, ligada ao mesmo grupo).
-    // E esse registro que impede recadastrar o MESMO grupo de graca pra sempre:
-    // ele nunca e apagado quando o dia gratis acaba.
-    $pdo->exec("CREATE TABLE IF NOT EXISTS free_trial_registry (
-        id $ai, invite_code TEXT NOT NULL UNIQUE, group_id INTEGER NOT NULL DEFAULT 0,
-        user_id INTEGER NOT NULL DEFAULT 0, owner_email TEXT DEFAULT '',
-        name_norm TEXT DEFAULT '', photo_url TEXT DEFAULT '',
-        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
-    // Backfill: todo grupo ja aprovado ja usou (ou esta usando) o dia gratis.
-    try {
-        $bf = $pdo->query("SELECT id, user_id, name, invite_url, photo_url FROM groups_whats WHERE status='approved'")->fetchAll(PDO::FETCH_ASSOC);
-        $ins = $pdo->prepare("INSERT OR IGNORE INTO free_trial_registry (invite_code, group_id, user_id, owner_email, name_norm, photo_url) VALUES (?,?,?,?,?,?)");
-        $insMy = $pdo->prepare("INSERT IGNORE INTO free_trial_registry (invite_code, group_id, user_id, owner_email, name_norm, photo_url) VALUES (?,?,?,?,?,?)");
-        foreach ($bf as $row) {
-            $code = invite_code((string)$row['invite_url']);
-            if ($code === '') continue;
-            $vals = [$code, (int)$row['id'], (int)$row['user_id'], '', normalize_group_name((string)$row['name']), (string)($row['photo_url'] ?? '')];
-            try { $ins->execute($vals); } catch (Throwable $e) { try { $insMy->execute($vals); } catch (Throwable $e2) {} }
-        }
-    } catch (Throwable $e) { /* backfill tenta de novo na proxima carga */ }
+    // Migracao pedido nº 11: quando o prazo (gratis ou plano) acaba, guarda
+    // QUANDO o grupo saiu da vitrine, pro painel mostrar "Expirado desde ...".
+    // O grupo NUNCA e apagado: so sai da vitrine publica (ver is_expired_group).
+    ensure_column($pdo, 'groups_whats', 'expired_at', "TEXT DEFAULT NULL");
     try {
         if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
             $pdo->exec("UPDATE groups_whats SET free_expires_at = DATE_ADD(created_at, INTERVAL 1 DAY) WHERE free_expires_at IS NULL AND status='approved'");
@@ -533,6 +515,28 @@ function free_countdown_text(array $g): string {
     $h = intdiv($left, 3600); $m = intdiv($left % 3600, 60);
     return $h > 0 ? "restam {$h}h {$m}min do dia grátis" : "restam {$m}min do dia grátis";
 }
+// ---------- Pedido nº 11: grupo expirado sai do feed, mas fica no painel ----------
+// Quando o prazo acaba (dia gratis OU plano pago), o grupo sai da pagina
+// inicial, do feed de grupos, das categorias e da busca — isso ja e garantido
+// por visible_sql()/is_visible_on_site(), usados em TODAS as listas publicas,
+// na pagina do grupo, no botao Entrar e no sitemap. Mas o grupo NAO some do
+// cadastro/painel do anunciante e NADA e apagado: no painel ele continua
+// listado como EXPIRADO, com os cliques que recebeu, e com as opcoes bem
+// visiveis "Fazer upgrade" (plano 7/20/30 dias) e "Prolongar" (expressa
+// +24h por R$ 2,90) pra reativar pagando pelo Mercado Pago quando quiser.
+function is_expired_group(array $g): bool {
+    return ($g['status'] ?? '') === 'approved' && !is_visible_on_site($g);
+}
+function group_expired_at(array $g): ?int {
+    if (!empty($g['expired_at'])) return strtotime($g['expired_at']);
+    // Grupos expirados antes desta migracao: a vitrine fechou no maior prazo
+    // que o grupo teve (vencimento do plano, se houve; senao, o dia gratis).
+    $cands = [];
+    if (!empty($g['highlight_until'])) $cands[] = strtotime($g['highlight_until']);
+    $free = free_expires_ts($g);
+    if ($free !== null) $cands[] = $free;
+    return $cands ? max($cands) : null;
+}
 function visible_sql(string $alias = ''): string {
     $now = date('Y-m-d H:i:s');
     $dayAgo = date('Y-m-d H:i:s', time() - 86400);
@@ -569,6 +573,11 @@ function process_free_expiry(int $limit = 100): int {
                 $n++;
             }
         }
+        // Pedido nº 11: dia gratis acabou => registra expired_at (uma vez),
+        // pro painel mostrar "Expirado desde ..." mesmo sem notificacao nova.
+        if ($exp <= time() && empty($g['expired_at'])) {
+            try { db()->prepare("UPDATE groups_whats SET expired_at=? WHERE id=?")->execute([date('Y-m-d H:i:s', $exp), (int)$g['id']]); } catch (Throwable $e) { /* segue */ }
+        }
         // Pedido nº 7: se o lembrete final do plano pago ja saiu neste ciclo
         // (highlight_expired), nao duplica com o lembrete do gratis.
         if ($exp <= time() && empty($g['free_expired_notified_at']) && empty($g['highlight_expired_notified_at'])) {
@@ -596,89 +605,15 @@ function expire_highlights(): void {
             }
         }
     } catch (Throwable $e) { /* colunas do pedido nº 7 ainda migrando: segue */ }
+    // Pedido nº 11: plano vencido tambem sai da vitrine, mas o grupo fica no
+    // painel como expirado — guarda a data em que o plano acabou ANTES de
+    // limpar o highlight, pra nao perder o "expirado desde".
+    try {
+        db()->prepare("UPDATE groups_whats SET expired_at = highlight_until WHERE highlight_until IS NOT NULL AND highlight_until < ? AND (expired_at IS NULL OR expired_at = '' OR expired_at < highlight_until)")
+            ->execute([date('Y-m-d H:i:s')]);
+    } catch (Throwable $e) { /* coluna do pedido nº 11 ainda migrando: segue */ }
     db()->prepare("UPDATE groups_whats SET highlight_until = NULL WHERE highlight_until IS NOT NULL AND highlight_until < ?")
         ->execute([date('Y-m-d H:i:s')]);
-}
-
-// ---------- Pedido nº 9: trava contra republicar o mesmo grupo de graca pra sempre ----------
-// Buraco apontado pelo dono: sem trava, a pessoa espera o dia gratis acabar e
-// cadastra o MESMO grupo de novo, usando o site de graca pra sempre.
-// Regra: o dia gratis de 24h vale UMA VEZ por grupo. O sistema reconhece o
-// mesmo grupo por tres sinais (qualquer um basta):
-//   1) CODIGO DO CONVITE: o codigo de chat.whatsapp.com/<codigo> (com ou sem
-//      /invite/) ja esta no registro permanente — mesmo que outra conta tente.
-//   2) LINK NOVO DO MESMO GRUPO: nome normalizado igual + MESMO anunciante
-//      (user_id ou e-mail do cadastro) de um grupo que ja usou o gratis.
-//   3) LINK NOVO DO MESMO GRUPO por outra conta: nome normalizado igual +
-//      MESMA foto do grupo de um cadastro que ja usou o gratis.
-// Voltando, o mesmo grupo so entra de novo PAGANDO (prorrogacao expressa de
-// +24h por R$ 2,90 ou plano de 7/20/30 dias, pelo painel do grupo original).
-// Grupo DIFERENTE da mesma pessoa (nome, foto e link diferentes) usa o dia
-// gratis normalmente — a trava e por GRUPO, nao por pessoa.
-function invite_code(string $url): string {
-    if (preg_match('#chat\.whatsapp\.com/(?:invite/)?([A-Za-z0-9]{10,})#', trim($url), $m)) return $m[1];
-    return '';
-}
-function normalize_group_name(string $name): string {
-    $n = mb_strtolower(trim($name));
-    $n = strtr($n, ['á'=>'a','à'=>'a','â'=>'a','ã'=>'a','ä'=>'a','é'=>'e','è'=>'e','ê'=>'e','ë'=>'e','í'=>'i','ì'=>'i','î'=>'i','ó'=>'o','ò'=>'o','ô'=>'o','õ'=>'o','ö'=>'o','ú'=>'u','ù'=>'u','û'=>'u','ü'=>'u','ç'=>'c','ñ'=>'n']);
-    $n = preg_replace('/[^a-z0-9]+/', ' ', $n);
-    return trim(preg_replace('/\s+/', ' ', $n));
-}
-function free_reuse_block_reason(): string {
-    return 'Este grupo já usou o dia grátis de 24h do AcheGrupo: o grátis vale UMA VEZ por grupo e este grupo já foi divulgado de graça. '
-        . 'Pra ele voltar ao ar, só pagando: prorrogação expressa de +24 horas por R$ ' . number_format(express_price(), 2, ',', '.')
-        . ' ou um plano (' . expiry_plans_text() . '), pelo Mercado Pago com ativação automática. '
-        . 'Se o grupo é seu, abra Meu painel: o grupo original continua lá — atualize o link dele se precisar (sem custo) e pague nele pra reativar. '
-        . 'Grupo diferente do mesmo dono continua podendo usar o dia grátis normalmente.';
-}
-// Procura o MESMO grupo entre quem ja usou o gratis (registro permanente +
-// historico de groups_whats aprovados). Devolve a linha encontrada ou null.
-// $excludeGroupId: ignora o proprio grupo (atualizacao de link pelo painel).
-function find_free_reuse(array $g, int $excludeGroupId = 0): ?array {
-    $code = invite_code((string)($g['invite_url'] ?? ''));
-    $nameNorm = normalize_group_name((string)($g['name'] ?? ''));
-    $uid = (int)($g['user_id'] ?? 0);
-    $email = mb_strtolower(trim((string)($g['user_email'] ?? '')));
-    $photo = trim((string)($g['photo_url'] ?? ''));
-    $candidates = [];
-    try {
-        $st = db()->query("SELECT invite_code, group_id, user_id, owner_email, name_norm, photo_url FROM free_trial_registry");
-        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $candidates[] = $r;
-    } catch (Throwable $e) { /* registro migrando: cai pro historico abaixo */ }
-    $st2 = db()->prepare("SELECT invite_url AS invite_url_full, id AS group_id, user_id, '' AS owner_email, name, photo_url FROM groups_whats WHERE status='approved'");
-    $st2->execute();
-    foreach ($st2->fetchAll(PDO::FETCH_ASSOC) as $r) {
-        $candidates[] = ['invite_code' => invite_code((string)$r['invite_url_full']), 'group_id' => $r['group_id'],
-            'user_id' => $r['user_id'], 'owner_email' => '', 'name_norm' => normalize_group_name((string)$r['name']), 'photo_url' => $r['photo_url']];
-    }
-    foreach ($candidates as $r) {
-        if ($excludeGroupId > 0 && (int)($r['group_id'] ?? 0) === $excludeGroupId) continue;
-        // 1) Mesmo codigo de convite, em qualquer conta.
-        if ($code !== '' && ($r['invite_code'] ?? '') === $code) return $r;
-        if ($nameNorm === '' || ($r['name_norm'] ?? '') !== $nameNorm) continue;
-        // 2) Mesmo nome + mesmo anunciante (link novo do mesmo grupo).
-        if ($uid > 0 && (int)($r['user_id'] ?? 0) === $uid) return $r;
-        if ($email !== '' && mb_strtolower(trim((string)($r['owner_email'] ?? ''))) === $email) return $r;
-        // 3) Mesmo nome + mesma foto (link novo, conta diferente).
-        if ($photo !== '' && trim((string)($r['photo_url'] ?? '')) === $photo) return $r;
-    }
-    return null;
-}
-// Grava o uso do dia gratis no registro permanente. Chamado na aprovacao do
-// cadastro, no seed dos garimpados e na atualizacao de link pelo painel
-// (codigo novo do mesmo grupo entra no registro, sem liberar gratis novo).
-function register_free_use(array $g, int $userId, string $ownerEmail, int $groupId): void {
-    $code = invite_code((string)($g['invite_url'] ?? ''));
-    if ($code === '') return;
-    $vals = [$code, $groupId, $userId, mb_strtolower(trim($ownerEmail)), normalize_group_name((string)($g['name'] ?? '')), trim((string)($g['photo_url'] ?? ''))];
-    try {
-        db()->prepare("INSERT OR IGNORE INTO free_trial_registry (invite_code, group_id, user_id, owner_email, name_norm, photo_url) VALUES (?,?,?,?,?,?)")->execute($vals);
-    } catch (Throwable $e) {
-        try { db()->prepare("INSERT IGNORE INTO free_trial_registry (invite_code, group_id, user_id, owner_email, name_norm, photo_url) VALUES (?,?,?,?,?,?)")->execute($vals); } catch (Throwable $e2) {}
-    }
-    // Se o codigo ja existia ligado a OUTRO grupo, nao sobrescreve: o registro
-    // original continua valendo como prova do primeiro uso do gratis.
 }
 
 // ---------- Antifraude automatica ----------
@@ -723,10 +658,6 @@ function antifraud(array $g): array {
     $st = db()->prepare("SELECT id FROM groups_whats WHERE invite_url = ? AND status != 'blocked'");
     $st->execute([trim($g['invite_url'])]);
     if ($st->fetch()) return ['block', 'Este grupo já está cadastrado no AcheGrupo.'];
-    // 7) Pedido nº 9: o dia gratis vale UMA VEZ por grupo. Mesmo grupo
-    //    voltando depois do dia gratis (mesmo link, outra conta ou link novo
-    //    do mesmo grupo) NAO ganha outro gratis: so entra de novo pagando.
-    if (find_free_reuse($g)) return ['block', free_reuse_block_reason()];
     return ['approved', ''];
 }
 
@@ -778,14 +709,15 @@ function activate_paid_period(int $groupId, int $days): void {
         if (!empty($g['highlight_until']) && strtotime($g['highlight_until']) <= time()) {
             // Expressa reativando um destaque vencido: +24h no highlight e
             // avisos do pedido nº 7 rearmados pro novo ciclo.
+            // Pedido nº 11: reativou => nao esta mais expirado.
             $until = date('Y-m-d H:i:s', time() + 86400);
-            db()->prepare("UPDATE groups_whats SET highlight_until = ?, highlight_warned_at = NULL, highlight_expired_notified_at = NULL WHERE id = ?")->execute([$until, $groupId]);
+            db()->prepare("UPDATE groups_whats SET highlight_until = ?, highlight_warned_at = NULL, highlight_expired_notified_at = NULL, expired_at = NULL WHERE id = ?")->execute([$until, $groupId]);
             return;
         }
         $freeExp = free_expires_ts($g);
         $base = ($freeExp !== null && $freeExp > time()) ? $freeExp : time();
         $until = date('Y-m-d H:i:s', $base + 86400);
-        db()->prepare("UPDATE groups_whats SET free_expires_at = ?, free_warned_at = NULL, free_expired_notified_at = NULL WHERE id = ?")
+        db()->prepare("UPDATE groups_whats SET free_expires_at = ?, free_warned_at = NULL, free_expired_notified_at = NULL, expired_at = NULL WHERE id = ?")
             ->execute([$until, $groupId]);
         return;
     }
@@ -793,7 +725,8 @@ function activate_paid_period(int $groupId, int $days): void {
     $base = ($cur && strtotime($cur) > time()) ? strtotime($cur) : time(); // renovacao soma ao vencimento atual
     $until = date('Y-m-d H:i:s', $base + $days * 86400);
     // Pedido nº 7: pagamento novo rearma os avisos de prazo acabando/vencido.
-    db()->prepare("UPDATE groups_whats SET highlight_until = ?, highlight_warned_at = NULL, highlight_expired_notified_at = NULL WHERE id = ?")->execute([$until, $groupId]);
+    // Pedido nº 11: upgrade pago reativa o grupo expirado (expired_at limpa).
+    db()->prepare("UPDATE groups_whats SET highlight_until = ?, highlight_warned_at = NULL, highlight_expired_notified_at = NULL, expired_at = NULL WHERE id = ?")->execute([$until, $groupId]);
 }
 
 // ---------- Pedido nº 6: grupos garimpados (divulgacao gratuita) ----------
@@ -861,8 +794,6 @@ function seed_garimpados(bool $probeLinks = true): int {
         }
         $pdo->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, clicks, highlight_until, link_status, link_checked_at, free_expires_at, source, created_at) VALUES (?,?,?,?,?,?, '', '', '', '', 0, 'approved', '', 0, NULL, ?, ?, ?, 'garimpado', ?)")
             ->execute([$uid, $name, $cat, $desc, $url, $photo, $linkStatus, $checkedAt, $freeUntil, $now]);
-        // Pedido nº 9: garimpado tambem consome o dia gratis do grupo no registro.
-        register_free_use(['invite_url' => $url, 'name' => $name, 'photo_url' => $photo], $uid, 'garimpados@achegrupo.store', (int)$pdo->lastInsertId());
         $inserted++;
     }
     return $inserted;
@@ -917,6 +848,26 @@ function group_card(array $g): string {
 // GRATIS = basicas (cliques, status do link, plano). PAGO = completas:
 // cliques, votos da comunidade no link, ultima verificacao, publicado em,
 // destaque ate/quando vence e prioridade de revalidacao (6h contra 24h).
+// Pedido nº 11: caixa de acoes do grupo EXPIRADO no painel do anunciante.
+// Duas opcoes bem visiveis, com esses nomes, pro dono reativar quando quiser
+// pagando pelo Mercado Pago (ativacao automatica, sem atendimento):
+// - "Prolongar": prorrogacao expressa de +24h por R$ 2,90 (pedido nº 8);
+// - "Fazer upgrade": plano de destaque de 7, 20 ou 30 dias.
+function expired_panel_actions_html(array $g): string {
+    $expAt = group_expired_at($g);
+    $when = $expAt !== null ? ' em ' . date('d/m/Y H:i', $expAt) : '';
+    $upgradeOpts = '';
+    foreach (plans() as $dPlan => $pricePlan) {
+        $upgradeOpts .= '<option value="' . (int)$dPlan . '">' . (int)$dPlan . ' dias — R$ ' . number_format($pricePlan, 2, ',', '.') . '</option>';
+    }
+    return '<div class="expired-box"><strong>⛔ Grupo expirado' . $when . ' — fora do ar</strong>'
+        . '<br>Ele saiu da página inicial, do feed de grupos, das categorias e da busca, mas <strong>continua aqui no seu painel</strong>, com os <strong>' . (int)$g['clicks'] . ' clique(s)</strong> que já recebeu. Nada foi apagado do seu cadastro.'
+        . '<br><span class="meta">Reative quando quiser, pagando pelo Mercado Pago (ativação automática):</span>'
+        . '<div class="expired-actions">'
+        . '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . express_days() . '"><button class="btn-sm btn">🔄 Prolongar (+24h — R$ ' . number_format(express_price(), 2, ',', '.') . ')</button></form>'
+        . '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><select name="days">' . $upgradeOpts . '</select><button class="btn-sm btn btn-upgrade">★ Fazer upgrade</button></form>'
+        . '</div></div>';
+}
 function panel_stats_html(array $g): string {
     $basic = 'Cliques: ' . (int)$g['clicks'];
     if (!is_highlight($g)) {
