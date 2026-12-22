@@ -44,7 +44,7 @@ function layout(string $title, string $body, array $seo = []): void {
         . '<main>' . $body . '</main>'
         . '<footer><p>AcheGrupo — encontre e divulgue grupos de WhatsApp. Adulto 18+ fica em área separada. Casa de aposta é bloqueada.</p>'
         . '<p><a href="' . e(site_base()) . '/guia/como-entrar-em-grupo-de-whatsapp/">Como entrar em um grupo</a> · <a href="' . e(site_base()) . '/guia/como-divulgar-grupo-de-whatsapp/">Como divulgar seu grupo</a> · <a href="' . e(site_base()) . '/guia/como-criar-grupo-de-whatsapp/">Como criar um grupo</a> · <a href="' . e(site_base()) . '/guia/seguranca-em-grupos-de-whatsapp/">Segurança em grupos</a> · <a href="' . e(site_base()) . '/sitemap.xml">Sitemap</a></p></footer>'
-        . '</body></html>';
+        . '<nav class="bottom-nav"><a href="' . e(site_base()) . '/"><span class="b-icon">🏠</span>Início</a><a href="' . e(site_base()) . '/?p=home"><span class="b-icon">▦</span>Categorias</a><a class="b-center" href="?p=cadastrar-grupo"><span class="b-icon">＋</span>Divulgar</a><a href="?p=painel"><span class="b-icon">👤</span>Meu Painel</a></nav></body></html>';
 }
 
 function fetch_groups(string $where, array $params, string $order, int $limit = 60): array {
@@ -88,12 +88,13 @@ if ($p === 'home') {
     if ($cat === 'Adulto 18+') { $where = 'is_adult = 1'; }
     elseif ($cat !== '') { $where .= ' AND category = ?'; $params[] = $cat; }
     if ($q !== '') { $where .= ' AND (name LIKE ? OR description LIKE ?)'; $params[] = "%$q%"; $params[] = "%$q%"; }
-    $cats = '<div class="chips"><a href="?p=home">Todas</a>';
-    foreach (categories() as $ct) $cats .= '<a href="' . e(category_url($ct)) . '">' . e($ct) . '</a>';
-    $cats .= '</div>';
+    $catIcons = ['Figurinhas'=>'😎','Amizade'=>'💕','Namoro'=>'❤️','Vagas de Emprego'=>'💼','Promoções e Cupons'=>'🏷️','Achadinhos'=>'🛍️','Vendas'=>'🛒','Esportes'=>'🏅','Futebol'=>'⚽','Jogos'=>'🎮','Tecnologia'=>'💻','Música'=>'🎵','Filmes e Séries'=>'🎬','Educação e Cursos'=>'🎓','Academia e Fitness'=>'🏋️','Cidades'=>'🏙️','Divulgação'=>'📣','Adulto 18+'=>'🔞'];
+    $cats = '<div class="chips cat-row"><a href="?p=home"><span class="cat-icon">✨</span><span>Todas</span></a>';
+        foreach (categories() as $ct) $cats .= '<a href="' . e(category_url($ct)) . '"><span class="cat-icon">' . ($catIcons[$ct] ?? '💬') . '</span><span>' . e($ct) . '</span></a>'; $cats .= '</div>';
     $heroH1 = ($cat !== '') ? 'Grupos de WhatsApp de ' . $cat : 'Encontre seu grupo de WhatsApp';
     $search = '<section class="hero"><h1>' . e($heroH1) . '</h1>'
         . '<form class="search" method="get"><input type="hidden" name="p" value="home">'
+        
         . '<input name="q" value="' . e($q) . '" placeholder="Buscar grupo..."><button class="btn">Buscar</button></form>' . $cats . '</section>';
     $list = function (string $title, array $rows) {
         if (!$rows) return '';
