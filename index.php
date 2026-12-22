@@ -6,9 +6,8 @@ $c = cfg();
 $p = $_GET['p'] ?? 'home';
 expire_highlights();
 
-function layout(string $title, string $body): void {
+function layout(string $title, string $body, array $seo = []): void {
     $u = current_user();
-    // Pedido nº 3: sininho com o numero de notificacoes nao lidas do anunciante.
     $bell = '';
     if ($u) {
         $n = unread_notifications_count((int)$u['id']);
@@ -17,14 +16,34 @@ function layout(string $title, string $body): void {
     $auth = $u
         ? '<a href="?p=painel">Meu painel' . $bell . '</a>' . ($u['is_admin'] ? '<a href="?p=admin">Admin</a>' : '') . '<a href="?p=sair">Sair</a>'
         : '<a href="?p=entrar-conta">Entrar</a><a class="btn-nav" href="?p=cadastrar-grupo">Divulgar meu grupo</a>';
+    $fullTitle = str_contains($title, 'AcheGrupo') ? $title : $title . ' · AcheGrupo';
+    $desc = $seo['description'] ?? 'Encontre grupos de WhatsApp por categoria, entre pelo link oficial de convite com link verificado ou divulgue o seu grupo grátis no AcheGrupo.';
+    $canonical = $seo['canonical'] ?? site_base() . '/';
+    $robots = $seo['robots'] ?? 'index,follow';
+    if (in_array($title, ['Meu painel','Admin','Sua conta','Divulgar meu grupo','Divulgar meu grupo — etapa 2','Pagamento','Erro'], true)) $robots = 'noindex,nofollow';
+    $ogImage = $seo['image'] ?? '';
+    $head = '<meta name="description" content="' . e($desc) . '">'
+        . '<meta name="robots" content="' . e($robots) . '">'
+        . '<link rel="canonical" href="' . e($canonical) . '">'
+        . '<meta name="theme-color" content="#128C7E">'
+        . '<meta property="og:type" content="website"><meta property="og:site_name" content="AcheGrupo">'
+        . '<meta property="og:locale" content="pt_BR">'
+        . '<meta property="og:title" content="' . e($fullTitle) . '">'
+        . '<meta property="og:description" content="' . e($desc) . '">'
+        . '<meta property="og:url" content="' . e($canonical) . '">'
+        . ($ogImage ? '<meta property="og:image" content="' . e($ogImage) . '">' : '')
+        . '<meta name="twitter:card" content="summary_large_image">'
+        . '<meta name="twitter:title" content="' . e($fullTitle) . '">'
+        . '<meta name="twitter:description" content="' . e($desc) . '">';
+    if (!empty($seo['schema'])) $head .= '<script type="application/ld+json">' . json_encode($seo['schema'], JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE) . '</script>';
     echo '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">'
         . '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        . '<title>' . e($title) . ' · AcheGrupo</title>'
-        . '<meta name="description" content="Encontre grupos de WhatsApp por categoria ou divulgue o seu. Destaque automático pelo Mercado Pago.">'
-        . '<link rel="stylesheet" href="assets/style.css"></head><body>'
-        . '<header><a class="brand" href="?p=home"><span class="dot">A</span>Ache<em>Grupo</em></a><nav>' . $auth . '</nav></header>'
+        . '<title>' . e($fullTitle) . '</title>' . $head
+        . '<link rel="stylesheet" href="' . e(site_base()) . '/assets/style.css"></head><body>'
+        . '<header><a class="brand" href="' . e(site_base()) . '/"><span class="dot">A</span>Ache<em>Grupo</em></a><nav>' . $auth . '</nav></header>'
         . '<main>' . $body . '</main>'
-        . '<footer>AcheGrupo — encontre e divulgue grupos de WhatsApp. Adulto 18+ fica em área separada. Casa de aposta é bloqueada.</footer>'
+        . '<footer><p>AcheGrupo — encontre e divulgue grupos de WhatsApp. Adulto 18+ fica em área separada. Casa de aposta é bloqueada.</p>'
+        . '<p><a href="' . e(site_base()) . '/guia/como-entrar-em-grupo-de-whatsapp/">Como entrar em um grupo</a> · <a href="' . e(site_base()) . '/guia/como-divulgar-grupo-de-whatsapp/">Como divulgar seu grupo</a> · <a href="' . e(site_base()) . '/guia/como-criar-grupo-de-whatsapp/">Como criar um grupo</a> · <a href="' . e(site_base()) . '/guia/seguranca-em-grupos-de-whatsapp/">Segurança em grupos</a> · <a href="' . e(site_base()) . '/sitemap.xml">Sitemap</a></p></footer>'
         . '</body></html>';
 }
 
@@ -35,6 +54,22 @@ function fetch_groups(string $where, array $params, string $order, int $limit = 
     return $st->fetchAll(PDO::FETCH_ASSOC);
 }
 
+if ($p === 'categoria') {
+    $catName = category_from_slug((string)($_GET['slug'] ?? ''));
+    if ($catName === null) { layout('Categoria não encontrada', '<section class="box"><h1>Categoria não encontrada</h1><p><a href="?p=home">Ver todas as categorias</a></p></section>', ['robots'=>'noindex,follow']); exit; }
+    $_GET['cat'] = $catName; $p = 'home';
+}
+if ($p === 'guia') {
+    $slug = (string)($_GET['slug'] ?? '');
+    $all = guides();
+    if (!isset($all[$slug])) { layout('Guia não encontrado', '<section class="box"><h1>Guia não encontrado</h1><p><a href="?p=home">Voltar ao início</a></p></section>', ['robots'=>'noindex,follow']); exit; }
+    [$gTitle,$gDesc,$gHtml] = $all[$slug];
+    $links = '';
+    foreach ($all as $gs => $gv) { if ($gs !== $slug) $links .= '<li><a href="' . e(site_base()) . '/guia/' . $gs . '/">' . e($gv[0]) . '</a></li>'; }
+    $schema = ['@context'=>'https://schema.org','@type'=>'Article','headline'=>$gTitle,'description'=>$gDesc,'inLanguage'=>'pt-BR','mainEntityOfPage'=>site_base().'/guia/'.$slug.'/','publisher'=>['@type'=>'Organization','name'=>'AcheGrupo','url'=>site_base().'/']];
+    layout($gTitle, '<article class="box seo-text"><h1>' . e($gTitle) . '</h1>' . $gHtml . '<h2>Continue aprendendo</h2><ul>' . $links . '</ul><p><a class="btn" href="?p=home">Encontrar grupos de WhatsApp</a></p></article>', ['description'=>$gDesc,'canonical'=>site_base().'/guia/'.$slug.'/','schema'=>$schema]);
+    exit;
+}
 if ($p === 'home') {
     process_free_expiry(20); // pedido nº 5: avisos de dia gratis acabando / grupo saiu do ar
     revalidate_due_links(2); // pedido nº 2: revalidacao periodica durante as visitas
@@ -53,9 +88,10 @@ if ($p === 'home') {
     elseif ($cat !== '') { $where .= ' AND category = ?'; $params[] = $cat; }
     if ($q !== '') { $where .= ' AND (name LIKE ? OR description LIKE ?)'; $params[] = "%$q%"; $params[] = "%$q%"; }
     $cats = '<div class="chips"><a href="?p=home">Todas</a>';
-    foreach (categories() as $ct) $cats .= '<a href="?p=home&cat=' . urlencode($ct) . '">' . e($ct) . '</a>';
+    foreach (categories() as $ct) $cats .= '<a href="' . e(category_url($ct)) . '">' . e($ct) . '</a>';
     $cats .= '</div>';
-    $search = '<section class="hero"><h1>Encontre seu grupo de WhatsApp</h1>'
+    $heroH1 = ($cat !== '') ? 'Grupos de WhatsApp de ' . $cat : 'Encontre seu grupo de WhatsApp';
+    $search = '<section class="hero"><h1>' . e($heroH1) . '</h1>'
         . '<form class="search" method="get"><input type="hidden" name="p" value="home">'
         . '<input name="q" value="' . e($q) . '" placeholder="Buscar grupo..."><button class="btn">Buscar</button></form>' . $cats . '</section>';
     $list = function (string $title, array $rows) {
@@ -81,7 +117,29 @@ if ($p === 'home') {
             . $list('Recentes', fetch_groups('is_adult=0', [], paid_first_order('created_at DESC'), 12));
         if (!str_contains($body, 'card')) $body .= '<section class="box"><p>Nenhum grupo publicado ainda. Seja o primeiro: <a href="?p=cadastrar-grupo">cadastre seu grupo grátis</a>.</p></section>';
     }
-    layout('Grupos de WhatsApp', $body);
+    if ($q !== '') {
+        layout('Busca por "' . $q . '" em grupos de WhatsApp', $body, ['robots'=>'noindex,follow','canonical'=>site_base().'/']);
+    } elseif ($cat !== '') {
+        $cs = category_seo($cat);
+        $body .= '<section class="box seo-text"><h2>Sobre grupos de WhatsApp de ' . e($cat) . '</h2><p>' . e($cs['intro']) . '</p>'
+            . '<p>Veja também: <a href="' . e(site_base()) . '/guia/como-entrar-em-grupo-de-whatsapp/">como entrar em um grupo de WhatsApp</a> e <a href="' . e(site_base()) . '/guia/como-divulgar-grupo-de-whatsapp/">como divulgar o seu grupo</a>.</p></section>';
+        $schema = ['@context'=>'https://schema.org','@type'=>'CollectionPage','name'=>$cs['title'],'description'=>$cs['description'],'url'=>category_url($cat),'inLanguage'=>'pt-BR',
+            'breadcrumb'=>['@type'=>'BreadcrumbList','itemListElement'=>[['@type'=>'ListItem','position'=>1,'name'=>'AcheGrupo','item'=>site_base().'/'],['@type'=>'ListItem','position'=>2,'name'=>'Grupos de WhatsApp de '.$cat,'item'=>category_url($cat)]]]];
+        layout($cs['title'], $body, ['description'=>$cs['description'],'canonical'=>category_url($cat),'schema'=>$schema,'robots'=> $cat==='Adulto 18+' ? 'noindex,follow' : 'index,follow']);
+    } else {
+        $faqHtml = '<section class="box seo-text"><h2>Como o AcheGrupo funciona</h2>'
+            . '<p>O AcheGrupo é um diretório de <strong>grupos de WhatsApp</strong>: quem procura encontra grupos por categoria — figurinhas, amizade, vagas de emprego, promoções, futebol, jogos e muito mais — e entra em 1 clique pelo link oficial de convite. Quem tem um grupo divulga grátis, passa pela análise antifraude e, se quiser ficar mais tempo e aparecer primeiro, destaca pelo Mercado Pago com ativação automática.</p>'
+            . '<h2>Perguntas frequentes sobre grupos de WhatsApp</h2>';
+        $faqSchema = [];
+        foreach (faq_home() as [$fq,$fa]) { $faqHtml .= '<h3>' . e($fq) . '</h3><p>' . e($fa) . '</p>'; $faqSchema[] = ['@type'=>'Question','name'=>$fq,'acceptedAnswer'=>['@type'=>'Answer','text'=>$fa]]; }
+        $faqHtml .= '<p>Leia também: <a href="' . e(site_base()) . '/guia/como-criar-grupo-de-whatsapp/">como criar um grupo de WhatsApp</a> e <a href="' . e(site_base()) . '/guia/seguranca-em-grupos-de-whatsapp/">segurança em grupos de WhatsApp</a>.</p></section>';
+        $body .= $faqHtml;
+        $schema = ['@context'=>'https://schema.org','@graph'=>[
+            ['@type'=>'WebSite','name'=>'AcheGrupo','url'=>site_base().'/','inLanguage'=>'pt-BR','potentialAction'=>['@type'=>'SearchAction','target'=>['@type'=>'EntryPoint','urlTemplate'=>site_base().'/?p=home&q={busca}'],'query-input'=>'required name=busca']],
+            ['@type'=>'FAQPage','mainEntity'=>$faqSchema],
+        ]];
+        layout('Grupos de WhatsApp: encontre, entre e divulgue o seu grupo', $body, ['description'=>'Encontre grupos de WhatsApp por categoria — figurinhas, amizade, emprego, promoções, futebol e mais — com link verificado, entre em 1 clique ou divulgue seu grupo grátis.','canonical'=>site_base().'/','schema'=>$schema]);
+    }
     exit;
 }
 
@@ -99,7 +157,7 @@ if ($p === 'grupo') {
     // Pedido nº 5: gratis vencido (e sem plano pago ativo) = grupo fora do ar.
     if (!is_visible_on_site($g)) { layout('Grupo fora do ar', '<section class="box"><h1>Este grupo saiu do ar</h1><p>O dia grátis de divulgação deste grupo acabou e ele não tem plano pago ativo. Quem é o dono pode reativar pelo painel, pagando um plano de destaque (7, 20 ou 30 dias) pelo Mercado Pago.</p><p><a href="?p=home">Ver outros grupos</a></p></section>'); exit; }
     $gold = is_highlight($g) ? '<span class="badge-gold">★ Destaque até ' . e(date('d/m/Y', strtotime($g['highlight_until']))) . '</span> <span class="badge-verified">✓ Verificado</span>' : '';
-    $banner = !empty($g['banner_url']) ? '<img class="banner-top" src="' . e($g['banner_url']) . '" alt="Banner do grupo">' : '';
+    $banner = !empty($g['banner_url']) ? '<img class="banner-top" src="' . e($g['banner_url']) . '" alt="Banner do grupo de WhatsApp ' . e($g['name']) . '" fetchpriority="high">' : '';
     $place = trim(($g['city'] ?? '') . (($g['city'] ?? '') && ($g['state'] ?? '') ? '/' : '') . ($g['state'] ?? ''));
     $rulesHtml = '';
     if (!empty($g['rules'])) {
@@ -133,7 +191,15 @@ if ($p === 'grupo') {
         foreach ($related as $rg) $body .= group_card($rg);
         $body .= '</div></section>';
     }
-    layout($g['name'], $body); exit;
+    $placeTxt = $place ? ' em ' . $place : '';
+    $gDesc = trim(mb_substr(preg_replace('/\s+/', ' ', (string)$g['description']), 0, 110));
+    $seoDesc = $g['name'] . ' é um grupo de WhatsApp de ' . $g['category'] . $placeTxt . '. ' . $gDesc . ' Entre pelo link oficial de convite, com link verificado no AcheGrupo.';
+    if (mb_strlen($seoDesc) > 300) $seoDesc = mb_substr($seoDesc, 0, 297) . '...';
+    $gSchema = ['@context'=>'https://schema.org','@type'=>'WebPage','name'=>$g['name'],'description'=>$seoDesc,'url'=>group_url($g),'inLanguage'=>'pt-BR',
+        'breadcrumb'=>['@type'=>'BreadcrumbList','itemListElement'=>[['@type'=>'ListItem','position'=>1,'name'=>'AcheGrupo','item'=>site_base().'/'],['@type'=>'ListItem','position'=>2,'name'=>'Grupos de WhatsApp de '.$g['category'],'item'=>category_url($g['category'])],['@type'=>'ListItem','position'=>3,'name'=>$g['name'],'item'=>group_url($g)]]],
+        'mainEntity'=>['@type'=>'Thing','name'=>$g['name'],'description'=>$g['description'],'category'=>$g['category']]];
+    $ogImg = !empty($g['banner_url']) ? (str_starts_with($g['banner_url'],'http') ? $g['banner_url'] : site_base().'/'.ltrim($g['banner_url'],'/')) : (!empty($g['photo_url']) && str_starts_with($g['photo_url'],'http') ? $g['photo_url'] : '');
+    layout($g['name'] . ' | Grupo de WhatsApp de ' . $g['category'] . $placeTxt, $body, ['description'=>$seoDesc,'canonical'=>group_url($g),'schema'=>$gSchema,'image'=>$ogImg,'robots'=> !empty($g['is_adult']) ? 'noindex,follow' : 'index,follow']); exit;
 }
 
 // Pedido nº 2: voto da comunidade sobre o link (funcionou ou nao).

@@ -1,0 +1,33 @@
+Options -Indexes
+DirectoryIndex index.php
+<FilesMatch "^(config\.php|config\.example\.php|lib\.php)$">
+  Require all denied
+</FilesMatch>
+<FilesMatch "\.sqlite$">
+  Require all denied
+</FilesMatch>
+
+# Agente de SEO: URLs amigaveis, sitemap dinamico, compressao e cache
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^sitemap\.xml$ sitemap.php [L]
+  RewriteRule ^categoria/([a-z0-9-]+)/?$ index.php?p=categoria&slug=$1 [L,QSA]
+  RewriteRule ^grupo/([0-9]+)-[a-z0-9-]*/$ index.php?p=grupo&id=$1 [L,QSA]
+  RewriteRule ^grupo/([0-9]+)/?$ index.php?p=grupo&id=$1 [L,QSA]
+  RewriteRule ^guia/([a-z0-9-]+)/?$ index.php?p=guia&slug=$1 [L,QSA]
+</IfModule>
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css application/javascript application/xml text/xml application/json
+</IfModule>
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresByType text/css "access plus 30 days"
+  ExpiresByType image/jpeg "access plus 30 days"
+  ExpiresByType image/png "access plus 30 days"
+  ExpiresByType image/webp "access plus 30 days"
+</IfModule>
+<IfModule mod_headers.c>
+  <FilesMatch "\.(css|jpg|jpeg|png|webp|svg)$">
+    Header set Cache-Control "public, max-age=2592000, immutable"
+  </FilesMatch>
+</IfModule>

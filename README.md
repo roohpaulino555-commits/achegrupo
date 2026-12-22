@@ -85,3 +85,11 @@ Sem atendimento, sem comprovante, sem ativação manual.
    o site também revalida de forma limitada durante as visitas.
 
 Sem Supabase. PHP + MySQL/SQLite, roda em hospedagem compartilhada.
+
+## SEO (Agente de SEO — rodada 2026-12-22)
+- Títulos/descrições únicos por página: home, cada categoria (`category_seo()` em lib.php), cada grupo (nome + categoria + cidade/UF + trecho da descrição) e guias; canonical, Open Graph/Twitter, robots (busca e área 18+ com noindex; painel/admin/conta com noindex).
+- URLs amigáveis via .htaccess: `/categoria/<slug>/`, `/grupo/<id>-<slug>/` e `/guia/<slug>/` (URLs antigas `?p=` continuam funcionando e apontam canonical para a amigável).
+- `sitemap.php` dinâmico servido em `/sitemap.xml` (home, 17 categorias públicas, 4 guias e grupos visíveis) + `robots.txt` com a linha do sitemap.
+- Dados estruturados schema.org: WebSite + SearchAction e FAQPage na home, CollectionPage + BreadcrumbList nas categorias, WebPage + BreadcrumbList na página do grupo e Article nos guias.
+- Conteúdo: seção "Como funciona + FAQ" na home, texto próprio em cada categoria e 4 guias (`guides()` em lib.php): como entrar, como divulgar, como criar grupo e segurança.
+- Velocidade: imagens com loading lazy/decoding async e alt descritivo, gzip (mod_deflate) e cache de 30 dias para CSS/imagens no .htaccess.

@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Disallow: /?p=painel
+Disallow: /?p=admin
+Disallow: /?p=entrar-conta
+Disallow: /?p=cadastrar-grupo
+Disallow: /?p=destacar
+Disallow: /?p=entrar&
+Disallow: /?p=entrar%26
+Disallow: /data/
+Disallow: /uploads/
+
+Sitemap: https://achegrupo.store/sitemap.xml

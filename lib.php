@@ -318,6 +318,62 @@ function categories(): array {
         'Educação e Cursos','Academia e Fitness','Cidades','Divulgação','Adulto 18+'];
 }
 
+
+// ---------- Agente de SEO (rodada 2026-12-22) ----------
+function site_base(): string { return rtrim(cfg()['site_url'] ?? 'https://achegrupo.store','/'); }
+function slugify(string $t): string {
+    $t = mb_strtolower(trim($t));
+    $map = ['á'=>'a','à'=>'a','â'=>'a','ã'=>'a','ä'=>'a','é'=>'e','è'=>'e','ê'=>'e','ë'=>'e','í'=>'i','ì'=>'i','î'=>'i','ó'=>'o','ò'=>'o','ô'=>'o','õ'=>'o','ö'=>'o','ú'=>'u','ù'=>'u','û'=>'u','ü'=>'u','ç'=>'c','ñ'=>'n','+'=>'mais'];
+    $t = strtr($t,$map);
+    $t = preg_replace('/[^a-z0-9]+/','-', $t);
+    return trim($t,'-');
+}
+function category_from_slug(string $slug): ?string { foreach(categories() as $c){ if(slugify($c)===$slug) return $c; } return null; }
+function category_url(string $c): string { return site_base().'/categoria/'.slugify($c).'/'; }
+function group_url(array $g): string { return site_base().'/grupo/'.(int)$g['id'].'-'.slugify($g['name']).'/'; }
+function category_seo(string $c): array {
+    $d = [
+     'Figurinhas'=>['Grupos de WhatsApp de Figurinhas: baixe e troque figurinhas todo dia','figurinhas novas para WhatsApp, pacotes de stickers, memes e figurinhas animadas para baixar, trocar e colecionar'],
+     'Amizade'=>['Grupos de WhatsApp de Amizade: conheça gente nova e faça amigos','grupos de amizade no WhatsApp para conversar, conhecer pessoas de todo o Brasil e fazer novas amizades todos os dias'],
+     'Namoro'=>['Grupos de WhatsApp de Namoro: encontre solteiros e solteiras','grupos de namoro e paquera no WhatsApp para conhecer solteiros, conversar e quem sabe encontrar um relacionamento'],
+     'Vagas de Emprego'=>['Grupos de WhatsApp de Vagas de Emprego: vagas novas todo dia','vagas de emprego divulgadas em grupos de WhatsApp: oportunidades, concursos, trabalho remoto e vagas na sua cidade'],
+     'Promoções e Cupons'=>['Grupos de WhatsApp de Promoções e Cupons: ofertas e desconto','promoções, cupons de desconto e achadinhos em grupos de WhatsApp: ofertas da Shopee, Amazon e lojas com preço baixo'],
+     'Achadinhos'=>['Grupos de WhatsApp de Achadinhos: produtos baratos e ofertas','achadinhos da internet em grupos de WhatsApp: produtos úteis, baratos e em oferta, selecionados todos os dias'],
+     'Vendas'=>['Grupos de WhatsApp de Vendas: compre, venda e desapegue','grupos de vendas no WhatsApp para comprar, vender, desapegar e anunciar produtos na sua região'],
+     'Esportes'=>['Grupos de WhatsApp de Esportes: notícias, jogos e debate','grupos de esportes no WhatsApp: notícias, resultados, debates e tudo sobre o seu esporte favorito'],
+     'Futebol'=>['Grupos de WhatsApp de Futebol: torcidas, notícias e resenha','grupos de futebol no WhatsApp: torcidas, notícias do seu time, resultados, memes e resenha da rodada'],
+     'Jogos'=>['Grupos de WhatsApp de Jogos: games, dicas e squads','grupos de jogos no WhatsApp para gamers: dicas, notícias, squads, trocas e conversa sobre games'],
+     'Tecnologia'=>['Grupos de WhatsApp de Tecnologia: notícias, dicas e ofertas tech','grupos de tecnologia no WhatsApp: notícias, dicas de celular e informática, ofertas tech e suporte'],
+     'Música'=>['Grupos de WhatsApp de Música: lançamentos, fãs e playlists','grupos de música no WhatsApp: lançamentos, playlists, fãs e conversa sobre seus artistas favoritos'],
+     'Filmes e Séries'=>['Grupos de WhatsApp de Filmes e Séries: dicas e lançamentos','grupos de filmes e séries no WhatsApp: dicas do que assistir, lançamentos, debates e indicações sem spoiler combinado'],
+     'Educação e Cursos'=>['Grupos de WhatsApp de Educação e Cursos: estudar junto','grupos de educação e cursos no WhatsApp: estudos, concursos, ENEM, cursos gratuitos e material compartilhado'],
+     'Academia e Fitness'=>['Grupos de WhatsApp de Academia e Fitness: treino e dieta','grupos de academia e fitness no WhatsApp: treinos, dieta, motivação e evolução com quem treina todo dia'],
+     'Cidades'=>['Grupos de WhatsApp de Cidades: notícias e vizinhos da sua cidade','grupos de WhatsApp da sua cidade: notícias locais, classificados, avisos e conversa entre moradores'],
+     'Divulgação'=>['Grupos de WhatsApp de Divulgação: divulgue e ganhe membros','grupos de divulgação no WhatsApp para trocar divulgação, ganhar membros e crescer seu grupo'],
+     'Adulto 18+'=>['Grupos de WhatsApp Adulto 18+: área separada para maiores','área adulto 18+ do AcheGrupo, separada e com confirmação de maioridade, para grupos destinados só a maiores de 18 anos'],
+    ];
+    [$title,$kw] = $d[$c] ?? ["Grupos de WhatsApp de $c: encontre e entre agora","grupos de WhatsApp de ".mb_strtolower($c)." para entrar pelo link oficial de convite"];
+    return ['title'=>$title,
+      'description'=>"Procurando $kw? No AcheGrupo você encontra grupos de WhatsApp de $c com link verificado, entra em 1 clique pelo convite oficial e também divulga o seu grupo grátis.",
+      'intro'=>"Nesta página você encontra os grupos de WhatsApp de $c publicados no AcheGrupo. Cada grupo passa por análise antifraude, tem o link de convite revalidado periodicamente e mostra o selo de link funcionando. Toque em Entrar para abrir o convite oficial no WhatsApp. Tem um grupo de $c? Divulgue grátis e alcance quem está procurando exatamente esse tema."];
+}
+function guides(): array {
+ return [
+  'como-entrar-em-grupo-de-whatsapp'=>['Como entrar em um grupo de WhatsApp pelo link de convite','Aprenda como entrar em grupo de WhatsApp pelo link: passo a passo no celular, o que fazer quando o link não funciona e como sair de um grupo.','<h2>Passo a passo para entrar pelo link</h2><p>1. Encontre o grupo que você quer no AcheGrupo, usando a busca ou as categorias. 2. Toque em <strong>Entrar</strong>: você é levado ao link oficial de convite (chat.whatsapp.com). 3. Na tela do WhatsApp, toque em <strong>Entrar no grupo</strong>. Pronto: você já é membro e pode ler as regras fixadas.</p><h2>O link não funcionou. E agora?</h2><p>Links podem ser revogados pelo dono do grupo, expirar ou o grupo pode lotar (máximo de 1.024 membros). No AcheGrupo cada grupo mostra o selo <strong>Link funcionando</strong> com a data da última verificação, e você pode avisar na página do grupo se o link falhar: o dono é notificado e o selo é atualizado sozinho.</p><h2>Como sair de um grupo</h2><p>Abra a conversa do grupo no WhatsApp, toque no nome do grupo no topo e depois em <strong>Sair do grupo</strong>. Você pode sair a qualquer momento, sem avisar ninguém além do registro na conversa.</p>'],
+  'como-divulgar-grupo-de-whatsapp'=>['Como divulgar seu grupo de WhatsApp e ganhar membros','Divulgue seu grupo de WhatsApp grátis no AcheGrupo: como cadastrar, passar na análise antifraude, usar o banner e destacar o grupo para ganhar membros mais rápido.','<h2>Divulgar grátis em 2 etapas</h2><p>No AcheGrupo, quem divulga cria uma conta grátis e cadastra o grupo em 2 etapas: primeiro cola o link de convite oficial (o site valida e busca nome e foto sozinho); depois envia o <strong>banner do grupo</strong> (imagem horizontal 2:1, obrigatória), escolhe a categoria e escreve a descrição com objetivo e regras.</p><h2>Análise antifraude automática</h2><p>Todo cadastro passa por análise automática: link válido, sem golpe ou spam. <strong>Casa de aposta é bloqueada</strong> e conteúdo adulto só entra na área 18+. Aprovado, o grupo fica no ar grátis por 1 dia (24 horas).</p><h2>Quer ficar mais tempo e aparecer primeiro?</h2><p>Com o destaque pago (7, 20 ou 30 dias, pelo Mercado Pago com ativação automática), seu grupo fica no ar pelo prazo do plano, aparece na faixa de Destaques da home, no topo da busca e da categoria, com selo dourado e cartão maior com banner.</p>'],
+  'como-criar-grupo-de-whatsapp'=>['Como criar um grupo de WhatsApp: passo a passo completo','Como criar grupo no WhatsApp passo a passo: criar, colocar foto e descrição, gerar o link de convite, definir admins e regras para o grupo crescer organizado.','<h2>Criando o grupo</h2><p>No WhatsApp, toque em nova conversa &gt; <strong>Novo grupo</strong>, escolha pelo menos um contato, defina o nome (até 100 caracteres), a foto e a descrição. Depois, em Dados do grupo &gt; Convidar via link, gere o <strong>link de convite</strong>: é esse link (chat.whatsapp.com/...) que você divulga no AcheGrupo.</p><h2>Regras que evitam bagunça</h2><p>Grupos que crescem têm regras claras desde o primeiro dia: proibido spam e links fora do tema, nada de conteúdo adulto fora de grupos 18+, respeito nas discussões e horários para divulgação, se houver. Escreva as regras na descrição: o AcheGrupo mostra as regras na página do seu grupo.</p><h2>Depois de criar, divulgue</h2><p>Grupo novo sem divulgação não ganha membros sozinho. Cadastre o link no AcheGrupo na categoria certa, com banner e descrição completa: é assim que quem pesquisa o tema no Google encontra o seu grupo.</p>'],
+  'seguranca-em-grupos-de-whatsapp'=>['Segurança em grupos de WhatsApp: como não cair em golpe','Dicas de segurança para grupos de WhatsApp: reconheça golpes de Pix, links falsos e promoções impossíveis, proteja seu número e denuncie grupos suspeitos.','<h2>Sinais de golpe</h2><p>Desconfie de promessa de dinheiro fácil, Pix em dobro, lucro garantido, promoção boa demais e pedido de código de verificação do WhatsApp. Nenhuma empresa séria pede sua senha ou código por mensagem.</p><h2>Proteja sua conta</h2><p>Ative a <strong>confirmação em duas etapas</strong> do WhatsApp (Ajustes &gt; Conta), limite quem vê sua foto de perfil e não compartilhe documentos ou dados bancários em grupos com desconhecidos.</p><h2>No AcheGrupo</h2><p>Todo grupo passa por análise antifraude antes de publicar, os links são revalidados periodicamente e qualquer visitante pode <strong>denunciar</strong> um grupo na página dele. Casa de aposta é bloqueada e conteúdo adulto fica em área separada 18+.</p>'],
+ ];
+}
+function faq_home(): array {
+ return [
+  ['Como entrar em um grupo de WhatsApp pelo AcheGrupo?','Encontre o grupo pela busca ou pela categoria, toque em Entrar e confirme na tela do WhatsApp. O botão usa o link oficial de convite (chat.whatsapp.com) de cada grupo.'],
+  ['Divulgar meu grupo é grátis?','Sim. O cadastro é grátis e, aprovado na análise antifraude, o grupo fica no ar por 1 dia (24 horas). Para continuar no ar e aparecer em destaque, há planos de 7, 20 e 30 dias pagos pelo Mercado Pago, com ativação automática.'],
+  ['Como sei se o link do grupo está funcionando?','Cada grupo mostra o selo Link funcionando com a data da última verificação. O site revalida os links periodicamente e a comunidade pode avisar na página do grupo quando um link falha.'],
+  ['Quais grupos não são aceitos?','Grupos de casa de aposta são bloqueados, assim como golpe e spam. Conteúdo adulto só é aceito na área separada Adulto 18+, com confirmação de maioridade.'],
+ ];
+}
+
 function plans(): array {
     return [7 => 9.90, 20 => 19.90, 30 => 29.90];
 }
@@ -514,18 +570,18 @@ function group_card(array $g): string {
     $photo = $g['photo_url'] ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
     if (is_highlight($g)) {
         $banner = !empty($g['banner_url'])
-            ? '<a href="?p=grupo&id=' . (int)$g['id'] . '"><img class="card-banner" src="' . e($g['banner_url']) . '" alt="Banner do grupo"></a>' : '';
+            ? '<a href="?p=grupo&id=' . (int)$g['id'] . '"><img class="card-banner" src="' . e($g['banner_url']) . '" alt="Banner do grupo de WhatsApp ' . e($g['name']) . '"></a>' : '';
         return '<article class="card card-paid">' . $banner
-            . '<div class="card-paid-body"><a class="card-main" href="?p=grupo&id=' . (int)$g['id'] . '">'
-            . '<img class="avatar avatar-lg" src="' . e($photo) . '" alt="">'
+            . '<div class="card-paid-body"><a class="card-main" href="' . e(group_url($g)) . '">'
+            . '<img class="avatar avatar-lg" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '">'
             . '<div class="card-info"><h3>' . e($g['name']) . '</h3>'
             . '<p class="meta">' . e($g['category']) . ' · ' . (int)$g['clicks'] . ' cliques</p>'
             . '<p class="link-line">' . link_badge($g, false)
             . '<span class="badge-gold">★ Destaque</span><span class="badge-verified">✓ Verificado</span></p></div></a>'
             . '<a class="btn-join" href="?p=entrar&id=' . (int)$g['id'] . '" rel="nofollow">Entrar</a></div></article>';
     }
-    return '<article class="card"><a class="card-main" href="?p=grupo&id=' . (int)$g['id'] . '">'
-        . '<img class="avatar" src="' . e($photo) . '" alt="">'
+    return '<article class="card"><a class="card-main" href="' . e(group_url($g)) . '">'
+        . '<img class="avatar" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '">'
         . '<div class="card-info"><h3>' . e($g['name']) . '</h3>'
         . '<p class="meta">' . e($g['category']) . ' · ' . (int)$g['clicks'] . ' cliques</p>'
         . '<p class="link-line">' . link_badge($g, false) . '</p></div></a>'
