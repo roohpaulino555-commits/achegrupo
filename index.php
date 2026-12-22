@@ -149,11 +149,11 @@ if ($p === 'home') {
         . '<form class="search" method="get"><input type="hidden" name="p" value="home">'
         
     . '<input name="q" value="' . e($q) . '" placeholder="Buscar grupo..."><button class="btn">Buscar</button></form>' . $cats . '</section>';
-    $list = function (string $title, array $rows, string $icon = '') {
+    $list = function (string $title, array $rows, string $icon = '', string $origin = 'inicial') {
         $titleIcon = $icon !== '' ? icon_svg($icon, 'ic ic-h2') . ' ' : '';
         if (!$rows) return '';
         $h = '<section><h2>' . $titleIcon . e($title) . '</h2><div class="grid">';
-        foreach ($rows as $g) $h .= group_card($g);
+        foreach ($rows as $g) $h .= group_card($g, $origin);
         return $h . '</div></section>';
     };
     if ($cat === 'Adulto 18+') {
@@ -163,7 +163,7 @@ if ($p === 'home') {
     if ($q !== '' || $cat !== '') {
         // Pedido nº 4: na busca e na categoria, pago sempre antes do gratis.
         $rows = fetch_groups($where, $params, paid_first_order('clicks DESC, created_at DESC'));
-        $body = $search . ($rows ? $list('Resultados', $rows, 'search') : '<section class="box empty-state">' . icon_svg('search', 'ic ic-empty') . '<p>Nenhum grupo encontrado aqui ainda.</p><p><a class="btn" href="?p=cadastrar-grupo">Cadastre o seu grátis</a></p></section>');
+        $body = $search . ($rows ? $list('Resultados', $rows, 'search', $q !== '' ? 'busca' : 'categoria') : '<section class="box empty-state">' . icon_svg('search', 'ic ic-empty') . '<p>Nenhum grupo encontrado aqui ainda.</p><p><a class="btn" href="?p=cadastrar-grupo">Cadastre o seu grátis</a></p></section>');
     } else {
         // Pedido nº 4: home e primeiras posicoes sao de quem paga.
         // - Destaques: SO pagos (destaque ativo).
@@ -246,7 +246,7 @@ if ($p === 'grupo') {
     if (!empty($_SESSION['link_flash'])) { $flash = '<p class="ok">' . e($_SESSION['link_flash']) . '</p>'; unset($_SESSION['link_flash']); }
     $joinBtn = $broken
         ? '<p class="err">Este link de convite não está funcionando no momento. O dono do grupo já pode atualizar o link pelo painel dele, sem custo.</p>'
-        : '<a class="btn big btn-join-xl" href="?p=entrar&id=' . (int)$g['id'] . '">Entrar no grupo</a>';
+        : '<a class="btn big btn-join-xl" href="?p=entrar&id=' . (int)$g['id'] . '&origem=grupo">Entrar no grupo</a>';
     $vote = '<div class="vote-box"><p class="meta">O link funcionou pra você? Ajude a manter o AcheGrupo atualizado:</p>'
         . '<form method="post" action="?p=link-voto"><input type="hidden" name="id" value="' . (int)$g['id'] . '">'
         . '<button class="btn-ghost" name="vote" value="broken">O link não funcionou</button> '
@@ -306,7 +306,7 @@ if ($p === 'grupo') {
     $related = fetch_groups('category = ? AND id != ? AND is_adult = ?', [$g['category'], (int)$g['id'], (int)$g['is_adult']], paid_first_order('clicks DESC'), 6);
     if ($related) {
         $body .= '<section><h2>Grupos relacionados</h2><div class="grid">';
-        foreach ($related as $rg) $body .= group_card($rg);
+        foreach ($related as $rg) $body .= group_card($rg, 'relacionados');
         $body .= '</div></section>';
     }
     $placeTxt = $place ? ' em ' . $place : '';
@@ -375,6 +375,7 @@ if ($p === 'entrar') {
     if ($url) {
         db()->prepare("UPDATE groups_whats SET clicks = clicks + 1 WHERE id=?")->execute([(int)$_GET['id']]);
         record_daily_stat((int)$_GET['id'], 'clicks'); // pedido nº 27: serie diaria da aba Analises
+        record_click_event($row, (string)($_GET['origem'] ?? 'direto')); // pedido nº 57: origem + hora do clique
         bump('click');
         header('Location: ' . $url); exit;
     }
@@ -1014,21 +1015,14 @@ if ($p === 'admin') {
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
         header('Pragma: no-cache'); header('Expires: 0');
-        $t56 = db()->query("SELECT kind, SUM(total) t FROM analytics GROUP BY kind")->fetchAll(PDO::FETCH_KEY_PAIR);
-        $gViews56 = (int)db()->query("SELECT COALESCE(SUM(views),0) FROM groups_whats")->fetchColumn();
-        $gClicks56 = (int)db()->query("SELECT COALESCE(SUM(clicks),0) FROM groups_whats")->fetchColumn();
-        $gImpr56 = 0; try { $gImpr56 = (int)db()->query("SELECT COALESCE(SUM(impressions),0) FROM groups_whats")->fetchColumn(); } catch (Throwable $e) {}
-        $rank56 = db()->query("SELECT id, name, category, status, invite_url, COALESCE(clicks,0) AS clicks, COALESCE(views,0) AS views, COALESCE(impressions,0) AS impressions FROM groups_whats ORDER BY clicks DESC, views DESC, name ASC")->fetchAll(PDO::FETCH_ASSOC);
-        foreach ($rank56 as &$r56) { $r56['id'] = (int)$r56['id']; $r56['clicks'] = (int)$r56['clicks']; $r56['views'] = (int)$r56['views']; $r56['impressions'] = (int)$r56['impressions']; $r56['detail_url'] = '?p=grupo&id=' . (int)$r56['id']; }
-        unset($r56);
-        $daily56 = db()->query("SELECT day, kind, total FROM analytics ORDER BY day DESC LIMIT 60")->fetchAll(PDO::FETCH_ASSOC);
-        $byDay56 = []; foreach ($daily56 as $d56) $byDay56[(string)$d56['day']][(string)$d56['kind']] = (int)$d56['total'];
-        $days56 = []; foreach ($byDay56 as $day56 => $k56) $days56[] = ['day' => date('d/m/Y', strtotime((string)$day56)), 'visits' => (int)($k56['visit'] ?? 0), 'clicks' => (int)($k56['click'] ?? 0)];
-        $visits56 = (int)($t56['visit'] ?? 0); $clicks56 = (int)($t56['click'] ?? 0);
-        echo json_encode(['ok' => true, 'updated_at' => date('d/m/Y H:i:s'), 'updated_time' => date('H:i:s'),
-            'totals' => ['visits' => $visits56, 'clicks' => $clicks56, 'group_views' => $gViews56, 'group_impressions' => $gImpr56, 'group_clicks' => $gClicks56,
-                'conversion' => $visits56 > 0 ? number_format(100 * $clicks56 / max(1, $visits56), 1, ',', '.') . '%' : '—'],
-            'daily' => $days56, 'ranking' => $rank56], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        // Pedido nº 57: endpoint unico das analises profundas (admin_analytics).
+        $ana57 = admin_analytics();
+        echo json_encode(['ok' => true, 'updated_at' => $ana57['updated_at'], 'updated_time' => $ana57['updated_time'],
+            'totals' => $ana57['totals'], 'daily' => $ana57['daily30'], 'daily30' => $ana57['daily30'],
+            'ranking' => $ana57['ranking_clicks'], 'ranking_clicks' => $ana57['ranking_clicks'], 'ranking_views' => $ana57['ranking_views'],
+            'by_category' => $ana57['by_category'], 'by_origin' => $ana57['by_origin'], 'click_events_total' => $ana57['click_events_total'],
+            'by_hour' => $ana57['by_hour'], 'growth' => $ana57['growth'], 'paid_free' => $ana57['paid_free'],
+            'reports_recent' => $ana57['reports_recent'], 'broken_recent' => $ana57['broken_recent']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
     // Trocar a senha (com a senha atual).
@@ -1219,37 +1213,96 @@ if ($p === 'admin') {
             . '<label>Repita a nova senha<input name="password2" type="password" required minlength="10" autocomplete="new-password"></label>'
             . '<p><button class="btn" type="submit" name="change_admin_pass" value="1">Trocar senha</button></p></form></details>';
     } elseif ($abaAdmin === 'analises') {
-        // Pedido nº 56: Analises AO VIVO + RANKING por cliques.
-        $daily = db()->query("SELECT day, kind, total FROM analytics ORDER BY day DESC LIMIT 60")->fetchAll(PDO::FETCH_ASSOC);
-        $byDay = []; foreach ($daily as $d) $byDay[$d['day']][$d['kind']] = (int)$d['total'];
-        $topViews = db()->query("SELECT name, views, clicks, impressions FROM groups_whats ORDER BY views DESC, clicks DESC LIMIT 10")->fetchAll(PDO::FETCH_ASSOC);
-        // Ranking COMPLETO (todos os grupos), do mais clicado pro menos.
-        $ranking = db()->query("SELECT id, name, category, status, invite_url, COALESCE(clicks,0) AS clicks, COALESCE(views,0) AS views, COALESCE(impressions,0) AS impressions FROM groups_whats ORDER BY clicks DESC, views DESC, name ASC")->fetchAll(PDO::FETCH_ASSOC);
-        $conv = ((int)($totals['visit'] ?? 0) > 0) ? number_format(100 * (int)($totals['click'] ?? 0) / max(1, (int)$totals['visit']), 1, ',', '.') . '%' : '—';
-        $h .= '<h2>Análises</h2>'
-            . '<p class="meta" id="anaUpdated">Última atualização: <strong>' . e(date('d/m/Y H:i:s')) . '</strong> · atualiza sozinho a cada 30 segundos, sem recarregar a página. <button class="btn-ghost" type="button" id="anaRefresh">Atualizar agora</button></p>'
+        // Pedido nº 57: ANALISES PROFUNDAS (complemento do nº 56, que ja tinha
+        // totais + ranking por cliques ao vivo). Tudo abaixo vem de
+        // admin_analytics() (lib.php): dados REAIS do proprio site, lidos do
+        // banco na hora. Atualiza sozinho a cada 30s pelo ajax=stats, com
+        // selo "atualizado as HH:MM". Origem/hora usam click_events (nº 57).
+        $ana = admin_analytics();
+        $daily30 = $ana['daily30'];
+        $maxDay = 1; foreach ($daily30 as $d) $maxDay = max($maxDay, (int)$d['views'], (int)$d['clicks'], (int)$d['visits']);
+        $pct = function ($v, $m) { return $m > 0 ? max(2, (int)round(100 * $v / $m)) : 0; };
+        $chartHtml = function (array $days) use ($maxDay, $pct) {
+            $h = '<div class="ana-chart" id="anaChart">';
+            foreach ($days as $d) {
+                $h .= '<div class="ana-col" title="' . e($d['day']) . ' — visitas ' . (int)$d['visits'] . ', visualizações ' . (int)$d['views'] . ', cliques ' . (int)$d['clicks'] . '">'
+                    . '<div class="ana-bars"><span class="ana-bar ana-bar-views" style="height:' . $pct((int)$d['views'], $maxDay) . '%"></span><span class="ana-bar ana-bar-clicks" style="height:' . $pct((int)$d['clicks'], $maxDay) . '%"></span></div>'
+                    . '<span class="ana-day">' . e($d['day']) . '</span></div>';
+            }
+            return $h . '</div>';
+        };
+        $h .= '<style>.ana-chart{display:flex;gap:3px;align-items:flex-end;height:170px;border:1px solid #edf0ee;border-radius:12px;padding:10px 8px 4px;background:#fbfdfb;overflow-x:auto}.ana-col{flex:1;min-width:22px;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end}.ana-bars{display:flex;gap:2px;align-items:flex-end;height:120px}.ana-bar{display:block;width:9px;border-radius:4px 4px 0 0;min-height:2px}.ana-bar-views{background:#8be0a8}.ana-bar-clicks{background:#0a7a42}.ana-day{font-size:.62rem;color:#5b6b62;white-space:nowrap}.ana-legend{font-size:.85rem;color:#44564c}.ana-dot{display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:middle}.bar-track{background:#eef2ef;border-radius:999px;height:9px;min-width:70px}.bar-fill{background:#0a7a42;border-radius:999px;height:9px}.hour-chart{display:flex;gap:2px;align-items:flex-end;height:110px;border:1px solid #edf0ee;border-radius:12px;padding:10px 8px 4px;background:#fbfdfb}.hour-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end}.hour-bar{width:100%;max-width:18px;background:#128C7E;border-radius:4px 4px 0 0;min-height:2px}.hour-lab{font-size:.6rem;color:#5b6b62}.src-box{border:1px solid #d7f2df;background:#f4faf6;border-radius:12px;padding:12px 14px;margin:10px 0}.src-box.host{border-color:#e2e8e5;background:#f7f8f7}</style>'
+            . '<h2>Análises</h2>'
+            . '<div class="src-box"><strong>Dados do site — tempo real</strong><br><span class="meta">Tudo nesta aba é medido pelo próprio AcheGrupo (visitas, visualizações, cliques, cadastros, denúncias e links), gravado na hora em que acontece e relido do banco a cada atualização.</span></div>'
+            . '<div class="src-box host"><strong>Dados da Hostinger — separados</strong><br><span class="meta">Visitas, origem de tráfego e desempenho medidos pelo painel da Hostinger NÃO ficam nesta aba: eles aparecem na área de Análises deste site na Central de Sites, lidos do painel da hospedagem. Aqui é só o movimento interno do site.</span></div>'
+            . '<p class="meta" id="anaUpdated">atualizado às <strong>' . e($ana['updated_time']) . '</strong> (' . e($ana['updated_at']) . ') · atualiza sozinho a cada 30 segundos, sem recarregar a página. <button class="btn-ghost" type="button" id="anaRefresh">Atualizar agora</button></p>'
             . '<div class="stat-cards">'
             . '<div class="stat-card"><strong id="anaVisits">' . (int)($totals['visit'] ?? 0) . '</strong><span>Visitas ao site</span></div>'
             . '<div class="stat-card"><strong id="anaClicks">' . (int)($totals['click'] ?? 0) . '</strong><span>Cliques em Entrar</span></div>'
             . '<div class="stat-card"><strong id="anaViews">' . $groupViews . '</strong><span>Visualizações de grupos</span></div>'
             . '<div class="stat-card"><strong id="anaImpressions">' . $groupImpressions . '</strong><span>Impressões de cartões</span></div>'
             . '<div class="stat-card"><strong id="anaGroupClicks">' . $groupClicks . '</strong><span>Cliques somados dos grupos</span></div>'
-            . '<div class="stat-card"><strong id="anaConv">' . $conv . '</strong><span>Cliques / visitas</span></div></div>'
-            . '<h2>Ranking de grupos por cliques</h2><p class="meta">Todos os grupos, do mais clicado pro menos clicado. Nome abre a página do grupo; o link é o convite cadastrado daquele grupo.</p>'
-            . '<div class="admin-wrap"><table class="admin-table"><tr><th>#</th><th>Grupo</th><th>Link</th><th>Categoria</th><th>Cliques</th><th>Vistas</th><th>Impressões</th></tr><tbody id="anaRankingBody">';
-        $pos56 = 0;
-        foreach ($ranking as $g) { $pos56++; $inv56 = (string)($g['invite_url'] ?? ''); $invShort56 = mb_strlen($inv56) > 42 ? mb_substr($inv56, 0, 42) . '…' : $inv56;
-            $h .= '<tr><td>' . $pos56 . 'º</td><td><a href="?p=grupo&id=' . (int)$g['id'] . '"><strong>' . e($g['name']) . '</strong></a></td><td>' . ($inv56 !== '' ? '<a href="' . e($inv56) . '" target="_blank" rel="noopener">' . e($invShort56) . '</a>' : '—') . '</td><td>' . e($g['category']) . '</td><td><strong>' . (int)$g['clicks'] . '</strong></td><td>' . (int)$g['views'] . '</td><td>' . (int)($g['impressions'] ?? 0) . '</td></tr>'; }
-        if (!$ranking) $h .= '<tr><td colspan="7">Nenhum grupo ainda.</td></tr>';
+            . '<div class="stat-card"><strong id="anaConv">' . $ana['totals']['conversion'] . '</strong><span>Cliques / visitas</span></div></div>'
+            // (8) Pagos x gratuitos
+            . '<h2>Destaques pagos x gratuitos</h2><div class="stat-cards" id="anaPaidFree">'
+            . '<div class="stat-card"><strong>' . (int)$ana['paid_free']['paid']['groups'] . '</strong><span>Grupos pagos ativos (destaque)</span></div>'
+            . '<div class="stat-card"><strong>' . number_format((int)$ana['paid_free']['paid']['clicks'], 0, ',', '.') . '</strong><span>Cliques dos pagos</span></div>'
+            . '<div class="stat-card"><strong>' . (int)$ana['paid_free']['free']['groups'] . '</strong><span>Grupos gratuitos ativos</span></div>'
+            . '<div class="stat-card"><strong>' . number_format((int)$ana['paid_free']['free']['clicks'], 0, ',', '.') . '</strong><span>Cliques dos gratuitos</span></div></div>'
+            // (1) Grafico por dia 7/30
+            . '<h2>Cliques e visualizações por dia</h2><p class="ana-legend"><span class="ana-dot" style="background:#8be0a8"></span> Visualizações de páginas de grupo &nbsp; <span class="ana-dot" style="background:#0a7a42"></span> Cliques em Entrar &nbsp; <button class="btn-ghost" type="button" id="anaDays7">7 dias</button> <button class="btn-ghost" type="button" id="anaDays30">30 dias</button></p>'
+            . $chartHtml($daily30)
+            . '<div class="admin-wrap"><table class="admin-table"><tr><th>Dia</th><th>Visitas</th><th>Visualizações</th><th>Cliques</th></tr><tbody id="anaDailyBody">';
+        foreach (array_reverse($daily30) as $d) $h .= '<tr><td>' . e($d['day']) . '</td><td>' . (int)$d['visits'] . '</td><td>' . (int)$d['views'] . '</td><td>' . (int)$d['clicks'] . '</td></tr>';
+        if (!$daily30) $h .= '<tr><td colspan="4">Nenhum dado ainda.</td></tr>';
         $h .= '</tbody></table></div>'
-            . '<h2>Visitas e cliques por dia (últimos dias)</h2><div class="admin-wrap"><table class="admin-table"><tr><th>Dia</th><th>Visitas</th><th>Cliques</th></tr><tbody id="anaDailyBody">';
-        foreach ($byDay as $day => $kinds) $h .= '<tr><td>' . e(date('d/m/Y', strtotime((string)$day))) . '</td><td>' . (int)($kinds['visit'] ?? 0) . '</td><td>' . (int)($kinds['click'] ?? 0) . '</td></tr>';
-        if (!$byDay) $h .= '<tr><td colspan="3">Nenhum dado de visitas/cliques ainda.</td></tr>';
-        $h .= '</tbody></table></div><h2>Grupos mais vistos</h2><div class="admin-wrap"><table class="admin-table"><tr><th>Grupo</th><th>Vistas</th><th>Cliques</th><th>Impressões</th></tr>';
-        foreach ($topViews as $g) $h .= '<tr><td>' . e($g['name']) . '</td><td>' . (int)$g['views'] . '</td><td>' . (int)$g['clicks'] . '</td><td>' . (int)($g['impressions'] ?? 0) . '</td></tr>';
-        if (!$topViews) $h .= '<tr><td colspan="4">Nenhum grupo ainda.</td></tr>';
-        $h .= '</table></div><p class="meta">Desempenho financeiro: recebido pelo Mercado Pago R$ ' . number_format($revenue, 2, ',', '.') . ' (pagamentos aprovados). Detalhes na aba Planos e na Visão geral.</p>'
-            . '<script>(function(){function fmt(n){return Number(n||0).toLocaleString("pt-BR");}function set(id,v){var el=document.getElementById(id);if(el)el.textContent=v;}function td(txt,strong){var c=document.createElement("td");if(strong){var s=document.createElement("strong");s.textContent=txt;c.appendChild(s);}else{c.textContent=txt;}return c;}function refresh(){fetch("?p=admin&aba=analises&ajax=stats",{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.json();}).then(function(d){if(!d||!d.ok)return;set("anaVisits",fmt(d.totals.visits));set("anaClicks",fmt(d.totals.clicks));set("anaViews",fmt(d.totals.group_views));set("anaImpressions",fmt(d.totals.group_impressions));set("anaGroupClicks",fmt(d.totals.group_clicks));set("anaConv",d.totals.conversion);var up=document.getElementById("anaUpdated");if(up){up.innerHTML="";var a=document.createTextNode("Última atualização: ");var s=document.createElement("strong");s.textContent=d.updated_at;up.appendChild(a);up.appendChild(s);up.appendChild(document.createTextNode(" · atualiza sozinho a cada 30 segundos, sem recarregar a página. "));var b=document.createElement("button");b.className="btn-ghost";b.type="button";b.id="anaRefresh";b.textContent="Atualizar agora";b.addEventListener("click",refresh);up.appendChild(b);}var rb=document.getElementById("anaRankingBody");if(rb){rb.innerHTML="";if(!d.ranking.length){rb.innerHTML="<tr><td colspan=\"7\">Nenhum grupo ainda.</td></tr>";}d.ranking.forEach(function(g,i){var tr=document.createElement("tr");tr.appendChild(td((i+1)+"º"));var nc=document.createElement("td");var a2=document.createElement("a");a2.href=g.detail_url;var st=document.createElement("strong");st.textContent=g.name;a2.appendChild(st);nc.appendChild(a2);tr.appendChild(nc);var lc=document.createElement("td");if(g.invite_url){var a3=document.createElement("a");a3.href=g.invite_url;a3.target="_blank";a3.rel="noopener";a3.textContent=g.invite_url.length>42?g.invite_url.slice(0,42)+"…":g.invite_url;lc.appendChild(a3);}else{lc.textContent="—";}tr.appendChild(lc);tr.appendChild(td(g.category));tr.appendChild(td(fmt(g.clicks),true));tr.appendChild(td(fmt(g.views)));tr.appendChild(td(fmt(g.impressions)));rb.appendChild(tr);});}var db2=document.getElementById("anaDailyBody");if(db2){db2.innerHTML="";if(!d.daily.length){db2.innerHTML="<tr><td colspan=\"3\">Nenhum dado de visitas/cliques ainda.</td></tr>";}d.daily.forEach(function(x){var tr=document.createElement("tr");tr.appendChild(td(x.day));tr.appendChild(td(fmt(x.visits)));tr.appendChild(td(fmt(x.clicks)));db2.appendChild(tr);});}}).catch(function(){});}var btn=document.getElementById("anaRefresh");if(btn)btn.addEventListener("click",refresh);setInterval(refresh,30000);document.addEventListener("visibilitychange",function(){if(!document.hidden)refresh();});window.addEventListener("focus",refresh);})();</script>';
+            // (2)+(3) Ranking por cliques com conversao
+            . '<h2>Ranking de grupos por cliques</h2><p class="meta">Do mais clicado pro menos. Conversão = cliques ÷ visualizações da página do grupo.</p>'
+            . '<div class="admin-wrap"><table class="admin-table"><tr><th>#</th><th>Grupo</th><th>Categoria</th><th>Cliques</th><th>Visualizações</th><th>Conversão</th></tr><tbody id="anaRankingBody">';
+        $pos = 0; foreach ($ana['ranking_clicks'] as $g) { $pos++; $h .= '<tr><td>' . $pos . 'º</td><td><a href="' . e($g['detail_url']) . '"><strong>' . e($g['name']) . '</strong></a></td><td>' . e($g['category']) . '</td><td><strong>' . (int)$g['clicks'] . '</strong></td><td>' . (int)$g['views'] . '</td><td>' . number_format((float)$g['conversion'], 1, ',', '.') . '%</td></tr>'; }
+        if (!$ana['ranking_clicks']) $h .= '<tr><td colspan="6">Nenhum grupo ainda.</td></tr>';
+        $h .= '</tbody></table></div>'
+            // (2) Ranking por visualizacoes
+            . '<h2>Ranking de grupos por visualizações</h2><div class="admin-wrap"><table class="admin-table"><tr><th>#</th><th>Grupo</th><th>Categoria</th><th>Visualizações</th><th>Cliques</th><th>Conversão</th></tr><tbody id="anaRankingViewsBody">';
+        $pos = 0; foreach ($ana['ranking_views'] as $g) { $pos++; $h .= '<tr><td>' . $pos . 'º</td><td><a href="' . e($g['detail_url']) . '"><strong>' . e($g['name']) . '</strong></a></td><td>' . e($g['category']) . '</td><td><strong>' . (int)$g['views'] . '</strong></td><td>' . (int)$g['clicks'] . '</td><td>' . number_format((float)$g['conversion'], 1, ',', '.') . '%</td></tr>'; }
+        if (!$ana['ranking_views']) $h .= '<tr><td colspan="6">Nenhum grupo ainda.</td></tr>';
+        $h .= '</tbody></table></div>'
+            // (3) Conversao por grupo (ordenada por conversao, quem teve visualizacao)
+            . '<h2>Conversão por grupo</h2><p class="meta">Quem transforma visualização em clique no Entrar. Só grupos com visualizações.</p><div class="admin-wrap"><table class="admin-table"><tr><th>Grupo</th><th>Visualizações</th><th>Cliques</th><th>Conversão</th><th></th></tr><tbody id="anaConvBody">';
+        $convRows = array_values(array_filter($ana['ranking_views'], fn($g) => (int)$g['views'] > 0)); usort($convRows, fn($a, $b) => $b['conversion'] <=> $a['conversion']);
+        foreach ($convRows as $g) $h .= '<tr><td><strong>' . e($g['name']) . '</strong></td><td>' . (int)$g['views'] . '</td><td>' . (int)$g['clicks'] . '</td><td><strong>' . number_format((float)$g['conversion'], 1, ',', '.') . '%</strong></td><td><div class="bar-track"><div class="bar-fill" style="width:' . min(100, (float)$g['conversion']) . '%"></div></div></td></tr>';
+        if (!$convRows) $h .= '<tr><td colspan="5">Nenhum grupo com visualizações ainda.</td></tr>';
+        $h .= '</tbody></table></div>'
+            // (4) Cliques por categoria
+            . '<h2>Cliques por categoria</h2><div class="admin-wrap"><table class="admin-table"><tr><th>Categoria</th><th>Grupos</th><th>Cliques</th><th>Visualizações</th><th></th></tr><tbody id="anaCatBody">';
+        $maxCat = 1; foreach ($ana['by_category'] as $c) $maxCat = max($maxCat, (int)$c['clicks']);
+        foreach ($ana['by_category'] as $c) $h .= '<tr><td><strong>' . e($c['category']) . '</strong></td><td>' . (int)$c['groups'] . '</td><td><strong>' . (int)$c['clicks'] . '</strong></td><td>' . (int)$c['views'] . '</td><td><div class="bar-track"><div class="bar-fill" style="width:' . $pct((int)$c['clicks'], $maxCat) . '%"></div></div></td></tr>';
+        if (!$ana['by_category']) $h .= '<tr><td colspan="5">Nenhuma categoria ainda.</td></tr>';
+        $h .= '</tbody></table></div>'
+            // (5) Origem do clique
+            . '<h2>Origem dos cliques</h2><p class="meta">De onde o clique no Entrar partiu dentro do site. Contagem dos eventos de clique registrados a partir desta atualização (' . (int)$ana['click_events_total'] . ' evento(s) até agora); os totais históricos acima incluem os cliques anteriores, sem origem separada.</p><div class="admin-wrap"><table class="admin-table"><tr><th>Origem</th><th>Cliques</th><th></th></tr><tbody id="anaOriginBody">';
+        $maxOr = 1; foreach ($ana['by_origin'] as $o) $maxOr = max($maxOr, (int)$o['clicks']);
+        foreach ($ana['by_origin'] as $o) $h .= '<tr><td><strong>' . e($o['label']) . '</strong></td><td>' . (int)$o['clicks'] . '</td><td><div class="bar-track"><div class="bar-fill" style="width:' . $pct((int)$o['clicks'], $maxOr) . '%"></div></div></td></tr>';
+        if (!$ana['by_origin']) $h .= '<tr><td colspan="3">Nenhum clique com origem registrada ainda — os próximos cliques já entram aqui.</td></tr>';
+        $h .= '</tbody></table></div>'
+            // (6) Horarios de pico
+            . '<h2>Horários de pico (cliques por hora)</h2><div class="hour-chart" id="anaHourChart">';
+        $maxH = max(1, max($ana['by_hour'] ?: [0]));
+        for ($hr = 0; $hr < 24; $hr++) $h .= '<div class="hour-col" title="' . $hr . 'h — ' . (int)($ana['by_hour'][$hr] ?? 0) . ' clique(s)"><div class="hour-bar" style="height:' . $pct((int)($ana['by_hour'][$hr] ?? 0), $maxH) . '%"></div><span class="hour-lab">' . $hr . 'h</span></div>';
+        $h .= '</div><p class="meta">Base: eventos de clique desta atualização em diante. Hora do servidor (horário do site).</p>'
+            // (7) Novos grupos e clientes por dia
+            . '<h2>Novos grupos e clientes por dia</h2><div class="admin-wrap"><table class="admin-table"><tr><th>Dia</th><th>Novos grupos</th><th>Novos clientes</th></tr><tbody id="anaGrowthBody">';
+        foreach (array_reverse($ana['growth']) as $d) $h .= '<tr><td>' . e($d['day']) . '</td><td>' . (int)$d['groups'] . '</td><td>' . (int)$d['users'] . '</td></tr>';
+        $h .= '</tbody></table></div>'
+            // (9) Denuncias e links quebrados recentes
+            . '<h2>Denúncias recentes</h2><div id="anaReports">';
+        foreach ($ana['reports_recent'] as $r) $h .= '<p>' . (!empty($r['priority']) ? '<strong>[PRIORITÁRIA +18]</strong> ' : '') . '<strong>' . e((string)($r['name'] ?? 'Grupo')) . '</strong> — ' . e((string)$r['reason']) . ' · ' . e(date('d/m/Y H:i', strtotime((string)$r['created_at']))) . '</p>';
+        if (!$ana['reports_recent']) $h .= '<p class="meta">Nenhuma denúncia.</p>';
+        $h .= '</div><h2>Links quebrados recentes</h2><div id="anaBroken">';
+        foreach ($ana['broken_recent'] as $b) $h .= '<p><strong>' . e((string)$b['name']) . '</strong> · ' . e((string)$b['category']) . ' · ' . (int)$b['broken_votes'] . ' aviso(s) de link quebrado' . (!empty($b['link_checked_at']) ? ' · verificado em ' . e(date('d/m/Y H:i', strtotime((string)$b['link_checked_at']))) : '') . '</p>';
+        if (!$ana['broken_recent']) $h .= '<p class="meta">Nenhum link marcado como quebrado no momento.</p>';
+        $h .= '</div><p class="meta">Desempenho financeiro: recebido pelo Mercado Pago R$ ' . number_format($revenue, 2, ',', '.') . ' (pagamentos aprovados). Detalhes na aba Planos e na Visão geral.</p>'
+            . '<script>(function(){var DATA=null,DAYS=30;function fmt(n){return Number(n||0).toLocaleString("pt-BR");}function set(id,v){var el=document.getElementById(id);if(el)el.textContent=v;}function td(t,st){var c=document.createElement("td");if(st){var s=document.createElement("strong");s.textContent=t;c.appendChild(s);}else c.textContent=t;return c;}function barTd(v,m){var c=document.createElement("td");var tr=document.createElement("div");tr.className="bar-track";var f=document.createElement("div");f.className="bar-fill";f.style.width=(m>0?Math.max(2,Math.round(100*v/m)):0)+"%";tr.appendChild(f);c.appendChild(tr);return c;}function chart(days){var box=document.getElementById("anaChart");if(!box||!days)return;box.innerHTML="";var mx=1;days.forEach(function(d){mx=Math.max(mx,d.views,d.clicks,d.visits);});days.forEach(function(d){var col=document.createElement("div");col.className="ana-col";col.title=d.day+" — visitas "+d.visits+", visualizações "+d.views+", cliques "+d.clicks;var bars=document.createElement("div");bars.className="ana-bars";[["ana-bar-views",d.views],["ana-bar-clicks",d.clicks]].forEach(function(pr){var b=document.createElement("span");b.className="ana-bar "+pr[0];b.style.height=Math.max(2,Math.round(100*pr[1]/mx))+"%";bars.appendChild(b);});col.appendChild(bars);var lab=document.createElement("span");lab.className="ana-day";lab.textContent=d.day;col.appendChild(lab);box.appendChild(col);});}function render(d){if(!d||!d.ok)return;DATA=d;set("anaVisits",fmt(d.totals.visits));set("anaClicks",fmt(d.totals.clicks));set("anaViews",fmt(d.totals.group_views));set("anaImpressions",fmt(d.totals.group_impressions));set("anaGroupClicks",fmt(d.totals.group_clicks));set("anaConv",d.totals.conversion);var up=document.getElementById("anaUpdated");if(up){up.innerHTML="";up.appendChild(document.createTextNode("atualizado às "));var st=document.createElement("strong");st.textContent=d.updated_time;up.appendChild(st);up.appendChild(document.createTextNode(" ("+d.updated_at+") · atualiza sozinho a cada 30 segundos, sem recarregar a página. "));var b=document.createElement("button");b.className="btn-ghost";b.type="button";b.id="anaRefresh";b.textContent="Atualizar agora";b.addEventListener("click",refresh);up.appendChild(b);}var pf=document.getElementById("anaPaidFree");if(pf&&d.paid_free){pf.innerHTML="";[["Grupos pagos ativos (destaque)",d.paid_free.paid.groups],["Cliques dos pagos",d.paid_free.paid.clicks],["Grupos gratuitos ativos",d.paid_free.free.groups],["Cliques dos gratuitos",d.paid_free.free.clicks]].forEach(function(x){var dv=document.createElement("div");dv.className="stat-card";var s=document.createElement("strong");s.textContent=fmt(x[1]);var sp=document.createElement("span");sp.textContent=x[0];dv.appendChild(s);dv.appendChild(sp);pf.appendChild(dv);});}chart((d.daily30||d.daily).slice(-DAYS));var db=document.getElementById("anaDailyBody");if(db){db.innerHTML="";(d.daily30||[]).slice().reverse().forEach(function(x){var tr=document.createElement("tr");tr.appendChild(td(x.day));tr.appendChild(td(fmt(x.visits)));tr.appendChild(td(fmt(x.views)));tr.appendChild(td(fmt(x.clicks)));db.appendChild(tr);});}function rank(id,rows,byViews){var rb=document.getElementById(id);if(!rb)return;rb.innerHTML="";if(!rows.length)rb.innerHTML="<tr><td colspan=\"6\">Nenhum grupo ainda.</td></tr>";rows.forEach(function(g,i){var tr=document.createElement("tr");tr.appendChild(td((i+1)+"º"));var nc=document.createElement("td");var a=document.createElement("a");a.href=g.detail_url;var s=document.createElement("strong");s.textContent=g.name;a.appendChild(s);nc.appendChild(a);tr.appendChild(nc);tr.appendChild(td(g.category));if(byViews){tr.appendChild(td(fmt(g.views),true));tr.appendChild(td(fmt(g.clicks)));}else{tr.appendChild(td(fmt(g.clicks),true));tr.appendChild(td(fmt(g.views)));}tr.appendChild(td(String(g.conversion).replace(".",",")+"%"));rb.appendChild(tr);});}rank("anaRankingBody",d.ranking_clicks||d.ranking,false);rank("anaRankingViewsBody",d.ranking_views||[],true);var cb=document.getElementById("anaConvBody");if(cb){var rows=(d.ranking_views||[]).filter(function(g){return g.views>0;}).slice().sort(function(a,b){return b.conversion-a.conversion;});cb.innerHTML="";if(!rows.length)cb.innerHTML="<tr><td colspan=\"5\">Nenhum grupo com visualizações ainda.</td></tr>";rows.forEach(function(g){var tr=document.createElement("tr");tr.appendChild(td(g.name,true));tr.appendChild(td(fmt(g.views)));tr.appendChild(td(fmt(g.clicks)));tr.appendChild(td(String(g.conversion).replace(".",",")+"%",true));tr.appendChild(barTd(g.conversion,100));cb.appendChild(tr);});}var ct=document.getElementById("anaCatBody");if(ct&&d.by_category){var mx=1;d.by_category.forEach(function(c){mx=Math.max(mx,c.clicks);});ct.innerHTML="";d.by_category.forEach(function(c){var tr=document.createElement("tr");tr.appendChild(td(c.category,true));tr.appendChild(td(fmt(c.groups)));tr.appendChild(td(fmt(c.clicks),true));tr.appendChild(td(fmt(c.views)));tr.appendChild(barTd(c.clicks,mx));ct.appendChild(tr);});}var ob=document.getElementById("anaOriginBody");if(ob&&d.by_origin){var mx2=1;d.by_origin.forEach(function(o){mx2=Math.max(mx2,o.clicks);});ob.innerHTML="";if(!d.by_origin.length)ob.innerHTML="<tr><td colspan=\"3\">Nenhum clique com origem registrada ainda.</td></tr>";d.by_origin.forEach(function(o){var tr=document.createElement("tr");tr.appendChild(td(o.label,true));tr.appendChild(td(fmt(o.clicks)));tr.appendChild(barTd(o.clicks,mx2));ob.appendChild(tr);});}var hc=document.getElementById("anaHourChart");if(hc&&d.by_hour){var mx3=1;d.by_hour.forEach(function(v){mx3=Math.max(mx3,v);});hc.innerHTML="";d.by_hour.forEach(function(v,hr){var col=document.createElement("div");col.className="hour-col";col.title=hr+"h — "+v+" clique(s)";var bar=document.createElement("div");bar.className="hour-bar";bar.style.height=Math.max(2,Math.round(100*v/mx3))+"%";var lab=document.createElement("span");lab.className="hour-lab";lab.textContent=hr+"h";col.appendChild(bar);col.appendChild(lab);hc.appendChild(col);});}var gb=document.getElementById("anaGrowthBody");if(gb&&d.growth){gb.innerHTML="";d.growth.slice().reverse().forEach(function(x){var tr=document.createElement("tr");tr.appendChild(td(x.day));tr.appendChild(td(fmt(x.groups)));tr.appendChild(td(fmt(x.users)));gb.appendChild(tr);});}}function refresh(){fetch("?p=admin&aba=analises&ajax=stats",{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.json();}).then(render).catch(function(){});}var btn=document.getElementById("anaRefresh");if(btn)btn.addEventListener("click",refresh);var b7=document.getElementById("anaDays7");if(b7)b7.addEventListener("click",function(){DAYS=7;if(DATA)chart((DATA.daily30||DATA.daily).slice(-7));});var b30=document.getElementById("anaDays30");if(b30)b30.addEventListener("click",function(){DAYS=30;if(DATA)chart(DATA.daily30||DATA.daily);});setInterval(refresh,30000);document.addEventListener("visibilitychange",function(){if(!document.hidden)refresh();});window.addEventListener("focus",refresh);})();</script>';
     } elseif ($abaAdmin === 'clientes') {
         $clients = db()->query("SELECT * FROM users ORDER BY created_at DESC LIMIT 300")->fetchAll(PDO::FETCH_ASSOC);
         $h .= '<h2>Clientes</h2><p class="meta">' . count($clients) . ' conta(s) cadastrada(s). Em cada cliente: os grupos dele e o plano de cada grupo (grátis, destaque de 7/20/30 dias ou expressa, com vencimento).</p>';

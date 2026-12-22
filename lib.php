@@ -237,6 +237,16 @@ function db(): PDO {
         group_id INTEGER NOT NULL, day TEXT NOT NULL,
         impressions INTEGER NOT NULL DEFAULT 0, views INTEGER NOT NULL DEFAULT 0, clicks INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (group_id, day))");
+    // Pedido nº 57: EVENTOS de clique (1 linha por clique no Entrar), base
+    // das analises profundas do admin: ORIGEM interna do clique (inicial,
+    // categoria, busca, pagina do grupo, relacionados), HORARIO do clique
+    // (pico por hora) e categoria no momento do clique. Os contadores antigos
+    // (groups_whats.clicks, group_daily_stats, analytics) seguem valendo pros
+    // totais historicos; origem/hora so existem a partir desta atualizacao.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS click_events (
+        id $ai, group_id INTEGER NOT NULL DEFAULT 0, category TEXT NOT NULL DEFAULT '',
+        origin TEXT NOT NULL DEFAULT 'direto', day TEXT NOT NULL DEFAULT '', hour INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
     // Migracao pedido nº 15: o grupo garimpado semeado com emoji no nome
     // ("Brawl Stars" + bandeira) passa a "Brawl Stars BR" — nenhum emoji na interface.
     try { $pdo->exec("UPDATE groups_whats SET name = 'Brawl Stars BR' WHERE name LIKE 'Brawl Stars %' AND source = 'garimpado' AND name != 'Brawl Stars BR'"); } catch (Throwable $e) { /* segue */ }
@@ -1668,6 +1678,73 @@ function record_daily_stat(int $groupId, string $kind): void {
         db()->prepare($sql)->execute([$groupId, $day]);
     } catch (Throwable $e) { /* estatistica nunca derruba a pagina */ }
 }
+
+// Pedido nº 57: registra 1 EVENTO por clique no Entrar, com origem interna
+// e hora. Origens validas: inicial, categoria, busca, grupo (pagina do
+// grupo), relacionados, direto (link sem origem identificada).
+function click_origin_label(string $o): string {
+    return ['inicial'=>'Página inicial','categoria'=>'Categoria','busca'=>'Busca','grupo'=>'Página do grupo','relacionados'=>'Grupos relacionados','direto'=>'Direto / sem origem'] [$o] ?? 'Direto / sem origem';
+}
+function record_click_event(array $g, string $origin): void {
+    if (!in_array($origin, ['inicial','categoria','busca','grupo','relacionados','direto'], true)) $origin = 'direto';
+    try {
+        db()->prepare("INSERT INTO click_events (group_id, category, origin, day, hour) VALUES (?,?,?,?,?)")
+            ->execute([(int)($g['id'] ?? 0), (string)($g['category'] ?? ''), $origin, date('Y-m-d'), (int)date('G')]);
+    } catch (Throwable $e) { /* estatistica nunca derruba o clique */ }
+}
+// Pedido nº 57: TODAS as analises profundas do admin, lidas do banco do
+// proprio site NA HORA (tempo real). Usado na renderizacao da aba Analises
+// e no endpoint ajax=stats (atualizacao automatica a cada 30s do nº 56).
+function admin_analytics(): array {
+    $out = [];
+    try { $tot = db()->query("SELECT kind, SUM(total) t FROM analytics GROUP BY kind")->fetchAll(PDO::FETCH_KEY_PAIR); } catch (Throwable $e) { $tot = []; }
+    $visits = (int)($tot['visit'] ?? 0); $clicksA = (int)($tot['click'] ?? 0);
+    $gv = (int)db()->query("SELECT COALESCE(SUM(views),0) FROM groups_whats")->fetchColumn();
+    $gc = (int)db()->query("SELECT COALESCE(SUM(clicks),0) FROM groups_whats")->fetchColumn();
+    $gi = 0; try { $gi = (int)db()->query("SELECT COALESCE(SUM(impressions),0) FROM groups_whats")->fetchColumn(); } catch (Throwable $e) {}
+    $out['totals'] = ['visits'=>$visits,'clicks'=>$clicksA,'group_views'=>$gv,'group_impressions'=>$gi,'group_clicks'=>$gc,
+        'conversion'=> $visits>0 ? number_format(100*$clicksA/max(1,$visits),1,',','.').'%' : '—'];
+    // (1) Serie diaria 30 dias: visitas+cliques (analytics) e visualizacoes (group_daily_stats)
+    $since = date('Y-m-d', time()-29*86400);
+    $ana = []; try { $q=db()->prepare("SELECT day,kind,total FROM analytics WHERE day>=?"); $q->execute([$since]); foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r) $ana[$r['day']][$r['kind']]=(int)$r['total']; } catch(Throwable $e){}
+    $vw = []; try { $q=db()->prepare("SELECT day, SUM(views) v, SUM(clicks) c FROM group_daily_stats WHERE day>=? GROUP BY day"); $q->execute([$since]); foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r) $vw[$r['day']]=['views'=>(int)$r['v'],'clicks'=>(int)$r['c']]; } catch(Throwable $e){}
+    $daily=[]; for($i=29;$i>=0;$i--){ $d=date('Y-m-d', time()-$i*86400); $daily[]=['day'=>date('d/m', strtotime($d)),'date'=>$d,'visits'=>(int)($ana[$d]['visit']??0),'clicks'=>(int)($ana[$d]['click']??0),'views'=>(int)($vw[$d]['views']??0)]; }
+    $out['daily30']=$daily;
+    // (2)+(3) Rankings por cliques e por visualizacoes, com conversao por grupo
+    $mk = function($rows){ foreach($rows as &$r){ $r['id']=(int)$r['id']; $r['clicks']=(int)$r['clicks']; $r['views']=(int)$r['views']; $r['impressions']=(int)($r['impressions']??0); $r['conversion']=$r['views']>0?round(100*$r['clicks']/$r['views'],1):0; $r['detail_url']='?p=grupo&id='.(int)$r['id']; } unset($r); return $rows; };
+    $out['ranking_clicks']=$mk(db()->query("SELECT id,name,category,status,invite_url,COALESCE(clicks,0) clicks,COALESCE(views,0) views,COALESCE(impressions,0) impressions FROM groups_whats ORDER BY clicks DESC, views DESC, name ASC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC));
+    $out['ranking_views']=$mk(db()->query("SELECT id,name,category,status,invite_url,COALESCE(clicks,0) clicks,COALESCE(views,0) views,COALESCE(impressions,0) impressions FROM groups_whats ORDER BY views DESC, clicks DESC, name ASC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC));
+    // (4) Cliques por categoria (totais reais dos grupos)
+    $cats=[]; foreach(db()->query("SELECT category, COUNT(*) groups_count, COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(views),0) views FROM groups_whats GROUP BY category ORDER BY clicks DESC, views DESC")->fetchAll(PDO::FETCH_ASSOC) as $r){ $cats[]=['category'=>(string)$r['category'],'groups'=>(int)$r['groups_count'],'clicks'=>(int)$r['clicks'],'views'=>(int)$r['views']]; }
+    $out['by_category']=$cats;
+    // (5) Origem e (6) hora: dos eventos de clique (desde o nº 57)
+    $origins=[]; $totalEv=0; try { foreach(db()->query("SELECT origin, COUNT(*) c FROM click_events GROUP BY origin ORDER BY c DESC")->fetchAll(PDO::FETCH_ASSOC) as $r){ $origins[]=['origin'=>(string)$r['origin'],'label'=>click_origin_label((string)$r['origin']),'clicks'=>(int)$r['c']]; $totalEv+=(int)$r['c']; } } catch(Throwable $e){}
+    $out['by_origin']=$origins; $out['click_events_total']=$totalEv;
+    $hours=array_fill(0,24,0); try { foreach(db()->query("SELECT hour, COUNT(*) c FROM click_events GROUP BY hour")->fetchAll(PDO::FETCH_ASSOC) as $r){ if((int)$r['hour']>=0&&(int)$r['hour']<24) $hours[(int)$r['hour']]=(int)$r['c']; } } catch(Throwable $e){}
+    $out['by_hour']=$hours;
+    // (7) Novos grupos e clientes por dia (30 dias)
+    $gd=[];
+    try { $q=db()->prepare("SELECT substr(created_at,1,10) d, COUNT(*) c FROM groups_whats WHERE substr(created_at,1,10)>=? GROUP BY d"); $q->execute([$since]); $gd=[]; foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r) $gd[$r['d']]=(int)$r['c']; } catch(Throwable $e){}
+    $ud=[]; try { $q=db()->prepare("SELECT substr(created_at,1,10) d, COUNT(*) c FROM users WHERE substr(created_at,1,10)>=? GROUP BY d"); $q->execute([$since]); foreach($q->fetchAll(PDO::FETCH_ASSOC) as $r) $ud[$r['d']]=(int)$r['c']; } catch(Throwable $e){}
+    $growth=[]; for($i=29;$i>=0;$i--){ $d=date('Y-m-d', time()-$i*86400); $growth[]=['day'=>date('d/m', strtotime($d)),'date'=>$d,'groups'=>(int)($gd[$d]??0),'users'=>(int)($ud[$d]??0)]; }
+    $out['growth']=$growth;
+    // (8) Pagos x gratuitos: ativos e cliques de cada tipo
+    $now=date('Y-m-d H:i:s'); $paid=['groups'=>0,'clicks'=>0,'views'=>0]; $free=['groups'=>0,'clicks'=>0,'views'=>0];
+    foreach(db()->query("SELECT highlight_until, clicks, views, status FROM groups_whats")->fetchAll(PDO::FETCH_ASSOC) as $r){
+        if(($r['status']??'')!=='approved') continue;
+        $isPaid = !empty($r['highlight_until']) && strtotime((string)$r['highlight_until'])>time();
+        $k = $isPaid?'paid':'free'; if($k==='paid'){ $paid['groups']++; $paid['clicks']+=(int)$r['clicks']; $paid['views']+=(int)$r['views']; } else { $free['groups']++; $free['clicks']+=(int)$r['clicks']; $free['views']+=(int)$r['views']; }
+    }
+    $out['paid_free']=['paid'=>$paid,'free'=>$free];
+    // (9) Denuncias e links quebrados recentes
+    $rep=[]; try { $rep=db()->query("SELECT r.reason, r.created_at, COALESCE(r.priority,0) priority, g.name FROM reports r LEFT JOIN groups_whats g ON g.id=r.group_id ORDER BY r.created_at DESC LIMIT 10")->fetchAll(PDO::FETCH_ASSOC); } catch(Throwable $e){}
+    $out['reports_recent']=$rep;
+    $brk=[]; try { $brk=db()->query("SELECT id,name,category,link_checked_at,COALESCE(link_reports_broken,0) broken_votes FROM groups_whats WHERE link_status='broken' ORDER BY link_checked_at DESC LIMIT 10")->fetchAll(PDO::FETCH_ASSOC); } catch(Throwable $e){}
+    $out['broken_recent']=$brk;
+    $out['updated_at']=date('d/m/Y H:i:s'); $out['updated_time']=date('H:i');
+    return $out;
+}
+
 // Pedido nº 27: cada exibicao do cartao de um grupo numa lista publica
 // (home, busca, categoria, relacionados) soma 1 IMPRESSAO daquele grupo.
 function record_impressions(array $rows): void {
@@ -1788,7 +1865,7 @@ function paid_first_order(string $then): string {
 // foto REDONDA em cima e quadradinho de informacoes embaixo (nome, cliques,
 // botao Entrar no fim). O nº 20 segue valendo na PAGINA do grupo (foto e
 // botao grandes) e no destaque MAIOR de quem paga (ver group_card).
-/* Pedido nº 47 (refina o nº 39): resumo do cartao BEM CURTINHO — umas 5 palavrinhas so (ex.: 'Ofertas e cupons da Shopee'), nao um texto de 2 linhas. Pega o comeco da descricao cadastrada (primeira frase/trecho ate virgula ou ponto) e corta em no maximo 5 palavras, sem reticencias. Sem descricao aproveitavel, cai pra uma frase curta da categoria, tambem cortada em 5 palavras. A descricao completa segue na PAGINA do grupo; aqui e so o resuminho do cartao. */ function card_summary(array $g): string { $s = trim(preg_replace('/\s+/u', ' ', strip_tags((string)($g['description'] ?? '')))); if (mb_strlen($s) >= 10) { $parts = preg_split('/[.!?,;:]/u', $s); $first = trim((string)($parts[0] ?? $s)); if (mb_strlen($first) >= 4) $s = $first; } if (mb_strlen($s) < 10) { $cat = trim((string)($g['category'] ?? '')); $s = $cat !== '' ? 'Grupo de ' . $cat . ' no WhatsApp' : 'Grupo no WhatsApp'; } $words = preg_split('/\s+/u', trim($s)); if (count($words) > 5) $words = array_slice($words, 0, 5); return rtrim(implode(' ', $words), ' .,;:!?'); }  function group_card(array $g): string {
+/* Pedido nº 47 (refina o nº 39): resumo do cartao BEM CURTINHO — umas 5 palavrinhas so (ex.: 'Ofertas e cupons da Shopee'), nao um texto de 2 linhas. Pega o comeco da descricao cadastrada (primeira frase/trecho ate virgula ou ponto) e corta em no maximo 5 palavras, sem reticencias. Sem descricao aproveitavel, cai pra uma frase curta da categoria, tambem cortada em 5 palavras. A descricao completa segue na PAGINA do grupo; aqui e so o resuminho do cartao. */ function card_summary(array $g): string { $s = trim(preg_replace('/\s+/u', ' ', strip_tags((string)($g['description'] ?? '')))); if (mb_strlen($s) >= 10) { $parts = preg_split('/[.!?,;:]/u', $s); $first = trim((string)($parts[0] ?? $s)); if (mb_strlen($first) >= 4) $s = $first; } if (mb_strlen($s) < 10) { $cat = trim((string)($g['category'] ?? '')); $s = $cat !== '' ? 'Grupo de ' . $cat . ' no WhatsApp' : 'Grupo no WhatsApp'; } $words = preg_split('/\s+/u', trim($s)); if (count($words) > 5) $words = array_slice($words, 0, 5); return rtrim(implode(' ', $words), ' .,;:!?'); }  function group_card(array $g, string $origin = 'inicial'): string {
     // Pedido nº 39 (refina o nº 31): cartao ORGANIZADO em GRADE UNIFORME — todos os cartoes do mesmo tamanho, um do lado do outro (2 colunas no celular, 3 no tablet, 4 no desktop), HTML bem formado e composicao FECHADA, nada alem disto: FOTO REDONDA, NOME do grupo, RESUMINHO de ate 2 linhas, CLIQUES e o botao ENTRAR NO GRUPO (sempre no fim do cartao, alinhado pelo margin-top:auto da caixa de informacoes). SAIU do cartao: o selo "Link funcionando" (o status do link continua existindo por dentro e na PAGINA do grupo), a categoria e os selos de Verificado/VIP em linha. Pedido nº 41 (REVERTE a troca do nº 38): o contador do CARTAO mostra CLIQUES (quantas pessoas clicaram pra entrar no grupo), NAO visualizacoes; a PAGINA do grupo mantem os dois contadores. Quem paga mantem SO a moldura e o botao dourados e a fitinha VIP/NOVO SOBRE a foto (nº 20/30/38), sem ocupar 2 colunas — era isso, somado ao HTML malformado, que desorganizava a grade. — FOTO REDONDA do grupo em
     //  
     //  
@@ -1816,7 +1893,7 @@ function paid_first_order(string $then): string {
         . '<a class="card-link" href="' . e(group_url($g)) . '" aria-label="Ver grupo ' . e($g['name']) . '"></a>' . $img
         . '<div class="card-info-box"><div class="card-main"><div class="card-info"><h3>' . e($g['name']) . '</h3>'
         . '<p class="card-summary">' . e(card_summary($g)) . '</p>' . $stats . '</div></div>'
-        . '<a class="btn-join-card' . ($paid ? ' btn-join-vip' : '') . '" href="?p=entrar&id=' . (int)$g['id'] . '" rel="nofollow">Entrar no grupo</a></div></article>';
+        . '<a class="btn-join-card' . ($paid ? ' btn-join-vip' : '') . '" href="?p=entrar&id=' . (int)$g['id'] . '&origem=' . urlencode($origin) . '" rel="nofollow">Entrar no grupo</a></div></article>';
 }
 
 // Pedido nº 4: estatisticas do painel por plano.
