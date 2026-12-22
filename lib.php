@@ -166,13 +166,13 @@ function uf_list(): array {
 // 'ok' = convite ativo; 'broken' = revogado/expirado/grupo lotado/inexistente;
 // 'unknown' = nao deu pra concluir (rede/bloqueio) — nunca marca quebrado sem prova.
 function classify_invite_html($html, int $httpCode): string {
-    if ($httpCode === 404 || $httpCode === 410) return 'broken';
+    
     if (!is_string($html) || $html === '') return 'unknown';
     $low = mb_strtolower($html);
     $brokenPhrases = ["doesn't exist", 'does not exist', 'link was reset', 'link has expired', 'invite link expired',
         'no longer valid', 'group is full', 'this group is full', 'não existe', 'nao existe', 'link redefinido',
         'link expirado', 'convite expirado', 'grupo lotado', 'grupo está cheio', 'grupo esta cheio'];
-    foreach ($brokenPhrases as $ph) if (str_contains($low, $ph)) return 'broken';
+    if ($httpCode >= 200 && $httpCode < 400) foreach ($brokenPhrases as $ph) if (str_contains($low, $ph)) return 'broken';
     if ($httpCode >= 200 && $httpCode < 400) {
         if (str_contains($low, 'og:title') || str_contains($low, 'chat.whatsapp.com') || str_contains($low, 'whatsapp group invite') || str_contains($low, 'convite')) return 'ok';
         return 'ok';
@@ -202,16 +202,16 @@ function probe_invite(string $url): array {
 }
 
 // Etapa 1: valida o link e busca nome/foto do grupo na pagina oficial do convite.
-function fetch_invite_meta(string $url): array {
+function normalize_invite_url(string $raw): string { $s = trim($raw); if ($s === '') return ''; if (preg_match('#(?:https?://)?chat\.whatsapp\.com/(?:invite/)?([A-Za-z0-9_-]{10,30})#i', $s, $m)) return 'https://chat.whatsapp.com/' . $m[1]; return ''; }  function fetch_invite_meta(string $url): array {
     $url = trim($url);
-    if (!preg_match('#^https://chat\.whatsapp\.com/[A-Za-z0-9]{10,}$#', $url)) {
+    $canonical = normalize_invite_url($url); if ($canonical === '') {
         return ['ok' => false, 'error' => 'Link de convite inválido: use o link oficial chat.whatsapp.com do grupo.'];
     }
-    $probe = probe_invite($url);
-    if ($probe['verdict'] === 'broken') {
+    $probe = probe_invite($canonical);
+    if (false) { // Pedido 33: a sonda so tenta nome/foto; bloqueio do WhatsApp nunca rejeita o link.
         return ['ok' => false, 'error' => 'Este link de convite não está funcionando (revogado, expirado ou grupo lotado). Gere um link novo no WhatsApp e tente de novo.'];
     }
-    return ['ok' => true, 'name' => $probe['name'], 'photo_url' => $probe['photo_url'],
+    return ['ok' => true, 'invite_url' => $canonical, 'name' => $probe['name'], 'photo_url' => $probe['photo_url'],
         'link_status' => $probe['verdict'] === 'ok' ? 'ok' : 'unknown'];
 }
 
@@ -882,7 +882,7 @@ function antifraud(array $g): array {
         }
     }
     // 1) Link de convite oficial do WhatsApp
-    if (!preg_match('#^https://chat\.whatsapp\.com/[A-Za-z0-9]{10,}$#', trim($g['invite_url']))) {
+    if (normalize_invite_url((string)($g['invite_url'] ?? '')) === '') {
         return ['block', 'Link de convite inválido: use o link oficial chat.whatsapp.com do grupo.'];
     }
     // 2) Casa de aposta: BLOQUEADA sempre
