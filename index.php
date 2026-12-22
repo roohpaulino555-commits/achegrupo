@@ -466,7 +466,70 @@ if ($p === 'entrar-conta') {
         }
     }
     $adminNotice = $nextAdmin ? '<p class="ok"><strong>Você está entrando no admin do site.</strong> São duas senhas diferentes: <strong>esta tela pede a senha da sua CONTA</strong> (e-mail e senha do seu cadastro). Depois de entrar, o site pede a <strong>senha do ADMIN</strong> — não digite a senha do admin aqui.</p><p class="meta">Esqueceu a senha do admin? <a href="?p=admin&acao=esqueci">Redefina pelo seu e-mail</a> — o link chega no e-mail do dono e funciona mesmo sem estar logado.</p>' : '';
-    layout('Entrar — AcheGrupo', '<section class="box auth-box"><img class="auth-logo" src="' . e(site_base()) . '/assets/logo-achegrupo-empilhada.webp?v=50" alt="AcheGrupo" width="900" height="587"><h1>Entrar</h1><p class="meta">Entre para divulgar e gerenciar seus grupos.</p>' . $adminNotice . ($err ? '<p class="err">' . e($err) . '</p>' : '') . '<form method="post" action="?p=entrar-conta' . ($nextAdmin ? '&next=admin' : '') . '">' . ($nextAdmin ? '<input type="hidden" name="next" value="admin">' : '') . '<label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha da conta<input name="password" type="password" required placeholder="Senha da conta" autocomplete="current-password"></label><button class="btn big">Entrar</button></form>' . '<div class="auth-create"><p><strong>Ainda não tem conta?</strong></p><p class="meta">Crie sua conta grátis para divulgar seu grupo.</p><a class="btn btn-create" href="?p=criar-conta">Criar conta</a></div></section>');
+    layout('Entrar — AcheGrupo', '<section class="box auth-box"><img class="auth-logo" src="' . e(site_base()) . '/assets/logo-achegrupo-empilhada.webp?v=50" alt="AcheGrupo" width="900" height="587"><h1>Entrar</h1><p class="meta">Entre para divulgar e gerenciar seus grupos.</p>' . $adminNotice . ($err ? '<p class="err">' . e($err) . '</p>' : '') . '<form method="post" action="?p=entrar-conta' . ($nextAdmin ? '&next=admin' : '') . '">' . ($nextAdmin ? '<input type="hidden" name="next" value="admin">' : '') . '<label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha da conta<input name="password" type="password" required placeholder="Senha da conta" autocomplete="current-password"></label><button class="btn big">Entrar</button></form><p class="meta auth-alt"><a href="?p=esqueci-senha">Esqueci minha senha</a> — redefina pelo seu e-mail</p>' . '<div class="auth-create"><p><strong>Ainda não tem conta?</strong></p><p class="meta">Crie sua conta grátis para divulgar seu grupo.</p><a class="btn btn-create" href="?p=criar-conta">Criar conta</a></div></section>');
+    exit;
+}
+// ---------- Pedido nº 66: esqueci/redefinir a senha da CONTA ----------
+// Este fluxo NAO existia (so o do admin existia): quem esquecia a senha
+// da conta nao tinha como recuperar. Agora e igual ao do admin: token de
+// uso unico (hash no banco, 1h) enviado SO pro e-mail cadastrado; sem o
+// link do e-mail, ninguem redefine. Se o envio falhar de verdade, a tela
+// MOSTRA o erro (nada de "enviado" falso, nº 51/66).
+if ($p === 'esqueci-senha') {
+    $msg = '';
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $emailIn = trim((string)($_POST['email'] ?? ''));
+        $st = db()->prepare("SELECT * FROM users WHERE LOWER(email) = LOWER(?)");
+        $st->execute([$emailIn]);
+        $u = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$u) {
+            // Resposta generica pra nao revelar quais e-mails tem conta.
+            $msg = '<p class="ok">Se este e-mail tiver conta, o link de redefinição foi enviado pra ele agora. Confira a caixa de entrada (e o spam). O link vale por 1 hora.</p>';
+        } else {
+            $raw = user_create_reset_token((int)$u['id']);
+            $link = site_base() . '/?p=redefinir-senha&token=' . $raw;
+            $sentOk = notify_email((string)$u['email'], 'Redefinir sua senha — AcheGrupo',
+                "Olá, {$u['name']}!\n\nPediu pra redefinir a senha da sua conta no AcheGrupo? Abra o link abaixo (vale por 1 hora e só pode ser usado uma vez):\n\n{$link}\n\nSe não foi você, ignore este e-mail: sem esse link, ninguém redefine a sua senha.\n");
+            $msg = $sentOk
+                ? '<p class="ok">O link de redefinição foi enviado pro seu e-mail agora. Confira a caixa de entrada (e o spam). O link vale por 1 hora.</p>'
+                : '<p class="err">O site não conseguiu enviar o e-mail agora. Tente de novo em alguns minutos.</p>';
+        }
+    }
+    layout('Esqueci minha senha — AcheGrupo', '<section class="box auth-box"><h1>Esqueci minha senha</h1><p class="meta">Digite o e-mail da sua conta: o link de redefinição (válido por 1 hora, uso único) vai só pra ele.</p>' . $msg
+        . '<form method="post" action="?p=esqueci-senha"><label>E-mail da conta<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><button class="btn big">Enviar link de redefinição</button></form>'
+        . '<p class="meta auth-alt"><a href="?p=entrar-conta">Voltar pra entrar</a></p></section>');
+    exit;
+}
+if ($p === 'redefinir-senha') {
+    $token = (string)($_GET['token'] ?? ($_POST['token'] ?? ''));
+    $u = user_reset_token_user($token);
+    if (!$u) {
+        layout('Redefinir senha — AcheGrupo', '<section class="box auth-box"><h1>Link inválido ou vencido</h1><p class="meta">Este link de redefinição não vale mais (vale por 1 hora e só pode ser usado uma vez). Peça um novo em "Esqueci minha senha".</p><p class="meta"><a href="?p=esqueci-senha">Pedir um novo link</a></p></section>'); exit;
+    }
+    $err = '';
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $pw = (string)($_POST['password'] ?? ''); $pw2 = (string)($_POST['password2'] ?? '');
+        if (strlen($pw) < 8) $err = 'A senha precisa ter pelo menos 8 caracteres.';
+        elseif ($pw !== $pw2) $err = 'A confirmação não bate com a senha. Digite a mesma senha nos dois campos.';
+        if (!$err) {
+            db()->prepare("UPDATE users SET pass_hash = ? WHERE id = ?")->execute([password_hash($pw, PASSWORD_DEFAULT), (int)$u['id']]);
+            $st2 = db()->prepare("SELECT pass_hash FROM users WHERE id = ?"); $st2->execute([(int)$u['id']]);
+            if (!password_verify($pw, (string)$st2->fetchColumn())) {
+                $err = 'Não foi possível gravar a nova senha. Tente de novo — nada foi alterado.';
+            } else {
+                user_clear_reset_token($token);
+                login_clear_fails((string)$u['email']);
+                session_regenerate_id(true);
+                $_SESSION['uid'] = (int)$u['id'];
+                header('Location: ?p=painel'); exit;
+            }
+        }
+    }
+    layout('Redefinir senha — AcheGrupo', '<section class="box auth-box"><h1>Redefinir sua senha</h1><p class="meta">Crie a nova senha da sua conta. Depois de salvar, você já entra direto no seu painel.</p>' . ($err ? '<p class="err">' . e($err) . '</p>' : '')
+        . '<form method="post" action="?p=redefinir-senha"><input type="hidden" name="token" value="' . e($token) . '">'
+        . '<label>Nova senha<input name="password" type="password" required minlength="8" placeholder="Mínimo 8 caracteres" autocomplete="new-password"></label>'
+        . '<label>Repita a nova senha<input name="password2" type="password" required minlength="8" autocomplete="new-password"></label>'
+        . '<button class="btn big">Salvar nova senha e entrar</button></form></section>');
     exit;
 }
 if ($p === 'sair') { session_destroy(); header('Location: ?p=home'); exit; }
@@ -1046,6 +1109,18 @@ if ($p === 'admin') {
             }
         }
     }
+    // Pedido nº 66: enviar e-mail de TESTE pro dono (diagnostico do envio).
+    $mailTestMsg = '';
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['mail_test'])) {
+        if (!admin_csrf_ok()) $mailTestMsg = '<p class="err">Sessão vencida. Recarregue a página e tente de novo.</p>';
+        else {
+            $okTest = notify_email(admin_email(), 'E-mail de teste — AcheGrupo',
+                "Olá!\n\nEste é um e-mail de teste do AcheGrupo, enviado da área administrativa (pedido nº 66) pra confirmar que o envio de e-mails do site está funcionando.\n\nSe ele chegou na sua caixa de entrada, a redefinição de senha por e-mail (da conta e do admin) também chega.\n");
+            $mailTestMsg = $okTest
+                ? '<p class="ok">E-mail de teste enviado pro seu e-mail (' . e(admin_email()) . '). Confira a caixa de entrada (e o spam).</p>'
+                : '<p class="err">O envio FALHOU de verdade — nada foi entregue. Veja o diagnóstico na aba E-mail: em geral é o SPF/DKIM/MX do domínio ou o SMTP não configurado no config.php.</p>';
+        }
+    }
     // Pedido nº 25: salvar os planos configuraveis (preco, duracao, ativo).
     $planMsg = '';
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_plans'])) {
@@ -1151,7 +1226,7 @@ if ($p === 'admin') {
     if (($_GET['planos'] ?? '') === 'ok') $planMsg = '<p class="ok">Planos salvos! O site inteiro (páginas, painel do anunciante, ofertas e checkout do Mercado Pago) já está usando os valores novos.</p>';
     // ===== Pedido nº 45: AREA ADMINISTRATIVA COMPLETA, em ABAS =====
     $abaAdmin = (string)($_GET['aba'] ?? 'visao');
-    if (!in_array($abaAdmin, ['visao','analises','clientes','grupos','planos','banners','denuncias'], true)) $abaAdmin = 'visao';
+    if (!in_array($abaAdmin, ['visao','analises','clientes','grupos','planos','banners','denuncias','email'], true)) $abaAdmin = 'visao';
     $nowStr = date('Y-m-d H:i:s');
     $blocked = db()->query("SELECT * FROM groups_whats WHERE status='blocked' ORDER BY created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
     $pendingGroups = db()->query("SELECT * FROM groups_whats WHERE status='pending' ORDER BY created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
@@ -1185,7 +1260,7 @@ if ($p === 'admin') {
         if ($fe && $fe > time()) return ['Grátis 24h', 'Até ' . date('d/m/Y H:i', $fe)];
         return ['Sem plano ativo', $fe ? ('Venceu ' . date('d/m/Y H:i', $fe)) : '—'];
     };
-    $adminTabs = [['visao','Visão geral'],['analises','Análises'],['clientes','Clientes'],['grupos','Grupos'],['planos','Planos'],['banners','Banners'],['denuncias','Denúncias' . ($reports ? ' (' . count($reports) . ')' : '')]];
+    $adminTabs = [['visao','Visão geral'],['analises','Análises'],['clientes','Clientes'],['grupos','Grupos'],['planos','Planos'],['banners','Banners'],['denuncias','Denúncias' . ($reports ? ' (' . count($reports) . ')' : '')],['email','E-mail']];
     $tabsHtml = '<nav class="panel-tabs admin-tabs">';
     foreach ($adminTabs as $t) $tabsHtml .= '<a href="?p=admin&aba=' . $t[0] . '"' . ($abaAdmin === $t[0] ? ' class="on"' : '') . '>' . e($t[1]) . '</a>';
     $tabsHtml .= '</nav>';
@@ -1385,6 +1460,25 @@ if ($p === 'admin') {
                 . '<input type="hidden" name="banner_id" value="' . $bid . '">'
                 . '<p><button class="btn-ghost" type="submit" name="banner_delete" value="1">Apagar banner</button></p></form></div>';
         }
+    } elseif ($abaAdmin === 'email') {
+        // Pedido nº 66: diagnostico do envio de e-mail + teste de verdade.
+        $ds = mail_dns_status();
+        $h .= '<h2>E-mail do site (redefinição de senha)</h2>' . $mailTestMsg
+            . '<p class="meta">Transporte em uso agora: <strong>' . e($ds['transport']) . '</strong></p>'
+            . '<p class="meta">SPF: ' . e($ds['spf'] !== '' ? $ds['spf'] : '(nenhum)') . '<br>DKIM: ' . e($ds['dkim'] !== '' ? $ds['dkim'] : '(nenhum publicado)') . '<br>DMARC: ' . e($ds['dmarc'] !== '' ? $ds['dmarc'] : '(nenhum)') . '<br>MX: ' . (int)$ds['mx_count'] . ' registro(s)</p>';
+        if ($ds['issues']) {
+            $h .= '<p class="err"><strong>Problemas que impedem o e-mail de chegar:</strong></p>';
+            foreach ($ds['issues'] as $iss) $h .= '<p class="err">' . e($iss) . '</p>';
+            $h .= '<p class="meta"><strong>Como corrigir (uma vez, no hPanel da Hostinger):</strong> 1) E-mails → criar a caixa <strong>no-reply@achegrupo.store</strong> (a Hostinger publica MX/SPF/DKIM do domínio); 2) ativar o DKIM da caixa; 3) no config.php do servidor, preencher mail_smtp_host=smtp.hostinger.com, mail_smtp_port=465, mail_smtp_secure=ssl, mail_smtp_user=no-reply@achegrupo.store e mail_smtp_pass com a senha dessa caixa. Depois use o botão de teste abaixo: o e-mail tem que chegar na caixa de entrada.</p>';
+        } else {
+            $h .= '<p class="ok">DNS de e-mail OK: SPF, DKIM e DMARC estão compatíveis com o envio.</p>';
+        }
+        $logFile = __DIR__ . '/data/mail.log';
+        if (is_file($logFile)) {
+            $lines = array_slice(array_filter(array_map('trim', (array)file($logFile))), -10);
+            if ($lines) { $h .= '<h3>Últimos envios registrados</h3>'; foreach ($lines as $ln) $h .= '<p class="meta">' . e($ln) . '</p>'; }
+        }
+        $h .= '<form method="post" action="?p=admin&aba=email">' . $csrfField . '<button class="btn" name="mail_test" value="1">Enviar e-mail de teste pro meu e-mail</button></form>';
     } elseif ($abaAdmin === 'denuncias') {
         $h .= '<h2>Denúncias recebidas</h2>';
         foreach ($reports as $r) $h .= '<p>' . (!empty($r['priority']) ? '<strong>[PRIORITÁRIA +18]</strong> ' : '') . '<strong>' . e($r['name']) . '</strong> — ' . e($r['reason']) . ' · ' . e(date('d/m/Y H:i', strtotime((string)$r['created_at']))) . '</p>';

@@ -143,6 +143,10 @@ function db(): PDO {
     // Pedido nº 35: tabela da trava de login de usuario (login_attempts).
     $pdo->exec("CREATE TABLE IF NOT EXISTS login_attempts (
         throttle_key TEXT PRIMARY KEY, fails INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0)");
+    // Pedido nº 66: tokens de redefinicao de senha da CONTA (uso unico, 1h,
+    // guardados so como hash) — o esqueci-senha da conta nem existia.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS user_reset_tokens (
+        token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires INTEGER NOT NULL DEFAULT 0)");
     $ai = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
         ? 'INT PRIMARY KEY AUTO_INCREMENT' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
     $pdo->exec("CREATE TABLE IF NOT EXISTS users (
@@ -527,12 +531,203 @@ function process_image_upload(array $file, string $kind): array {
     return ['ok' => true, 'path' => 'uploads/' . $name];
 }
 
-function notify_email(string $to, string $subject, string $body): bool {
-    if (!$to || !filter_var($to, FILTER_VALIDATE_EMAIL)) return false;
-    $ok = @mail($to, $subject, $body, "From: no-reply@achegrupo.store\r\nContent-Type: text/plain; charset=UTF-8");
-    $dir = __DIR__ . '/data'; if (!is_dir($dir)) mkdir($dir, 0775, true);
-    @file_put_contents($dir . '/mail.log', date('c') . " TO:$to SUBJECT:$subject\n", FILE_APPEND);
+// ---------- Pedido nº 66: envio de e-mail DE VERDADE ----------
+// Diagnostico (2026-12-22, DNS publico de achegrupo.store):
+//   TXT  = "v=spf1 -all"  -> NENHUM servidor autorizado a enviar pelo
+//          dominio: todo e-mail de @achegrupo.store reprova no SPF.
+//   _dmarc = "v=DMARC1; p=reject" -> quem reprova em SPF/DKIM e REJEITADO.
+//   Sem registro DKIM, sem MX util (MX "0 .") e sem caixa postal do
+//   dominio. Resultado: o mail() antigo (so um From cru, sem envelope,
+//   sem Message-ID/Date e sem autenticacao) era aceito localmente pelo
+//   PHP ("enviado" falso do nº 51) e rejeitado/descartado pelo Gmail e
+//   pelos demais provedores — por isso NENHUM e-mail chegava.
+// Correcao neste codigo:
+//   1) Se o config.php tiver SMTP autenticado (mail_smtp_host/user/pass,
+//      ver config.example.php — caixa no-reply@achegrupo.store criada no
+//      hPanel da Hostinger, que publica SPF/DKIM compativeis), o envio e
+//      por SMTP autenticado (SSL/TLS), que e o caminho que PASSA em
+//      SPF/DKIM/DMARC e chega na caixa de entrada.
+//   2) Sem SMTP configurado, o mail() vai COMPLETO: envelope sender (-f),
+//      From com nome codificado, Reply-To, Message-ID, Date, MIME e
+//      assunto codificado em UTF-8 — e o resultado REAL fica gravado.
+//   3) Nada de "enviado" falso: o retorno e o transporte e o motivo da
+//      falha ficam em data/mail.log (sem corpo, sem link, sem token) e
+//      as telas de redefinicao mostram erro quando o envio falha.
+//   4) mail_dns_status() confere SPF/DKIM/DMARC/MX ao vivo e o admin
+//      mostra o diagnostico + botao de e-mail de teste pro dono.
+function mail_from_address(): string {
+    $f = trim((string)(cfg()['mail_from'] ?? ''));
+    return ($f !== '' && filter_var($f, FILTER_VALIDATE_EMAIL)) ? $f : 'no-reply@achegrupo.store';
+}
+function mail_from_name(): string {
+    $n = trim((string)(cfg()['mail_from_name'] ?? ''));
+    return $n !== '' ? $n : 'AcheGrupo';
+}
+function mail_smtp_config(): array {
+    $c = cfg();
+    return [
+        'host' => trim((string)($c['mail_smtp_host'] ?? '')),
+        'port' => (int)($c['mail_smtp_port'] ?? 465),
+        'user' => trim((string)($c['mail_smtp_user'] ?? '')),
+        'pass' => (string)($c['mail_smtp_pass'] ?? ''),
+        'secure' => strtolower(trim((string)($c['mail_smtp_secure'] ?? 'ssl'))), // ssl | tls | none
+    ];
+}
+function mail_log(string $status, string $to, string $subject, string $detail = ''): void {
+    $dir = __DIR__ . '/data'; if (!is_dir($dir)) @mkdir($dir, 0775, true);
+    $detail = trim(preg_replace('/\s+/', ' ', $detail));
+    @file_put_contents($dir . '/mail.log', date('c') . " STATUS:$status TO:$to SUBJECT:$subject" . ($detail !== '' ? " DETAIL:" . mb_substr($detail, 0, 300) : '') . "\n", FILE_APPEND);
+}
+function mail_mime_encode(string $s): string {
+    if (preg_match('/^[\x20-\x7E]*$/', $s)) return $s;
+    return '=?UTF-8?B?' . base64_encode($s) . '?=';
+}
+function mail_build_headers(string $to, string $subject): array {
+    $from = mail_from_address();
+    $domain = substr(strrchr($from, '@') ?: '@achegrupo.store', 1);
+    return [
+        'From: ' . mail_mime_encode(mail_from_name()) . ' <' . $from . '>',
+        'Reply-To: ' . $from,
+        'To: ' . $to,
+        'Subject: ' . mail_mime_encode($subject),
+        'Date: ' . date('r'),
+        'Message-ID: <' . bin2hex(random_bytes(12)) . '@' . $domain . '>',
+        'MIME-Version: 1.0',
+        'Content-Type: text/plain; charset=UTF-8',
+        'Content-Transfer-Encoding: 8bit',
+        'X-Mailer: AcheGrupo',
+    ];
+}
+function mail_smtp_send(string $to, string $subject, string $body, array $smtp): array {
+    $host = $smtp['host']; $port = $smtp['port'] > 0 ? $smtp['port'] : 465;
+    $secure = in_array($smtp['secure'], ['ssl', 'tls', 'none'], true) ? $smtp['secure'] : 'ssl';
+    $remote = ($secure === 'ssl' ? 'ssl://' : '') . $host . ':' . $port;
+    $ctx = stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
+    $fp = @stream_socket_client($remote, $errno, $errstr, 20, STREAM_CLIENT_CONNECT, $ctx);
+    if (!$fp) return [false, "conexao SMTP falhou: $errstr ($errno)"];
+    stream_set_timeout($fp, 20);
+    $read = function () use ($fp): string {
+        $data = '';
+        while (($line = fgets($fp, 512)) !== false) {
+            $data .= $line;
+            if (strlen($line) >= 4 && $line[3] === ' ') break;
+            if (strlen($line) < 4) break;
+        }
+        return $data;
+    };
+    $cmd = function (string $c, array $expect) use ($fp, $read): array {
+        fwrite($fp, $c . "\r\n");
+        $r = $read();
+        return [in_array((int)substr($r, 0, 3), $expect, true), trim($r)];
+    };
+    $fail = function (string $why) use ($fp): array { @fwrite($fp, "QUIT\r\n"); fclose($fp); return [false, $why]; };
+    $greet = $read();
+    if ((int)substr($greet, 0, 3) !== 220) return $fail('saudacao SMTP inesperada: ' . trim($greet));
+    $ehloHost = (string)($_SERVER['HTTP_HOST'] ?? 'achegrupo.store');
+    [$ok, $r] = $cmd('EHLO ' . preg_replace('/[^a-z0-9.\-]/i', '', $ehloHost), [250]);
+    if (!$ok) return $fail('EHLO recusado: ' . $r);
+    if ($secure === 'tls') {
+        [$ok, $r] = $cmd('STARTTLS', [220]);
+        if (!$ok) return $fail('STARTTLS recusado: ' . $r);
+        if (!stream_socket_enable_crypto($fp, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) return $fail('STARTTLS falhou ao ativar criptografia');
+        [$ok, $r] = $cmd('EHLO ' . preg_replace('/[^a-z0-9.\-]/i', '', $ehloHost), [250]);
+        if (!$ok) return $fail('EHLO pos-TLS recusado: ' . $r);
+    }
+    [$ok, $r] = $cmd('AUTH LOGIN', [334]);
+    if (!$ok) return $fail('AUTH LOGIN recusado: ' . $r);
+    [$ok, $r] = $cmd(base64_encode($smtp['user']), [334]);
+    if (!$ok) return $fail('usuario SMTP recusado: ' . $r);
+    [$ok, $r] = $cmd(base64_encode($smtp['pass']), [235]);
+    if (!$ok) return $fail('senha SMTP recusada (conferir a caixa e a senha no config.php): ' . $r);
+    $from = $smtp['user'] !== '' && filter_var($smtp['user'], FILTER_VALIDATE_EMAIL) ? $smtp['user'] : mail_from_address();
+    [$ok, $r] = $cmd('MAIL FROM:<' . $from . '>', [250]);
+    if (!$ok) return $fail('MAIL FROM recusado: ' . $r);
+    [$ok, $r] = $cmd('RCPT TO:<' . $to . '>', [250, 251]);
+    if (!$ok) return $fail('RCPT TO recusado: ' . $r);
+    [$ok, $r] = $cmd('DATA', [354]);
+    if (!$ok) return $fail('DATA recusado: ' . $r);
+    $headers = mail_build_headers($to, $subject);
+    // From da mensagem acompanha a conta autenticada (alinhamento DMARC).
+    $headers[0] = 'From: ' . mail_mime_encode(mail_from_name()) . ' <' . $from . '>';
+    $headers[1] = 'Reply-To: ' . $from;
+    $msg = implode("\r\n", $headers) . "\r\n\r\n" . preg_replace('/^\./m', '..', str_replace("\n", "\r\n", str_replace("\r\n", "\n", $body)));
+    fwrite($fp, $msg . "\r\n.\r\n");
+    $r = trim($read());
+    if (!in_array((int)substr($r, 0, 3), [250], true)) return $fail('mensagem recusada pelo servidor de e-mail: ' . $r);
+    @fwrite($fp, "QUIT\r\n"); fclose($fp);
+    return [true, 'smtp ' . $host . ':' . $port . ' ' . $r];
+}
+function send_site_mail(string $to, string $subject, string $body): bool {
+    if (!$to || !filter_var($to, FILTER_VALIDATE_EMAIL)) { mail_log('invalid_recipient', (string)$to, $subject); return false; }
+    $smtp = mail_smtp_config();
+    if ($smtp['host'] !== '' && $smtp['user'] !== '' && $smtp['pass'] !== '') {
+        [$ok, $detail] = mail_smtp_send($to, $subject, $body, $smtp);
+        mail_log($ok ? 'sent_smtp' : 'failed_smtp', $to, $subject, $detail);
+        return $ok;
+    }
+    $from = mail_from_address();
+    $headers = mail_build_headers($to, $subject);
+    // mail_build_headers inclui To/Subject/Date/Message-ID; o mail() do PHP
+    // recebe To/Subject a parte — aqui vao so os demais cabecalhos.
+    $extra = [];
+    foreach ($headers as $h) {
+        if (preg_match('/^(From|Reply-To|MIME-Version|Content-Type|Content-Transfer-Encoding|X-Mailer):/', $h)) $extra[] = $h;
+    }
+    $ok = @mail($to, mail_mime_encode($subject), $body, implode("\r\n", $extra), '-f' . $from);
+    $err = $ok ? '' : trim((string)(error_get_last()['message'] ?? 'mail() retornou false'));
+    mail_log($ok ? 'sent_mail' : 'failed_mail', $to, $subject, $ok ? 'via mail() do servidor (sem SMTP autenticado configurado)' : $err);
     return (bool)$ok;
+}
+function notify_email(string $to, string $subject, string $body): bool {
+    return send_site_mail($to, $subject, $body);
+}
+function mail_dns_status(): array {
+    $domain = 'achegrupo.store';
+    $txt = [];
+    foreach ((array)(@dns_get_record($domain, DNS_TXT) ?: []) as $r) $txt[] = (string)($r['txt'] ?? (isset($r['entries']) ? implode('', (array)$r['entries']) : ''));
+    $spf = '';
+    foreach ($txt as $t) if (stripos($t, 'v=spf1') === 0) $spf = $t;
+    $mx = (array)(@dns_get_record($domain, DNS_MX) ?: []);
+    $dmarc = '';
+    foreach ((array)(@dns_get_record('_dmarc.' . $domain, DNS_TXT) ?: []) as $r) $dmarc = (string)($r['txt'] ?? (isset($r['entries']) ? implode('', (array)$r['entries']) : $dmarc));
+    $dkim = '';
+    foreach (['default', 'dkim', 'hostinger', 'mail', 's1', 'selector1'] as $sel) {
+        foreach ((array)(@dns_get_record($sel . '._domainkey.' . $domain, DNS_TXT) ?: []) as $r) {
+            $dkimTxt = (string)($r['txt'] ?? (isset($r['entries']) ? implode('', (array)$r['entries']) : ''));
+            if ($dkimTxt !== '') { $dkim = $sel . ': ' . $dkimTxt; break 2; }
+        }
+    }
+    $issues = [];
+    if ($spf === '' ) $issues[] = 'Sem registro SPF: provedores nao sabem quem pode enviar pelo dominio.';
+    elseif (preg_match('/[~\-]all/', $spf)) $issues[] = 'SPF atual ("' . $spf . '") NAO autoriza nenhum servidor: todo e-mail do dominio reprova no SPF. Ativar o e-mail da Hostinger (ou incluir o servidor de envio no SPF) corrige.';
+    if ($dkim === '') $issues[] = 'Sem DKIM publicado: ative o DKIM da caixa de e-mail no hPanel da Hostinger.';
+    if ($mx === [] || (($mx[0]['target'] ?? '') === '.' )) $issues[] = 'MX vazio/nulo: o dominio nao tem servico de e-mail ativo. Crie a caixa no-reply@achegrupo.store no hPanel (E-mails) — a Hostinger publica MX/SPF/DKIM.';
+    if (stripos($dmarc, 'p=reject') !== false && ($dkim === '' || preg_match('/[~\-]all/', $spf))) $issues[] = 'DMARC esta em p=reject: enquanto SPF/DKIM nao passarem, o e-mail e REJEITADO (nem na caixa de spam ele fica).';
+    $smtp = mail_smtp_config();
+    $transport = ($smtp['host'] !== '' && $smtp['user'] !== '' && $smtp['pass'] !== '')
+        ? 'SMTP autenticado (' . $smtp['host'] . ':' . $smtp['port'] . ', usuario ' . $smtp['user'] . ')'
+        : 'mail() do servidor, SEM SMTP autenticado configurado no config.php';
+    return ['spf' => $spf, 'dkim' => $dkim, 'dmarc' => $dmarc, 'mx_count' => count($mx), 'issues' => $issues, 'transport' => $transport];
+}
+// Tokens de redefinicao da CONTA (pedido nº 66): uso unico, validade 1h,
+// guardados so como hash — mesmo padrao da redefinicao do admin (nº 34).
+function user_create_reset_token(int $userId): string {
+    try { db()->exec("CREATE TABLE IF NOT EXISTS user_reset_tokens (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires INTEGER NOT NULL DEFAULT 0)"); } catch (Throwable $e) {}
+    db()->prepare("DELETE FROM user_reset_tokens WHERE user_id = ?")->execute([$userId]);
+    $raw = bin2hex(random_bytes(32));
+    db()->prepare("INSERT INTO user_reset_tokens (token_hash, user_id, expires) VALUES (?,?,?)")
+        ->execute([hash('sha256', $raw), $userId, time() + 3600]);
+    return $raw;
+}
+function user_reset_token_user(string $raw): ?array {
+    if ($raw === '') return null;
+    $st = db()->prepare("SELECT u.* FROM user_reset_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.expires > ?");
+    $st->execute([hash('sha256', $raw), time()]);
+    $u = $st->fetch(PDO::FETCH_ASSOC);
+    return $u ?: null;
+}
+function user_clear_reset_token(string $raw): void {
+    try { db()->prepare("DELETE FROM user_reset_tokens WHERE token_hash = ?")->execute([hash('sha256', $raw)]); } catch (Throwable $e) {}
 }
 
 function categories(): array {
