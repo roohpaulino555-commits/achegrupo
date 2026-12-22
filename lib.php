@@ -92,6 +92,14 @@ function db(): PDO {
     // Migracao pedido nº 20: contador de VISUALIZACOES da pagina do grupo
     // (quantas pessoas viram o anuncio), alem do contador de cliques.
     ensure_column($pdo, 'groups_whats', 'views', "INTEGER NOT NULL DEFAULT 0");
+    // Migracao pedido nº 27: IMPRESSOES (quantas vezes o cartao do grupo foi
+    // exibido nas listas) + estatisticas DIARIAS por grupo, pra aba Analises
+    // do painel mostrar numeros reais por grupo, no total e por dia.
+    ensure_column($pdo, 'groups_whats', 'impressions', "INTEGER NOT NULL DEFAULT 0");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS group_daily_stats (
+        group_id INTEGER NOT NULL, day TEXT NOT NULL,
+        impressions INTEGER NOT NULL DEFAULT 0, views INTEGER NOT NULL DEFAULT 0, clicks INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (group_id, day))");
     // Migracao pedido nº 15: o grupo garimpado semeado com emoji no nome
     // ("Brawl Stars" + bandeira) passa a "Brawl Stars BR" — nenhum emoji na interface.
     try { $pdo->exec("UPDATE groups_whats SET name = 'Brawl Stars BR' WHERE name LIKE 'Brawl Stars %' AND source = 'garimpado' AND name != 'Brawl Stars BR'"); } catch (Throwable $e) { /* segue */ }
@@ -1125,6 +1133,73 @@ function is_highlight(array $g): bool {
 // total na propria pagina, junto do contador de cliques).
 function register_group_view(int $id): void {
     db()->prepare("UPDATE groups_whats SET views = COALESCE(views, 0) + 1 WHERE id = ?")->execute([$id]);
+    record_daily_stat($id, 'views');
+}
+// Pedido nº 27: estatistica diaria REAL por grupo (impressoes, visualizacoes
+// da pagina e cliques no Entrar), base da aba Analises do painel.
+function record_daily_stat(int $groupId, string $kind): void {
+    if (!in_array($kind, ['impressions', 'views', 'clicks'], true) || $groupId <= 0) return;
+    try {
+        $day = date('Y-m-d');
+        $isMy = db()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+        $sql = $isMy
+            ? "INSERT INTO group_daily_stats (group_id, day, $kind) VALUES (?, ?, 1) ON DUPLICATE KEY UPDATE $kind = $kind + 1"
+            : "INSERT INTO group_daily_stats (group_id, day, $kind) VALUES (?, ?, 1) ON CONFLICT(group_id, day) DO UPDATE SET $kind = $kind + 1";
+        db()->prepare($sql)->execute([$groupId, $day]);
+    } catch (Throwable $e) { /* estatistica nunca derruba a pagina */ }
+}
+// Pedido nº 27: cada exibicao do cartao de um grupo numa lista publica
+// (home, busca, categoria, relacionados) soma 1 IMPRESSAO daquele grupo.
+function record_impressions(array $rows): void {
+    foreach ($rows as $r) {
+        $gid = (int)($r['id'] ?? 0);
+        if ($gid <= 0) continue;
+        try { db()->prepare("UPDATE groups_whats SET impressions = COALESCE(impressions, 0) + 1 WHERE id = ?")->execute([$gid]); } catch (Throwable $e) {}
+        record_daily_stat($gid, 'impressions');
+    }
+}
+// Pedido nº 27: dados da aba Analises — totais e por grupo (dos contadores
+// reais do proprio site) + serie dos ultimos 7 dias (da tabela diaria).
+function user_analytics(int $userId): array {
+    $st = db()->prepare("SELECT id, name, category, status, COALESCE(impressions,0) AS impressions, COALESCE(views,0) AS views, clicks FROM groups_whats WHERE user_id=? ORDER BY clicks DESC, views DESC");
+    $st->execute([$userId]);
+    $groups = $st->fetchAll(PDO::FETCH_ASSOC);
+    $tot = ['impressions' => 0, 'views' => 0, 'clicks' => 0];
+    foreach ($groups as $g) { $tot['impressions'] += (int)$g['impressions']; $tot['views'] += (int)$g['views']; $tot['clicks'] += (int)$g['clicks']; }
+    $daily = [];
+    try {
+        $q = db()->prepare("SELECT s.day, SUM(s.impressions) AS impressions, SUM(s.views) AS views, SUM(s.clicks) AS clicks FROM group_daily_stats s JOIN groups_whats g ON g.id = s.group_id WHERE g.user_id=? AND s.day >= ? GROUP BY s.day ORDER BY s.day DESC");
+        $q->execute([$userId, date('Y-m-d', time() - 6 * 86400)]);
+        $daily = $q->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) { $daily = []; }
+    return ['groups' => $groups, 'totals' => $tot, 'daily' => $daily];
+}
+// Pedido nº 27: notificacao no PAINEL (e e-mail) quando a antifraude APROVA
+// ou RECUSA (bloqueia) o grupo — antes so o aprovado recebia e-mail e nada
+// ficava no painel. Uma vez por grupo/tipo (dedup pela tabela notifications).
+function notify_owner_group_status(array $g, string $status, string $reason = ''): bool {
+    $type = $status === 'approved' ? 'group_approved' : 'group_blocked';
+    $gid = (int)($g['id'] ?? 0);
+    if ($gid <= 0) return false;
+    $dup = db()->prepare("SELECT id FROM notifications WHERE group_id=? AND type=? LIMIT 1");
+    $dup->execute([$gid, $type]);
+    if ($dup->fetch()) return false;
+    $st = db()->prepare("SELECT u.id, u.email, u.name FROM users u JOIN groups_whats gw ON gw.user_id=u.id WHERE gw.id=?");
+    $st->execute([$gid]);
+    $owner = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$owner) return false;
+    if ($status === 'approved') {
+        $title = 'Seu grupo foi aprovado e já está no ar';
+        $body = "Seu grupo \"{$g['name']}\" foi aprovado pela análise antifraude do AcheGrupo e já está no ar, grátis por 24 horas. Acompanhe cliques, impressões e visualizações na aba Análises do seu painel.";
+    } else {
+        $title = 'Seu grupo não foi aprovado';
+        $body = "Seu grupo \"{$g['name']}\" foi recusado pela análise antifraude do AcheGrupo" . ($reason !== '' ? ": {$reason}" : '.') . " Ele não entrou no ar. Corrija o problema e cadastre de novo pelo painel.";
+    }
+    db()->prepare("INSERT INTO notifications (user_id, group_id, type, source, title, body) VALUES (?,?,?, 'sistema', ?, ?)")
+        ->execute([(int)$owner['id'], $gid, $type, $title, $body]);
+    $panelUrl = (cfg()['site_url'] ?? 'https://achegrupo.store') . '/?p=painel';
+    notify_email($owner['email'], $title, "Olá, {$owner['name']}!\n\n{$body}\n\nSeu painel: {$panelUrl}\n");
+    return true;
 }
 // Pedido nº 20: selo VIP FORTE de quem esta PAGANDO (destaque ativo) — bem
 // diferente do selo antigo de Destaque: dourado cheio, maior, com estrela.
@@ -1193,7 +1268,7 @@ function expired_panel_actions_html(array $g): string {
 }
 function panel_stats_html(array $g): string {
     // Pedido nº 20: o painel mostra tambem as visualizacoes da pagina do grupo.
-    $basic = 'Visualizações: ' . number_format((int)($g['views'] ?? 0), 0, ',', '.') . ' · Cliques: ' . (int)$g['clicks'];
+    $basic = 'Impressões: ' . number_format((int)($g['impressions'] ?? 0), 0, ',', '.') . ' · Visualizações: ' . number_format((int)($g['views'] ?? 0), 0, ',', '.') . ' · Cliques: ' . (int)$g['clicks'];
     if (!is_highlight($g)) {
         return '<span class="meta">' . $basic . ' · Estatísticas básicas (plano grátis)</span>';
     }
