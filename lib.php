@@ -1460,7 +1460,7 @@ function group_card(array $g): string {
     $badges = '<p class="link-line">' . link_badge($g, false)
         . ($paid ? vip_badge() . '<span class="badge-verified">' . icon_svg('check') . ' Verificado</span>' : '')
                 . '</p>';
-    $stats = '<p class="meta card-stats">' . icon_svg('eye') . ' <strong>' . number_format((int)($g['views'] ?? 0), 0, ',', '.') . ' visualiza&ccdil;&otilde;es</strong></p>';
+    $stats = '<p class="meta card-stats">' . icon_svg('eye') . ' <strong>' . number_format((int)($g['views'] ?? 0), 0, ',', '.') . ' visualiza&ccedil;&otilde;es</strong></p>';
     return '<article class="card card-v3' . ($paid ? ' card-vip card-vip-lg' : '') . '">' . $img
         . '<div class="card-info"><h3>' . e($g['name']) . '</h3>'
         . '<p class="meta">' . e($g['category']) . '</p>' . $stats . $badges . '</div></a>'
