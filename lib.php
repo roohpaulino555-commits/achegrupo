@@ -298,8 +298,8 @@ function link_badge(array $g, bool $withDate = true): string {
     if ($withDate && !empty($g['link_checked_at'])) {
         $when = ' <span class="link-when">verificado em ' . e(date('d/m/Y H:i', strtotime($g['link_checked_at']))) . '</span>';
     }
-    if ($status === 'ok') return '<span class="badge-link badge-link-ok">✓ Link funcionando</span>' . $when;
-    if ($status === 'broken') return '<span class="badge-link badge-link-broken">✕ Link não está funcionando</span>' . $when;
+    if ($status === 'ok') return '<span class="badge-link badge-link-ok">' . icon_svg('check') . ' Link funcionando</span>' . $when;
+    if ($status === 'broken') return '<span class="badge-link badge-link-broken">' . icon_svg('x') . ' Link não está funcionando</span>' . $when;
     return '<span class="badge-link badge-link-unknown">Link ainda não verificado</span>' . $when;
 }
 
@@ -495,7 +495,7 @@ function express_days(): int { return 1; }
 function express_price(): float { return 2.90; }
 function is_express_days(int $days): bool { return $days === express_days(); }
 function express_label(): string {
-    return '⚡ Prorrogação expressa: +24 horas — R$ ' . number_format(express_price(), 2, ',', '.');
+    return 'Prorrogação expressa: +24 horas — R$ ' . number_format(express_price(), 2, ',', '.');
 }
 // Preco de qualquer opcao de checkout: dias de plano OU a prorrogacao expressa.
 function checkout_price(int $days): ?float {
@@ -902,7 +902,7 @@ function garimpados_data(): array {
         ['Achadinhos para Pets - Ofertas e Cupons', 'Promoções e Cupons', 'https://chat.whatsapp.com/D2yZPgMHJ991gzXBUbQpnm', 'https://img.gruposbrasil.com.br/groups/3coa10a.webp', 'Promoções, dicas de produtos para cães e gatos, achadinhos baratos e de qualidade e sugestões úteis pro dia a dia dos pets.'],
         ['VAGAS HOME OFFICE', 'Vagas de Emprego', 'https://chat.whatsapp.com/FNE5ZbHpHkLAujGSLWD9i8', 'https://img.gruposbrasil.com.br/groups/ib8k8w.webp', 'Ajuda candidatos a encontrar vagas home office reais; vagas postadas de segunda a sexta em horário comercial, com link e fonte.'],
         ['Futebol notícias', 'Futebol', 'https://chat.whatsapp.com/LjvbMhqImwmGjIN2qubWY8', 'https://img.gruposbrasil.com.br/groups/yj66ss.webp', 'Debates sobre campeonatos nacionais e internacionais, notícias, análises, mercado da bola, memes e zoeira saudável.'],
-        ['Brawl Stars 🇧🇷', 'Jogos', 'https://chat.whatsapp.com/DApIwUM8vhcAv4Rpcc3pBM', 'https://img.gruposbrasil.com.br/groups/mhnek2.webp', 'Jogadores iniciantes e veteranos trocando dicas, estratégias, curiosidades e novidades de atualizações e eventos do Brawl Stars.'],
+        ['Brawl Stars BR', 'Jogos', 'https://chat.whatsapp.com/DApIwUM8vhcAv4Rpcc3pBM', 'https://img.gruposbrasil.com.br/groups/mhnek2.webp', 'Jogadores iniciantes e veteranos trocando dicas, estratégias, curiosidades e novidades de atualizações e eventos do Brawl Stars.'],
         ['FREELAS DEV', 'Tecnologia', 'https://chat.whatsapp.com/EJ3fKoCYR6HJCmkfNwLsx2', 'https://img.gruposbrasil.com.br/groups/ou5qpj.webp', 'Conecta desenvolvedores a oportunidades reais de freelas, networking, vagas, projetos, parcerias e dúvidas técnicas.'],
         ['LONG LIVE ROCKNROLL', 'Música', 'https://chat.whatsapp.com/IRURiWuBgi5KPSopfccgen', 'https://img.gruposbrasil.com.br/groups/jq387x.webp', "Espaço 100% rock'n'roll e metal: divulgar banda e som autoral, compartilhar shows e festivais e marcar rolês."],
         ['STRANGERS', 'Filmes e Séries', 'https://chat.whatsapp.com/KWfx32Ml0Mj9iLfVB7b1H0', 'https://img.gruposbrasil.com.br/groups/08rpc4.webp', 'Fãs de Stranger Things: teorias, curiosidades, memes e personagens.'],
@@ -959,6 +959,54 @@ function seed_garimpados(bool $probeLinks = true): int {
 }
 
 function e(?string $s): string { return htmlspecialchars($s ?? '', ENT_QUOTES, 'UTF-8'); }
+// ---------- Pedido nº 15: icones desenhados (SVG) no lugar de emojis ----------
+// Nenhum emoji na interface: tudo e icone SVG em linha (traco, estilo unico,
+// cor herdada do texto via currentColor). Uso: icon_svg('star') dentro do HTML.
+function icon_svg(string $name, string $cls = 'ic'): string {
+    $paths = [
+        'check' => '<path d="M20 6 9 17l-5-5"/>',
+        'check-circle' => '<circle cx="12" cy="12" r="10"/><path d="m8.5 12.2 2.4 2.4 4.8-5"/>',
+        'x' => '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+        'star' => '<path fill="currentColor" stroke="none" d="M12 2.5l2.95 5.98 6.6.96-4.78 4.65 1.13 6.57L12 17.57l-5.9 3.1 1.13-6.58L2.45 9.44l6.6-.96z"/>',
+        'zap' => '<path fill="currentColor" stroke="none" d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z"/>',
+        'lock' => '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+        'bell' => '<path d="M6 8.5a6 6 0 0 1 12 0c0 6 2.5 8 2.5 8h-17S6 14.5 6 8.5"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/>',
+        'alert' => '<path d="M10.3 3.9 1.9 18a2 2 0 0 0 1.7 3h16.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+        'ban' => '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
+        'clock' => '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+        'refresh' => '<path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/>',
+        'home' => '<path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22v-8h6v8"/>',
+        'grid' => '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>',
+        'plus' => '<path d="M12 5v14"/><path d="M5 12h14"/>',
+        'user' => '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+        'users' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+        'search' => '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+        'flame' => '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+        'message' => '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z"/>',
+        'heart' => '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7z"/>',
+        'briefcase' => '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
+        'tag' => '<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r="1" fill="currentColor"/>',
+        'bag' => '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>',
+        'cart' => '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 2h2l2.6 12.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L21.6 7H6"/>',
+        'trophy' => '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.7V17c0 .6-.5 1-1 1.2C7.8 18.8 7 20.2 7 22"/><path d="M14 14.7V17c0 .6.5 1 1 1.2 1.2.6 2 2 2 3.8"/><path d="M18 2H6v7a6 6 0 0 0 12 0z"/>',
+        'ball' => '<circle cx="12" cy="12" r="10"/><path d="M12 7.5 15.3 9.9l-1.2 3.9h-4.2L8.7 9.9z"/><path d="M12 2.2v5.3"/><path d="m20.9 9.2-5.6.7"/><path d="m17.4 19.5-3.3-5.7"/><path d="m6.6 19.5 3.3-5.7"/><path d="M3.1 9.2l5.6.7"/>',
+        'gamepad' => '<rect x="2" y="7" width="20" height="11" rx="5.5"/><path d="M7 11v4"/><path d="M5 13h4"/><path d="M16.5 11h.01"/><path d="M18.5 14h.01"/>',
+        'cpu' => '<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="10" y="10" width="4" height="4"/><path d="M9 2v3"/><path d="M15 2v3"/><path d="M9 19v3"/><path d="M15 19v3"/><path d="M2 9h3"/><path d="M2 15h3"/><path d="M19 9h3"/><path d="M19 15h3"/>',
+        'music' => '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+        'film' => '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18"/><path d="M17 3v18"/><path d="M3 8h4"/><path d="M3 16h4"/><path d="M17 8h4"/><path d="M17 16h4"/>',
+        'grad' => '<path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-3.5"/><path d="M22 10v6"/>',
+        'dumbbell' => '<path d="M6.7 6.7v10.6"/><path d="M3.5 9.5v5"/><path d="M17.3 6.7v10.6"/><path d="M20.5 9.5v5"/><path d="M6.7 12h10.6"/>',
+        'building' => '<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18z"/><path d="M2 22h20"/><path d="M9 6h1"/><path d="M14 6h1"/><path d="M9 10h1"/><path d="M14 10h1"/><path d="M9 14h1"/><path d="M14 14h1"/><path d="M10 22v-3h4v3"/>',
+        'megaphone' => '<path d="m3 11 18-7v16L3 13z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
+        'sticker' => '<path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/><path d="M8.8 14.2c.7 1 1.8 1.5 3.2 1.5s2.5-.5 3.2-1.5"/><path d="M9 10h.01"/><path d="M15 10h.01"/>',
+        'shield18' => '<path d="M20 13c0 5-3.5 7.5-7.7 9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.2-2.7a1 1 0 0 1 1.6 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z"/><text x="12" y="15.2" text-anchor="middle" font-size="6.4" font-weight="800" fill="currentColor" stroke="none" font-family="sans-serif">18+</text>',
+        'eye' => '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
+        'flag' => '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
+    ];
+    $p = $paths[$name] ?? $paths['message'];
+    return '<svg class="' . $cls . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' . $p . '</svg>';
+}
+
 function current_user(): ?array {
     if (empty($_SESSION['uid'])) return null;
     $st = db()->prepare("SELECT * FROM users WHERE id = ?");
@@ -992,7 +1040,7 @@ function group_card(array $g): string {
             . '<div class="card-info"><h3>' . e($g['name']) . '</h3>'
             . '<p class="meta">' . e($g['category']) . ' · ' . (int)$g['clicks'] . ' cliques</p>'
             . '<p class="link-line">' . link_badge($g, false)
-            . '<span class="badge-gold">★ Destaque</span><span class="badge-verified">✓ Verificado</span>' . $srcBadge . '</p></div></a>'
+            . '<span class="badge-gold">' . icon_svg('star') . ' Destaque</span><span class="badge-verified">' . icon_svg('check') . ' Verificado</span>' . $srcBadge . '</p></div></a>'
             . '<a class="btn-join" href="?p=entrar&id=' . (int)$g['id'] . '" rel="nofollow">Entrar</a></div></article>';
     }
     return '<article class="card"><a class="card-main" href="' . e(group_url($g)) . '">'
@@ -1019,12 +1067,12 @@ function expired_panel_actions_html(array $g): string {
     foreach (plans() as $dPlan => $pricePlan) {
         $upgradeOpts .= '<option value="' . (int)$dPlan . '">' . (int)$dPlan . ' dias — R$ ' . number_format($pricePlan, 2, ',', '.') . '</option>';
     }
-    return '<div class="expired-box"><strong>⛔ Grupo expirado' . $when . ' — fora do ar</strong>'
+    return '<div class="expired-box"><strong>' . icon_svg('ban') . ' Grupo expirado' . $when . ' — fora do ar</strong>'
         . '<br>Ele saiu da página inicial, do feed de grupos, das categorias e da busca, mas <strong>continua aqui no seu painel</strong>, com os <strong>' . (int)$g['clicks'] . ' clique(s)</strong> que já recebeu. Nada foi apagado do seu cadastro.'
         . '<br><span class="meta">Reative quando quiser, pagando pelo Mercado Pago (ativação automática):</span>'
         . '<div class="expired-actions">'
-        . '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . express_days() . '"><button class="btn-sm btn">🔄 Prolongar (+24h — R$ ' . number_format(express_price(), 2, ',', '.') . ')</button></form>'
-        . '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><select name="days">' . $upgradeOpts . '</select><button class="btn-sm btn btn-upgrade">★ Fazer upgrade</button></form>'
+        . '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . express_days() . '"><button class="btn-sm btn">' . icon_svg('refresh') . ' Prolongar (+24h — R$ ' . number_format(express_price(), 2, ',', '.') . ')</button></form>'
+        . '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><select name="days">' . $upgradeOpts . '</select><button class="btn-sm btn btn-upgrade">' . icon_svg('star') . ' Fazer upgrade</button></form>'
         . '</div></div>';
 }
 function panel_stats_html(array $g): string {
