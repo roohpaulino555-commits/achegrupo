@@ -50,6 +50,16 @@ function db(): PDO {
     ensure_column($pdo, 'groups_whats', 'rules', "TEXT DEFAULT ''");
     ensure_column($pdo, 'groups_whats', 'city', "TEXT DEFAULT ''");
     ensure_column($pdo, 'groups_whats', 'state', "TEXT DEFAULT ''");
+    // Migracao pedido nº 2: status do link de convite (funcionando ou nao).
+    ensure_column($pdo, 'groups_whats', 'link_status', "TEXT DEFAULT 'unknown'");
+    ensure_column($pdo, 'groups_whats', 'link_checked_at', "TEXT DEFAULT NULL");
+    ensure_column($pdo, 'groups_whats', 'link_down_since', "TEXT DEFAULT NULL");
+    ensure_column($pdo, 'groups_whats', 'link_reports_broken', "INTEGER NOT NULL DEFAULT 0");
+    ensure_column($pdo, 'groups_whats', 'link_reports_ok', "INTEGER NOT NULL DEFAULT 0");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS link_reports (
+        id $ai, group_id INTEGER NOT NULL, vote TEXT NOT NULL,
+        voter_hash TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
     return $pdo;
 }
 
@@ -76,26 +86,116 @@ function uf_list(): array {
     return ['AC','AL','AM','AP','BA','CE','DF','ES','GO','MA','MG','MS','MT','PA','PB','PE','PI','PR','RJ','RN','RO','RR','RS','SC','SE','SP','TO'];
 }
 
-// Etapa 1: valida o link e busca nome/foto do grupo na pagina oficial do convite.
-function fetch_invite_meta(string $url): array {
-    $url = trim($url);
-    if (!preg_match('#^https://chat\.whatsapp\.com/[A-Za-z0-9]{10,}$#', $url)) {
-        return ['ok' => false, 'error' => 'Link de convite inválido: use o link oficial chat.whatsapp.com do grupo.'];
+// Pedido nº 2: classifica a pagina oficial do convite do WhatsApp.
+// 'ok' = convite ativo; 'broken' = revogado/expirado/grupo lotado/inexistente;
+// 'unknown' = nao deu pra concluir (rede/bloqueio) — nunca marca quebrado sem prova.
+function classify_invite_html($html, int $httpCode): string {
+    if ($httpCode === 404 || $httpCode === 410) return 'broken';
+    if (!is_string($html) || $html === '') return 'unknown';
+    $low = mb_strtolower($html);
+    $brokenPhrases = ["doesn't exist", 'does not exist', 'link was reset', 'link has expired', 'invite link expired',
+        'no longer valid', 'group is full', 'this group is full', 'não existe', 'nao existe', 'link redefinido',
+        'link expirado', 'convite expirado', 'grupo lotado', 'grupo está cheio', 'grupo esta cheio'];
+    foreach ($brokenPhrases as $ph) if (str_contains($low, $ph)) return 'broken';
+    if ($httpCode >= 200 && $httpCode < 400) {
+        if (str_contains($low, 'og:title') || str_contains($low, 'chat.whatsapp.com') || str_contains($low, 'whatsapp group invite') || str_contains($low, 'convite')) return 'ok';
+        return 'ok';
     }
-    $name = ''; $photo = '';
+    return 'unknown';
+}
+
+// Busca a pagina do convite uma vez e devolve [veredito, nome, foto].
+function probe_invite(string $url): array {
+    $name = ''; $photo = ''; $verdict = 'unknown';
     if (function_exists('curl_init')) {
         $ch = curl_init($url);
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 5,
-            CURLOPT_TIMEOUT => 15, CURLOPT_USERAGENT => 'Mozilla/5.0 (compatible; AcheGrupo/1.0)']);
-        $html = curl_exec($ch); curl_close($ch);
+            CURLOPT_TIMEOUT => 15, CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (compatible; AcheGrupo/1.0)']);
+        $html = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        curl_close($ch);
         if (is_string($html) && $html !== '') {
             if (preg_match('/property="og:title"\s+content="([^"]+)"/i', $html, $m)) $name = html_entity_decode($m[1], ENT_QUOTES, 'UTF-8');
             if (preg_match('/property="og:image"\s+content="([^"]+)"/i', $html, $m)) $photo = html_entity_decode($m[1], ENT_QUOTES, 'UTF-8');
             $name = trim(str_replace(['| WhatsApp', 'WhatsApp'], '', $name));
             if ($photo && !preg_match('#^https://#', $photo)) $photo = '';
         }
+        $verdict = classify_invite_html(is_string($html) ? $html : '', $code);
     }
-    return ['ok' => true, 'name' => $name, 'photo_url' => $photo];
+    return ['verdict' => $verdict, 'name' => $name, 'photo_url' => $photo];
+}
+
+// Etapa 1: valida o link e busca nome/foto do grupo na pagina oficial do convite.
+function fetch_invite_meta(string $url): array {
+    $url = trim($url);
+    if (!preg_match('#^https://chat\.whatsapp\.com/[A-Za-z0-9]{10,}$#', $url)) {
+        return ['ok' => false, 'error' => 'Link de convite inválido: use o link oficial chat.whatsapp.com do grupo.'];
+    }
+    $probe = probe_invite($url);
+    if ($probe['verdict'] === 'broken') {
+        return ['ok' => false, 'error' => 'Este link de convite não está funcionando (revogado, expirado ou grupo lotado). Gere um link novo no WhatsApp e tente de novo.'];
+    }
+    return ['ok' => true, 'name' => $probe['name'], 'photo_url' => $probe['photo_url'],
+        'link_status' => $probe['verdict'] === 'ok' ? 'ok' : 'unknown'];
+}
+
+// Pedido nº 2: revalida UM grupo agora e grava o resultado.
+// Transicao pra quebrado zera os votos "ok", marca desde quando caiu e avisa o dono por e-mail.
+function revalidate_group_link(array $g, bool $notifyOwner = true): string {
+    $probe = probe_invite(trim($g['invite_url']));
+    $verdict = $probe['verdict'];
+    $now = date('Y-m-d H:i:s');
+    if ($verdict === 'unknown') {
+        // Sem prova, so registra a tentativa; nao muda o selo.
+        db()->prepare("UPDATE groups_whats SET link_checked_at=? WHERE id=?")->execute([$now, (int)$g['id']]);
+        return 'unknown';
+    }
+    if ($verdict === 'broken') {
+        $wasBroken = (($g['link_status'] ?? '') === 'broken');
+        db()->prepare("UPDATE groups_whats SET link_status='broken', link_checked_at=?, link_down_since=COALESCE(link_down_since,?), link_reports_ok=0 WHERE id=?")
+            ->execute([$now, $now, (int)$g['id']]);
+        if (!$wasBroken && $notifyOwner) {
+            $st = db()->prepare("SELECT u.email, u.name FROM users u JOIN groups_whats gw ON gw.user_id=u.id WHERE gw.id=?");
+            $st->execute([(int)$g['id']]);
+            $owner = $st->fetch(PDO::FETCH_ASSOC);
+            if ($owner) notify_email($owner['email'], 'O link do seu grupo caiu no AcheGrupo',
+                "Olá, {$owner['name']}!\n\nO link de convite do grupo \"{$g['name']}\" não está funcionando (revogado, expirado ou grupo lotado) e o grupo saiu das listas do AcheGrupo.\nGere um link de convite novo no WhatsApp e atualize sem custo no seu painel: " . (cfg()['site_url'] ?? 'https://achegrupo.store') . "/?p=painel\n");
+        }
+        return 'broken';
+    }
+    db()->prepare("UPDATE groups_whats SET link_status='ok', link_checked_at=?, link_down_since=NULL, link_reports_broken=0 WHERE id=?")
+        ->execute([$now, (int)$g['id']]);
+    return 'ok';
+}
+
+// Pedido nº 2: revalidacao periodica automatica.
+// Grupos em destaque sao revalidados a cada 6h; os demais, a cada 24h.
+// Roda no cron (todos os vencidos) e, limitada, durante visitas normais do site.
+function revalidate_due_links(int $limit = 100): int {
+    $now = time();
+    $st = db()->prepare("SELECT * FROM groups_whats WHERE status='approved' ORDER BY (highlight_until IS NOT NULL AND highlight_until > ?) DESC, link_checked_at ASC LIMIT " . (int)$limit);
+    $st->execute([date('Y-m-d H:i:s')]);
+    $done = 0;
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $g) {
+        $highlighted = !empty($g['highlight_until']) && strtotime($g['highlight_until']) > $now;
+        $ttl = $highlighted ? 6 * 3600 : 24 * 3600;
+        $last = !empty($g['link_checked_at']) ? strtotime($g['link_checked_at']) : 0;
+        if ($last && ($now - $last) < $ttl) continue;
+        revalidate_group_link($g);
+        $done++;
+    }
+    return $done;
+}
+
+function link_badge(array $g, bool $withDate = true): string {
+    $status = $g['link_status'] ?? 'unknown';
+    $when = '';
+    if ($withDate && !empty($g['link_checked_at'])) {
+        $when = ' <span class="link-when">verificado em ' . e(date('d/m/Y H:i', strtotime($g['link_checked_at']))) . '</span>';
+    }
+    if ($status === 'ok') return '<span class="badge-link badge-link-ok">✓ Link funcionando</span>' . $when;
+    if ($status === 'broken') return '<span class="badge-link badge-link-broken">✕ Link não está funcionando</span>' . $when;
+    return '<span class="badge-link badge-link-unknown">Link ainda não verificado</span>' . $when;
 }
 
 // Upload de imagem: valida, recorta (banner 2:1 / foto quadrada) e otimiza. Retorna caminho relativo ou erro.
@@ -262,6 +362,7 @@ function group_card(array $g): string {
     return '<article class="card"><a class="card-main" href="?p=grupo&id=' . (int)$g['id'] . '">'
         . '<img class="avatar" src="' . e($photo) . '" alt="">'
         . '<div class="card-info"><h3>' . e($g['name']) . '</h3>'
-        . '<p class="meta">' . e($g['category']) . ' · ' . (int)$g['clicks'] . ' cliques</p>' . $gold . '</div></a>'
+        . '<p class="meta">' . e($g['category']) . ' · ' . (int)$g['clicks'] . ' cliques</p>'
+        . '<p class="link-line">' . link_badge($g, false) . $gold . '</p></div></a>'
         . '<a class="btn-join" href="?p=entrar&id=' . (int)$g['id'] . '" rel="nofollow">Entrar</a></article>';
 }

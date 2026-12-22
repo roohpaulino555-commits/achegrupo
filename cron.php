@@ -1,7 +1,9 @@
 <?php
-// Cron diario (opcional): tira do destaque o que venceu.
-// O site tambem faz isso sozinho a cada visita (expire_highlights), entao o cron e so reforco.
+// Cron periodico: tira do destaque o que venceu e revalida os links de convite
+// (pedido nº 2: destaque a cada 6h, demais a cada 24h). O site tambem revalida,
+// de forma limitada, durante as visitas (revalidate_due_links em index.php).
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
 expire_highlights();
-echo "ok\n";
+$n = revalidate_due_links(200);
+echo "ok revalidados=$n\n";

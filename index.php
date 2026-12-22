@@ -23,12 +23,14 @@ function layout(string $title, string $body): void {
 }
 
 function fetch_groups(string $where, array $params, string $order, int $limit = 60): array {
-    $st = db()->prepare("SELECT * FROM groups_whats WHERE status='approved' AND $where ORDER BY $order LIMIT $limit");
+    // Pedido nº 2: grupo com link quebrado sai de todas as listas ate o dono atualizar o link.
+    $st = db()->prepare("SELECT * FROM groups_whats WHERE status='approved' AND (link_status IS NULL OR link_status != 'broken') AND $where ORDER BY $order LIMIT $limit");
     $st->execute($params);
     return $st->fetchAll(PDO::FETCH_ASSOC);
 }
 
 if ($p === 'home') {
+    revalidate_due_links(2); // pedido nº 2: revalidacao periodica durante as visitas
     bump('visit');
     $q = trim($_GET['q'] ?? '');
     $cat = $_GET['cat'] ?? '';
@@ -90,19 +92,76 @@ if ($p === 'grupo') {
         foreach (array_filter(array_map('trim', explode(';', $g['rules']))) as $r) $rulesHtml .= '<li>' . e($r) . '</li>';
         $rulesHtml .= '</ul>';
     }
-    $body = '<section class="box detail">' . $banner . group_card($g)
+    $broken = (($g['link_status'] ?? '') === 'broken');
+    $flash = '';
+    if (!empty($_SESSION['link_flash'])) { $flash = '<p class="ok">' . e($_SESSION['link_flash']) . '</p>'; unset($_SESSION['link_flash']); }
+    $joinBtn = $broken
+        ? '<p class="err">Este link de convite não está funcionando no momento. O dono do grupo já pode atualizar o link pelo painel dele, sem custo.</p>'
+        : '<a class="btn big" href="?p=entrar&id=' . (int)$g['id'] . '">Entrar no grupo</a>';
+    $vote = '<div class="vote-box"><p class="meta">O link funcionou pra você? Ajude a manter o AcheGrupo atualizado:</p>'
+        . '<form method="post" action="?p=link-voto"><input type="hidden" name="id" value="' . (int)$g['id'] . '">'
+        . '<button class="btn-ghost" name="vote" value="broken">O link não funcionou</button> '
+        . '<button class="btn-ghost" name="vote" value="ok">Entrei, está funcionando</button></form></div>';
+    $body = '<section class="box detail">' . $banner . $flash . group_card($g)
+        . '<p class="link-detail">' . link_badge($g, true) . '</p>'
         . '<p class="meta">' . $gold . ($place ? ' · ' . e($place) : '') . '</p><h2>Sobre o grupo</h2><p>' . nl2br(e($g['description'])) . '</p>'
         . $rulesHtml
-        . '<a class="btn big" href="?p=entrar&id=' . (int)$g['id'] . '">Entrar no grupo</a>'
+        . $joinBtn
+        . $vote
         . '<form method="post" action="?p=denunciar" class="report"><input type="hidden" name="id" value="' . (int)$g['id'] . '">'
         . '<input name="reason" required placeholder="Motivo da denúncia"><button class="btn-ghost">Denunciar</button></form></section>';
     layout($g['name'], $body); exit;
 }
 
+// Pedido nº 2: voto da comunidade sobre o link (funcionou ou nao).
+if ($p === 'link-voto' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $gid = (int)($_POST['id'] ?? 0);
+    $vote = ($_POST['vote'] ?? '') === 'ok' ? 'ok' : 'broken';
+    $st = db()->prepare("SELECT * FROM groups_whats WHERE id=? AND status='approved'");
+    $st->execute([$gid]);
+    $g = $st->fetch(PDO::FETCH_ASSOC);
+    if ($g) {
+        $voter = hash('sha256', ($_SERVER['REMOTE_ADDR'] ?? '') . '|' . ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+        $dup = db()->prepare("SELECT id FROM link_reports WHERE group_id=? AND voter_hash=? AND created_at > ?");
+        $dup->execute([$gid, $voter, date('Y-m-d H:i:s', time() - 86400)]);
+        if (!$dup->fetch()) {
+            db()->prepare("INSERT INTO link_reports (group_id, vote, voter_hash) VALUES (?,?,?)")->execute([$gid, $vote, $voter]);
+            $col = $vote === 'ok' ? 'link_reports_ok' : 'link_reports_broken';
+            db()->prepare("UPDATE groups_whats SET $col = $col + 1 WHERE id=?")->execute([$gid]);
+            $g[$col] = (int)($g[$col] ?? 0) + 1;
+            if ($vote === 'broken') {
+                // Aviso da comunidade dispara revalidacao imediata; com 3+ avisos
+                // distintos e sem prova contraria, o selo cai na hora.
+                $verdict = revalidate_group_link($g, true);
+                if ($verdict === 'unknown' && (int)$g['link_reports_broken'] >= 3) {
+                    $now = date('Y-m-d H:i:s');
+                    db()->prepare("UPDATE groups_whats SET link_status='broken', link_checked_at=?, link_down_since=COALESCE(link_down_since,?), link_reports_ok=0 WHERE id=?")
+                        ->execute([$now, $now, $gid]);
+                    $st2 = db()->prepare("SELECT u.email, u.name FROM users u WHERE u.id=?");
+                    $st2->execute([(int)$g['user_id']]);
+                    $owner = $st2->fetch(PDO::FETCH_ASSOC);
+                    if ($owner) notify_email($owner['email'], 'Visitantes avisaram: o link do seu grupo não funcionou',
+                        "Olá, {$owner['name']}!\n\nVisitantes do AcheGrupo avisaram que o link de convite do grupo \"{$g['name']}\" não está funcionando e ele saiu das listas.\nGere um link novo no WhatsApp e atualize sem custo no seu painel: " . (cfg()['site_url'] ?? 'https://achegrupo.store') . "/?p=painel\n");
+                }
+            } else {
+                // Voto "funcionando": revalida; se estava quebrado e a pagina responde
+                // ativa de novo, o selo volta sozinho.
+                revalidate_group_link($g, false);
+            }
+        }
+        $_SESSION['link_flash'] = $vote === 'ok' ? 'Obrigado! Registramos que o link está funcionando.' : 'Obrigado pelo aviso! Revalidamos o link deste grupo.';
+    }
+    header('Location: ?p=grupo&id=' . $gid); exit;
+}
+
 if ($p === 'entrar') {
-    $st = db()->prepare("SELECT invite_url FROM groups_whats WHERE id=? AND status='approved'");
+    $st = db()->prepare("SELECT invite_url, link_status FROM groups_whats WHERE id=? AND status='approved'");
     $st->execute([(int)($_GET['id'] ?? 0)]);
-    $url = $st->fetchColumn();
+    $row = $st->fetch(PDO::FETCH_ASSOC);
+    if ($row && ($row['link_status'] ?? '') === 'broken') {
+        layout('Link não funcionando', '<section class="box"><p class="err">O link de convite deste grupo não está funcionando no momento.</p><p><a href="?p=grupo&id=' . (int)($_GET['id'] ?? 0) . '">Voltar ao grupo</a></p></section>'); exit;
+    }
+    $url = $row['invite_url'] ?? null;
     if ($url) {
         db()->prepare("UPDATE groups_whats SET clicks = clicks + 1 WHERE id=?")->execute([(int)$_GET['id']]);
         bump('click');
@@ -161,7 +220,7 @@ if ($p === 'cadastrar-grupo') {
         if (!$meta['ok']) {
             $msg = '<p class="err">' . e($meta['error']) . '</p>';
         } else {
-            $_SESSION['reg'] = ['invite_url' => trim($_POST['invite_url']), 'name' => $meta['name'], 'photo_url' => $meta['photo_url']];
+            $_SESSION['reg'] = ['invite_url' => trim($_POST['invite_url']), 'name' => $meta['name'], 'photo_url' => $meta['photo_url'], 'link_status' => $meta['link_status'] ?? 'unknown'];
             header('Location: ?p=cadastrar-grupo&step=2'); exit;
         }
     }
@@ -194,10 +253,12 @@ if ($p === 'cadastrar-grupo') {
                 $msg = '<p class="err">Descrição muito curta: mínimo de 20 caracteres, com o objetivo e as regras do grupo.</p>';
             } else {
                 [$status, $reason] = antifraud($g);
-                db()->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")
+                $linkStatus = $status === 'approved' ? ($reg['link_status'] ?? 'unknown') : 'unknown';
+                db()->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, link_status, link_checked_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
                     ->execute([$u['id'], $g['name'], $g['category'], $g['description'], $g['invite_url'], $photoPath, $bannerPath,
                                $g['rules'], trim($_POST['city'] ?? ''), $state,
-                               $g['category'] === 'Adulto 18+' ? 1 : 0, $status, $reason]);
+                               $g['category'] === 'Adulto 18+' ? 1 : 0, $status, $reason,
+                               $linkStatus, date('Y-m-d H:i:s')]);
                 if ($status === 'approved') {
                     notify_email($u['email'], 'Seu grupo foi aprovado no AcheGrupo',
                         "Olá, {$u['name']}!\n\nSeu grupo \"{$g['name']}\" foi aprovado pela análise antifraude do AcheGrupo e já está no ar, grátis.\nVeja em " . (cfg()['site_url'] ?? 'https://achegrupo.store') . "\n");
@@ -247,21 +308,60 @@ if ($p === 'cadastrar-grupo') {
     exit;
 }
 
+// Pedido nº 2: dono atualiza o link quebrado pelo painel, sem custo.
+// O site valida o link novo na hora; ativo, o selo volta pra "Link funcionando".
+if ($p === 'atualizar-link' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $u = current_user();
+    if (!$u) { header('Location: ?p=entrar-conta'); exit; }
+    $gid = (int)($_POST['group_id'] ?? 0);
+    $newUrl = trim($_POST['invite_url'] ?? '');
+    $st = db()->prepare("SELECT * FROM groups_whats WHERE id=? AND user_id=?");
+    $st->execute([$gid, $u['id']]);
+    $g = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$g) { $_SESSION['painel_err'] = 'Grupo não encontrado no seu painel.'; header('Location: ?p=painel'); exit; }
+    $meta = fetch_invite_meta($newUrl);
+    if (!$meta['ok']) { $_SESSION['painel_err'] = $meta['error']; header('Location: ?p=painel'); exit; }
+    $dup = db()->prepare("SELECT id FROM groups_whats WHERE invite_url=? AND id!=? AND status!='blocked'");
+    $dup->execute([$newUrl, $gid]);
+    if ($dup->fetch()) { $_SESSION['painel_err'] = 'Este link já está cadastrado em outro grupo do AcheGrupo.'; header('Location: ?p=painel'); exit; }
+    $newStatus = ($meta['link_status'] ?? 'unknown') === 'ok' ? 'ok' : 'unknown';
+    db()->prepare("UPDATE groups_whats SET invite_url=?, link_status=?, link_checked_at=?, link_down_since=NULL, link_reports_broken=0, link_reports_ok=0 WHERE id=?")
+        ->execute([$newUrl, $newStatus, date('Y-m-d H:i:s'), $gid]);
+    $_SESSION['painel_flash'] = $newStatus === 'ok'
+        ? 'Link atualizado e verificado: seu grupo voltou pras listas com o selo “Link funcionando”.'
+        : 'Link atualizado. A verificação completa roda automaticamente em seguida.';
+    header('Location: ?p=painel'); exit;
+}
+
 // ---------- Painel do cliente ----------
 if ($p === 'painel') {
     $u = current_user();
     if (!$u) { header('Location: ?p=entrar-conta'); exit; }
+    revalidate_due_links(2);
     $st = db()->prepare("SELECT * FROM groups_whats WHERE user_id=? ORDER BY created_at DESC");
     $st->execute([$u['id']]);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
     $h = '<section class="box"><h1>Meus grupos</h1>';
+    if (!empty($_SESSION['painel_flash'])) { $h .= '<p class="ok">' . e($_SESSION['painel_flash']) . '</p>'; unset($_SESSION['painel_flash']); }
+    if (!empty($_SESSION['painel_err'])) { $h .= '<p class="err">' . e($_SESSION['painel_err']) . '</p>'; unset($_SESSION['painel_err']); }
+    // Pedido nº 2 (item 4): alerta quando o link de algum grupo caiu.
+    $down = array_filter($rows, fn($g) => ($g['link_status'] ?? '') === 'broken');
+    if ($down) {
+        $h .= '<div class="alert-link-down"><strong>⚠ Link quebrado:</strong> ' . count($down) . ' grupo(s) seu(s) está(ão) com o link de convite não funcionando e saiu(íram) das listas: '
+            . implode(', ', array_map(fn($g) => e($g['name']), $down))
+            . '. Quem paga destaque precisa do link sempre ativo: gere um link novo no WhatsApp e atualize abaixo, sem custo — o selo volta pra “Link funcionando” sozinho.</div>';
+    }
     if (!$rows) $h .= '<p>Você ainda não cadastrou grupos. <a href="?p=cadastrar-grupo">Cadastrar agora</a>.</p>';
     foreach ($rows as $g) {
         $h .= '<div class="row"><div><strong>' . e($g['name']) . '</strong><br><span class="meta">' . e($g['category'])
             . ' · ' . (int)$g['clicks'] . ' cliques · ' . e($g['status'])
             . ($g['status'] === 'blocked' ? ' — ' . e($g['block_reason']) : '')
             . (is_highlight($g) ? ' · ★ Destaque até ' . e(date('d/m/Y H:i', strtotime($g['highlight_until']))) : ' · sem destaque ativo')
-            . '</span></div>';
+            . '</span><br>' . link_badge($g, true)
+            . (($g['link_status'] ?? '') === 'broken' && $g['status'] === 'approved'
+                ? '<form method="post" action="?p=atualizar-link" class="update-link"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input name="invite_url" required placeholder="Novo link https://chat.whatsapp.com/..."><button class="btn-sm btn">Atualizar link (sem custo)</button></form>'
+                : '')
+            . '</div>';
         if ($g['status'] === 'approved') {
             $h .= '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><select name="days">';
             foreach (plans() as $d => $price) $h .= '<option value="' . $d . '">' . $d . ' dias — R$ ' . number_format($price, 2, ',', '.') . '</option>';

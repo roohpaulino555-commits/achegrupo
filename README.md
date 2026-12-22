@@ -16,6 +16,17 @@ Sem atendimento, sem comprovante, sem ativação manual.
   Checkout do **Mercado Pago** no próprio site. O webhook (`webhook.php`)
   confirma o pagamento na API do Mercado Pago e ativa o destaque na hora;
   renovação soma ao vencimento; vencido sai do destaque sozinho.
+- **Status do link (pedido nº 2):** selo "✓ Link funcionando" (verde) ou
+  "✕ Link não está funcionando" (vermelho) no cartão e na página do grupo, com a
+  data da última verificação. Na página do grupo, o visitante vota com
+  "O link não funcionou" / "Entrei, está funcionando" (1 voto por visitante a
+  cada 24h; 3+ avisos de quebra disparam a queda do selo mesmo sem resposta do
+  WhatsApp). O site revalida os convites sozinho: durante as visitas e no
+  `cron.php` (destaques a cada 6h, demais a cada 24h); resultado inconclusivo
+  nunca derruba o selo. Link revogado/expirado/grupo lotado sai de todas as
+  listas até o dono atualizar o link pelo painel (sem custo, com validação na
+  hora e selo voltando sozinho). O painel mostra alerta destacado quando algum
+  link do cliente cai e avisa o dono por e-mail na transição.
 - **Admin do dono:** bloqueados pela antifraude, denúncias, destaques
   ativos/vencendo, pagamentos e valores recebidos, visitas e cliques.
 
@@ -33,7 +44,8 @@ Sem atendimento, sem comprovante, sem ativação manual.
      (mercadopago.com.br → Suas integrações → Credenciais);
    - `admin_email`: e-mail do dono — a conta com esse e-mail vira admin.
    O `config.php` NÃO vai para o GitHub (está no `.gitignore`).
-5. (Opcional) Cron diário no hPanel chamando `cron.php` — o site já expira
-   destaques vencidos a cada visita, o cron é só reforço.
+5. Cron no hPanel chamando `cron.php` (sugerido: a cada hora) — expira
+   destaques vencidos e revalida os links de convite (pedido nº 2). Sem cron,
+   o site também revalida de forma limitada durante as visitas.
 
 Sem Supabase. PHP + MySQL/SQLite, roda em hospedagem compartilhada.
