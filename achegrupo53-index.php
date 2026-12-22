@@ -1,0 +1,1296 @@
+<?php
+declare(strict_types=1);
+// Pedido nº 34: sessao segura (cookie HttpOnly, SameSite e Secure no HTTPS).
+session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax',
+    'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')]);
+session_start();
+require __DIR__ . '/lib.php';
+security_headers(); // pedido nº 35: cabecalhos de seguranca em toda pagina
+$c = cfg();
+$p = $_GET['p'] ?? 'home';
+expire_highlights();
+
+function layout(string $title, string $body, array $seo = []): void {
+    $u = current_user();
+    $bell = '';
+    if ($u) {
+        $n = unread_notifications_count((int)$u['id']);
+        // Pedido nº 46: notificacoes ficam SO no sininho do cabecalho, numa
+        // CAIXINHA que abre no proprio cabecalho — NADA de aba/secao de
+        // notificacoes dentro do painel. A caixinha lista os avisos e o
+        // botao de marcar como lidas (POST ?p=notif-ler, que volta pra ca).
+        $bellItems = '';
+        foreach (user_notifications((int)$u['id'], 10) as $bn) {
+            $bellItems .= '<div class="bell-item' . ($bn['resolved_at'] ? ' bell-done' : '') . '"><strong>' . e($bn['title']) . '</strong>'
+                . '<p>' . e($bn['body']) . '</p>'
+                . '<p class="meta">' . e(date('d/m/Y H:i', strtotime($bn['created_at']))) . ($bn['group_name'] ? ' · ' . e($bn['group_name']) : '') . '</p></div>';
+        }
+        if ($bellItems === '') $bellItems = '<p class="meta" style="margin:6px 2px">Você não tem notificações.</p>';
+        $bell = '<details class="bell-wrap"><summary class="nav-bell" aria-label="Notificações' . ($n ? ' (' . $n . ' não lidas)' : '') . '" title="Notificações">' . icon_svg('bell') . ($n > 0 ? '<span class="nav-badge">' . $n . '</span>' : '') . '</summary>'
+            . '<div class="bell-box"><div class="bell-box-head"><strong>Notificações</strong>' . ($n ? '<form method="post" action="?p=notif-ler"><button class="btn-ghost" type="submit">Marcar todas como lidas</button></form>' : '') . '</div>'
+            . $bellItems . '</div></details>';
+    }
+    // Pedido nº 19: cabecalho limpo — logo oficial a esquerda, poucos itens
+    // bem espacados, botao de divulgar em destaque (verde forte) e o resto discreto.
+    // Pedido nº 29: o cabecalho tem DOIS estados.
+    // (1) DESLOGADO: botao verdinho chamativo ENVIAR GRUPO — o chamariz pra
+    //     pessoa se cadastrar e divulgar o grupo dela.
+    // (2) LOGADO: o botao grande SOME e vira um botao PEQUENO e discreto
+    //     "Painel" (o painel do usuario), com o SININHO de notificacoes ao
+    //     lado (contador de nao lidas do pedido nº 27).
+    $auth = $u
+        ? '<a class="btn-painel" href="?p=painel">Painel</a>' . $bell . (($u['is_admin'] || admin_session_ok()) ? '<a class="nav-plain" href="?p=admin">Admin</a>' : '') . '<a class="nav-plain" href="?p=sair">Sair</a>'
+        : '<a class="nav-plain" href="?p=entrar-conta">Entrar</a><a class="btn-divulgar" href="?p=cadastrar-grupo">Enviar grupo</a>';
+    $fullTitle = str_contains($title, 'AcheGrupo') ? $title : $title . ' · AcheGrupo';
+    $desc = $seo['description'] ?? 'Encontre grupos de WhatsApp por categoria, entre pelo link oficial de convite com link verificado ou divulgue o seu grupo grátis no AcheGrupo.';
+    $canonical = $seo['canonical'] ?? site_base() . '/';
+    $robots = $seo['robots'] ?? 'index,follow';
+    if (in_array($title, ['Meu painel','Admin','Sua conta','Divulgar meu grupo','Divulgar meu grupo — etapa 2','Pagamento','Erro'], true)) $robots = 'noindex,nofollow';
+    // Pedido nº 50: logo certa em todo lugar. Sem imagem propria da pagina,
+    // o compartilhamento usa a logo oficial EMPILHADA (cartao 1200x630) —
+    // antes nao havia og:image e o WhatsApp/redes pegavam a primeira foto
+    // de grupo da pagina (imagem de 'achadinhos', que nao e a logo).
+    $ogImage = ($seo['image'] ?? '') ?: site_base() . '/assets/logo-achegrupo-og.webp?v=50';
+    $head = '<meta name="description" content="' . e($desc) . '">'
+        . '<meta name="robots" content="' . e($robots) . '">'
+        . '<link rel="canonical" href="' . e($canonical) . '">'
+        . '<meta name="theme-color" content="#128C7E">'
+        . '<meta property="og:type" content="website"><meta property="og:site_name" content="AcheGrupo">'
+        . '<meta property="og:locale" content="pt_BR">'
+        . '<meta property="og:title" content="' . e($fullTitle) . '">'
+        . '<meta property="og:description" content="' . e($desc) . '">'
+        . '<meta property="og:url" content="' . e($canonical) . '">'
+        . '<meta property="og:image" content="' . e($ogImage) . '">'
+        . (str_contains($ogImage, 'logo-achegrupo-og') ? '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:type" content="image/webp"><meta property="og:image:alt" content="AcheGrupo">' : '')
+        . '<meta name="twitter:card" content="summary_large_image">'
+        . '<meta name="twitter:title" content="' . e($fullTitle) . '">'
+        . '<meta name="twitter:image" content="' . e($ogImage) . '">'
+        . '<meta name="twitter:description" content="' . e($desc) . '">'
+        . '<link rel="icon" type="image/x-icon" href="' . e(site_base()) . '/assets/favicon.ico?v=50">'
+        . '<link rel="icon" type="image/png" sizes="32x32" href="' . e(site_base()) . '/assets/favicon-32.png?v=50">'
+        . '<link rel="icon" type="image/png" sizes="192x192" href="' . e(site_base()) . '/assets/favicon-192.png?v=50">'
+        . '<link rel="apple-touch-icon" sizes="180x180" href="' . e(site_base()) . '/assets/apple-touch-icon.png?v=50">';
+    if (!empty($seo['schema'])) $head .= '<script type="application/ld+json">' . json_encode($seo['schema'], JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE) . '</script>';
+    echo '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">'
+        . '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        . '<title>' . e($fullTitle) . '</title>' . $head
+        . '<link rel="stylesheet" href="' . e(site_base()) . '/assets/style.css?v=50"><style>body{background:#f7f8f7;padding-bottom:86px}header{box-shadow:0 2px 12px rgba(0,0,0,.05);border-bottom:none}.hero{background:#fff;border-radius:24px;padding:22px 16px 10px;margin-top:8px;box-shadow:0 4px 20px rgba(0,0,0,.05);text-align:center}.hero h1{font-size:1.55rem}.search{background:#fff;border:2px solid #e6ebe8;border-radius:999px;padding:6px;box-shadow:0 6px 18px rgba(0,0,0,.06);align-items:center}.search input{border:none;background:transparent;padding:12px 16px;outline:none}.search .btn{border-radius:999px;background:#25D366;color:#063d24;padding:12px 22px}.cat-row{gap:14px;padding:18px 2px 8px}.cat-row a{background:transparent;border:none;flex-direction:column;display:flex;align-items:center;gap:6px;padding:0;font-size:.78rem;max-width:72px;text-align:center;white-space:normal}.cat-icon{width:56px;height:56px;border-radius:50%;background:#e9fbf0;display:grid;place-items:center;font-size:1.55rem;box-shadow:0 3px 10px rgba(0,0,0,.07);flex:none}section h2{border-left:5px solid #25D366;padding-left:10px;font-size:1.25rem}.card{border-radius:16px;padding:9px 11px;box-shadow:0 2px 8px rgba(0,0,0,.04);border-color:#edf0ee}.btn-join{background:#dcf8e7;color:#0a7a42;border-radius:999px;padding:9px 15px}.card-paid{grid-column:1/-1;border-radius:20px;box-shadow:0 8px 24px rgba(0,0,0,.08)}.card-paid .btn-join{background:#25D366;color:#fff}.bottom-nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #e6ebe8;display:flex;justify-content:space-around;align-items:flex-end;padding:7px 4px 10px;z-index:60;box-shadow:0 -4px 16px rgba(0,0,0,.06)}.bottom-nav a{text-decoration:none;color:#5b6b62;font-weight:700;font-size:.72rem;display:flex;flex-direction:column;align-items:center;gap:2px;flex:1}.bottom-nav .b-icon{font-size:1.25rem;line-height:1}.bottom-nav a.b-center{color:#0a7a42}.bottom-nav a.b-center .b-icon{background:#25D366;color:#fff;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:1.5rem;margin-top:-22px;box-shadow:0 6px 14px rgba(37,211,102,.45);border:3px solid #fff}footer{padding-bottom:30px}.ic{width:1.12em;height:1.12em;vertical-align:-.16em;flex:none} .ic-cat{width:30px;height:30px;color:#0a7a42} .ic-nav{width:22px;height:22px} .ic-h2{width:23px;height:23px;color:#128C7E} main{padding:20px 16px 10px} main section{margin:0 0 32px} section h2{display:flex;align-items:center;gap:9px;margin:28px 0 14px;font-size:1.28rem;letter-spacing:-.01em} .hero{padding:26px 18px 16px;margin-top:4px} .hero h1{margin:4px 0 16px} .cat-row{gap:16px;padding:20px 2px 4px} .cat-row a{max-width:76px} .cat-icon{background:#e9fbf0;border:1px solid #d7f2df;box-shadow:0 3px 10px rgba(10,122,66,.08)} .grid{grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;align-items:stretch} .card{height:100%;min-height:80px;padding:12px 14px} .card-main{align-items:center} .card-info{min-width:0} .card-info h3{line-height:1.25} .card-info .meta{margin-top:2px} .badge-gold,.badge-verified,.badge-link,.badge-expired,.badge-garimpado{display:inline-flex;align-items:center;gap:4px;vertical-align:middle} .btn,.btn-sm{display:inline-flex;align-items:center;gap:6px;justify-content:center} .bottom-nav .b-icon{display:grid;place-items:center;line-height:1} .bottom-nav a.b-center .b-icon .ic{color:#fff;width:24px;height:24px} .box{margin:14px auto;padding:22px} .empty-state{text-align:center;display:grid;justify-items:center;gap:8px;padding:30px 20px} .empty-state .ic-empty{width:74px;height:74px;padding:16px;border-radius:50%;background:#e9fbf0;color:#0a7a42;box-sizing:border-box} .notif-box,.benefits-box{margin:16px 0} .row{padding:14px 0} .express-box,.expired-box,.offer-plans{margin-top:10px} footer{margin-top:36px} @media(max-width:560px){.grid{grid-template-columns:1fr}.card{min-height:0}section h2{font-size:1.18rem;margin:24px 0 12px}main section{margin:0 0 26px}}.site-header{display:block;position:sticky;top:0;z-index:50;background:#fff;box-shadow:0 2px 14px rgba(6,61,36,.07);border-bottom:1px solid #eef2ef;padding:0}.header-inner{max-width:980px;margin:0 auto;display:flex;align-items:center;gap:16px;padding:10px 16px}.brand{display:flex;align-items:center;flex:none;line-height:0}.brand-logo{height:56px;width:auto;display:block}.top-nav{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:nowrap}.top-nav a{text-decoration:none;white-space:nowrap}.nav-plain{color:#44564c;font-weight:600;font-size:.95rem;padding:9px 10px;border-radius:999px}.btn-divulgar{background:#25D366;color:#04331b!important;font-weight:800;font-size:.98rem;padding:12px 20px;border-radius:999px;box-shadow:0 4px 14px rgba(37,211,102,.45);letter-spacing:.01em}.btn-divulgar:active{transform:scale(.98)}@media(max-width:560px){.header-inner{gap:10px;padding:9px 12px}.brand-logo{height:46px}.nav-plain{padding:8px 6px;font-size:.9rem}.btn-divulgar{padding:11px 15px;font-size:.92rem}}@media(max-width:380px){.brand-logo{height:40px}.btn-divulgar{padding:10px 12px}}.card-v2{flex-direction:column;align-items:stretch;gap:0;padding:0;overflow:hidden}.card-photo{position:relative;display:block;line-height:0}.card-photo-img{width:100%;aspect-ratio:2/1;object-fit:cover;display:block;background:#f2f5f3}.card-body{padding:12px 14px 14px;display:grid;gap:10px}.card-v2 .card-main{display:block}.card-v2 .card-info h3{font-size:1.08rem;white-space:normal}.card-stats{display:flex;align-items:center;gap:5px;margin-top:3px}.btn-join-big{display:block;text-align:center;background:#25D366;color:#04331b;font-weight:800;font-size:1.12rem;padding:16px 18px;border-radius:14px;text-decoration:none;box-shadow:0 6px 16px rgba(37,211,102,.35);letter-spacing:.01em}.btn-join-big:active{transform:scale(.99)}.card-vip{border:3px solid #f7c948;background:linear-gradient(180deg,#fffbe8,#fff);box-shadow:0 10px 26px rgba(217,164,0,.22)}.btn-join-vip{background:linear-gradient(180deg,#ffd94d,#f7c948);color:#4a3200;box-shadow:0 6px 16px rgba(217,164,0,.4)}.vip-ribbon{position:absolute;top:10px;left:10px;display:inline-flex;align-items:center;gap:5px;background:linear-gradient(180deg,#ffd94d,#f5b800);color:#4a3200;font-weight:900;font-size:.92rem;letter-spacing:.06em;padding:7px 14px;border-radius:999px;box-shadow:0 4px 12px rgba(0,0,0,.28);border:1px solid #d9a400;line-height:1}.badge-vip{display:inline-flex;align-items:center;gap:5px;background:linear-gradient(180deg,#ffd94d,#f5b800);color:#4a3200;border:1px solid #d9a400;font-size:.85rem;font-weight:900;letter-spacing:.05em;border-radius:999px;padding:4px 12px;vertical-align:middle}.badge-vip-lg{font-size:1.05rem;padding:8px 18px}.detail-head{display:flex;gap:16px;align-items:center;margin:6px 0 4px}.detail-photo{width:118px;height:118px;border-radius:24px;object-fit:cover;flex:none;box-shadow:0 6px 18px rgba(0,0,0,.12);background:#f2f5f3}.detail-name{font-size:1.45rem;line-height:1.2;letter-spacing:-.01em}.detail-badges{margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}.stats-line{margin-top:8px;color:#5b6b62;font-size:.95rem;display:flex;align-items:center;gap:5px;flex-wrap:wrap}.stats-line strong{color:#111b16}.btn-join-xl{font-size:1.25rem;padding:20px 18px;border-radius:16px;box-shadow:0 8px 20px rgba(18,140,126,.35)}@media(max-width:560px){.detail-head{gap:12px}.detail-photo{width:96px;height:96px;border-radius:20px}.detail-name{font-size:1.25rem}.btn-join-big{font-size:1.08rem;padding:15px}} .plan-benefits{border:1px solid #f7c948;background:#fff7db;border-radius:12px;padding:14px;margin:14px 0}.plan-benefits h2{margin:0 0 8px;font-size:1.05rem;border:none;padding:0}.plan-benefits p{margin:6px 0}.plan-benefits-list{display:block;margin:8px 0;line-height:1.55}.nav-bell{position:relative;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;background:#e9fbf0;color:#0a7a42}.nav-bell .nav-badge{position:absolute;top:-4px;right:-6px}.panel-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.panel-head h1{margin:0;flex:1}.bell-btn{position:relative;display:inline-flex;align-items:center;gap:7px;background:#e9fbf0;color:#0a7a42;font-weight:800;text-decoration:none;padding:10px 16px;border-radius:999px}.bell-btn .nav-badge{position:static}.panel-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}.panel-tabs a{text-decoration:none;font-weight:700;color:#44564c;background:#eef2ef;padding:9px 16px;border-radius:999px}.panel-tabs a.on{background:#25D366;color:#04331b}.stat-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}.stat-card{background:#f4faf6;border:1px solid #d7f2df;border-radius:14px;padding:14px;text-align:center}.stat-card strong{display:block;font-size:1.5rem;color:#0a7a42}.stat-card span{font-size:.85rem;color:#5b6b62}.ana-table{width:100%;border-collapse:collapse;font-size:.92rem}.ana-table th,.ana-table td{padding:8px 6px;border-bottom:1px solid #edf0ee;text-align:right}.ana-table th:first-child,.ana-table td:first-child{text-align:left}.ana-wrap{overflow-x:auto;max-width:100%} /* Pedido nº 22: responsivo travado — sem deslizar pros lados */ html,body{overflow-x:hidden!important;width:100%;max-width:100%} body{position:relative} *,*::before,*::after{box-sizing:border-box} img,video,iframe,embed,object,table,svg{max-width:100%} pre,code{max-width:100%;overflow-x:auto} main,footer,.header-inner,.hero,.box,.grid,.card,.card-body,.seo-text{min-width:0;max-width:100%} .grid{grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))} .chips,.cat-row{max-width:100%} .search,.row,.detail-head,.stats-line,.link-line,.offer-plans,.expired-actions{flex-wrap:wrap} .search input,.update-link input,.box input,.box select,.box textarea{min-width:0;max-width:100%} .card-info,.meta,.box,.seo-text p,.seo-text li{overflow-wrap:break-word} .card-info h3{overflow-wrap:anywhere} .top-nav{min-width:0;flex-wrap:wrap;justify-content:flex-end} .brand{min-width:0;flex-shrink:1} .brand-logo{max-width:48vw;height:auto;max-height:56px;object-fit:contain} .banner-top,.card-banner,.card-photo-img{max-width:100%} @media(max-width:560px){.grid{grid-template-columns:1fr}.header-inner{flex-wrap:wrap}.brand-logo{max-height:46px}} @media(max-width:380px){.brand-logo{max-height:40px}} /* Pedido 40: logo maior no cabecalho */ /* Pedido 31: grade lado a lado, foto redonda, info embaixo */ .grid{grid-template-columns:repeat(2,1fr)!important;gap:12px} @media(min-width:640px){.grid{grid-template-columns:repeat(3,1fr)!important}} @media(min-width:960px){.grid{grid-template-columns:repeat(4,1fr)!important}} .card-v3{flex-direction:column;align-items:stretch;padding:14px 10px 10px;text-align:center;height:100%} .card-round{position:relative;display:block;width:96px;height:96px;margin:0 auto;line-height:0} .card-round-img{width:96px;height:96px;border-radius:50%;object-fit:cover;display:block;background:#f2f5f3;border:3px solid #e9fbf0;box-shadow:0 4px 14px rgba(6,61,36,.14)} .vip-ribbon-round{top:auto;bottom:-8px;left:50%;transform:translateX(-50%);font-size:.78rem;padding:5px 11px;white-space:nowrap} .new-ribbon-round{top:-4px;right:-14px;font-size:.72rem;padding:5px 10px} .card-info-box{margin-top:12px;background:#f2f5f3;border:1px solid #e2e8e5;border-radius:14px;padding:12px 10px;display:flex;flex-direction:column;gap:8px;flex:1} .card-v3 .card-main{display:block;text-align:center} .card-v3 .card-info h3{font-size:.98rem;white-space:normal;line-height:1.3} .card-v3 .card-stats{display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap;margin-top:4px;font-size:.82rem} .card-v3 .card-stats strong{color:#0a7a42} .card-v3 .link-line{justify-content:center} .btn-join-card{display:block;margin-top:auto;text-align:center;background:#25D366;color:#04331b;font-weight:800;font-size:.98rem;padding:13px 10px;border-radius:12px;text-decoration:none;box-shadow:0 4px 12px rgba(37,211,102,.35)} .card-vip-lg{grid-column:span 2} .card-vip-lg .card-round,.card-vip-lg .card-round-img{width:128px;height:128px} .card-vip-lg .card-info h3{font-size:1.12rem} .card-vip-lg .btn-join-card{font-size:1.08rem;padding:16px 12px} @media(max-width:380px){.grid{gap:9px}.card-round,.card-round-img{width:84px;height:84px}.card-vip-lg .card-round,.card-vip-lg .card-round-img{width:112px;height:112px}} /* Pedido nº 29: estado LOGADO do cabecalho — botao Painel PEQUENO e discreto (substitui o botao grande de divulgar) + sininho ao lado */ .btn-painel{display:inline-flex;align-items:center;background:#e9fbf0;color:#0a7a42!important;font-weight:700;font-size:.88rem;padding:8px 14px;border-radius:999px;border:1px solid #d7f2df;line-height:1}.btn-painel:active{transform:scale(.98)} .top-nav .nav-bell{flex:none} @media(max-width:380px){.btn-painel{padding:7px 11px;font-size:.84rem}} /* Pedido nº 32: carrossel de banners retangulares na inicial + gestao no admin */ .banner-carousel{margin:18px 0 6px;max-width:100%} .bc-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:16px;scrollbar-width:none;-webkit-overflow-scrolling:touch;box-shadow:0 4px 16px rgba(6,61,36,.10);background:#e9fbf0} .bc-track::-webkit-scrollbar{display:none} .bc-slide{flex:0 0 100%;scroll-snap-align:start;line-height:0;display:block;min-width:0} .bc-slide img{width:100%;aspect-ratio:3/1;object-fit:cover;display:block;background:#e9fbf0} .bc-dots{display:flex;gap:6px;justify-content:center;margin-top:8px} .bc-dot{width:9px;height:9px;border-radius:50%;border:none;background:#cfe3d6;cursor:pointer;padding:0} .bc-dot.on{background:#0a7a42} .banner-admin-thumb{width:100%;max-width:420px;aspect-ratio:3/1;object-fit:cover;border-radius:10px;display:block;margin:6px 0;border:1px solid #e2e8e5} .banner-admin-item{border-top:1px solid #edf0ee;padding:14px 0} /* Pedido 43: cartao inteiro clicavel + pagina do grupo organizada */ .card-clickable{position:relative;cursor:pointer;transition:transform .12s ease,box-shadow .12s ease}.card-clickable:active{transform:scale(.985)}.card-clickable .card-link{position:static;color:inherit;text-decoration:none}.card-clickable .card-link::after{content:"";position:absolute;inset:0;border-radius:inherit;z-index:1}.card-clickable .btn-join-card{position:relative;z-index:2}.detail-v2{max-width:680px;padding:0;overflow:hidden}.detail-back{display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:#0a7a42;font-weight:700;font-size:.92rem;margin:2px 0 12px}.detail-hero{text-align:center;padding:22px 18px 18px;background:linear-gradient(180deg,#e9fbf0,#fff)}.detail-hero .banner-top{margin:-22px -18px 16px;width:calc(100% + 36px);max-width:none;border-radius:0}.detail-photo-lg{width:132px;height:132px;border-radius:50%;object-fit:cover;display:block;margin:0 auto;background:#f2f5f3;border:4px solid #fff;box-shadow:0 8px 22px rgba(6,61,36,.18)}.detail-hero .detail-name{font-size:1.55rem;margin:12px 0 0}.detail-cat{display:inline-block;margin-top:8px;background:#fff;border:1px solid #d7f2df;color:#0a7a42;font-weight:700;font-size:.85rem;padding:5px 13px;border-radius:999px;text-decoration:none}.detail-hero .detail-badges{justify-content:center}.detail-stats{display:flex;gap:10px;justify-content:center;margin:16px 0 4px;flex-wrap:wrap}.detail-stat{background:#fff;border:1px solid #e2e8e5;border-radius:14px;padding:10px 16px;min-width:118px}.detail-stat strong{display:block;font-size:1.25rem;color:#0a7a42;line-height:1.15}.detail-stat span{font-size:.8rem;color:#5b6b62}.detail-join{padding:4px 18px 20px}.detail-join .btn-join-xl{display:block;text-align:center;text-decoration:none}.detail-join .link-detail{text-align:center;margin:10px 0 0}.detail-section{border-top:1px solid #edf0ee;padding:18px}.detail-section h2{border:none;padding:0;margin:0 0 10px;font-size:1.15rem;display:block}.detail-section p{line-height:1.6;margin:0}.detail-section .rules-list{margin:0;padding-left:20px;line-height:1.6}.detail-help{padding:0 18px 18px}.detail-promo{margin:0 18px 20px;background:linear-gradient(180deg,#e9fbf0,#f4faf6);border:1px solid #d7f2df;border-radius:16px;padding:18px;text-align:center}.detail-promo h2{border:none;padding:0;margin:0 0 6px;font-size:1.15rem;display:block}.detail-promo p{margin:0 0 12px;color:#44564c;line-height:1.5}.detail-promo .btn{display:inline-block;text-decoration:none} /* Pedido nº 46: caixinha de notificacoes do sininho (so no cabecalho) + excluir grupo */ .bell-wrap{position:relative;display:inline-block}.bell-wrap summary{list-style:none;cursor:pointer}.bell-wrap summary::-webkit-details-marker{display:none}.bell-box{position:absolute;right:0;top:calc(100% + 8px);width:min(340px,86vw);max-height:70vh;overflow:auto;background:#fff;border:1px solid #e2e8e5;border-radius:14px;box-shadow:0 14px 34px rgba(6,61,36,.18);padding:12px 14px;z-index:80;text-align:left}.bell-box-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}.bell-item{border-top:1px solid #edf0ee;padding:9px 0}.bell-item p{margin:3px 0;line-height:1.45}.bell-done{opacity:.65}.btn-excluir{background:#fff;color:#b3261e;border:1px solid #e5b4b0;font-weight:700}.btn-excluir:active{transform:scale(.98)}.del-form{display:inline-block;margin-top:8px}@media(max-width:560px){.detail-photo-lg{width:112px;height:112px}.detail-hero .detail-name{font-size:1.35rem}.detail-stat{min-width:104px;padding:9px 12px}} /* Pedido nº 47 (refina o nº 39): resumo curtinho e mosaico sem altura forcada */ .grid{display:block!important;column-count:2!important;column-gap:12px!important;column-fill:balance} @media(min-width:640px){.grid{column-count:3!important;column-gap:14px!important}} @media(min-width:960px){.grid{column-count:4!important}} .grid>.card{display:flex!important;width:100%!important;height:auto!important;min-height:0!important;margin:0 0 12px!important;break-inside:avoid;-webkit-column-break-inside:avoid;page-break-inside:avoid} .card-v3{height:auto!important;min-height:0!important} .card-v3 .card-info-box{flex:none!important} .card-v3 .card-info h3{min-height:0!important} .card-summary{display:block!important;min-height:0!important;-webkit-line-clamp:unset!important;overflow:visible!important} .card-v3 .btn-join-card{margin-top:2px!important} @media(max-width:380px){.grid{column-gap:9px}.grid>.card{margin-bottom:9px!important}} /* Pedido nº 48: foto quadrada pro redondinho + previa ao vivo no cadastro */ .photo-guide{border:1.5px dashed #25D366;background:#f4faf6;border-radius:14px;padding:12px 14px;margin:12px 0;line-height:1.5;font-size:.94rem;color:#24352b} .photo-guide strong{color:#0a7a42} .pv-wrap{margin:20px 0 6px} .pv-title{font-size:1.12rem;margin:0 0 4px;border:none;padding:0} .pv-card{max-width:250px;margin:10px auto 4px;cursor:default} .pv-card .btn-join-card{cursor:default}</style></head><body>'
+        . '<header class="site-header"><div class="header-inner"><a class="brand" href="' . e(site_base()) . '/" aria-label="AcheGrupo — início"><img class="brand-logo" src="' . e(site_base()) . '/assets/logo-achegrupo.webp?v=50" alt="AcheGrupo" width="1200" height="365"></a><nav class="top-nav" aria-label="Principal">' . $auth . '</nav></div></header>'
+        . '<main>' . $body . '</main>'
+        . '<footer><p>AcheGrupo — encontre e divulgue grupos de WhatsApp. Adulto 18+ fica em área separada.</p>'
+        . '<p><a href="' . e(site_base()) . '/guia/como-entrar-em-grupo-de-whatsapp/">Como entrar em um grupo</a> · <a href="' . e(site_base()) . '/guia/como-divulgar-grupo-de-whatsapp/">Como divulgar seu grupo</a> · <a href="' . e(site_base()) . '/guia/como-criar-grupo-de-whatsapp/">Como criar um grupo</a> · <a href="' . e(site_base()) . '/guia/seguranca-em-grupos-de-whatsapp/">Segurança em grupos</a> · <a href="?p=termos">Termos de uso</a> · <a href="' . e(site_base()) . '/sitemap.xml">Sitemap</a></p></footer>'
+        . '<nav class="bottom-nav"><a href="' . e(site_base()) . '/"><span class="b-icon">' . icon_svg('home', 'ic ic-nav') . '</span>Início</a><a href="' . e(site_base()) . '/?p=home"><span class="b-icon">' . icon_svg('grid', 'ic ic-nav') . '</span>Categorias</a><a class="b-center" href="?p=cadastrar-grupo"><span class="b-icon">' . icon_svg('plus', 'ic ic-nav') . '</span>Divulgar</a><a href="?p=painel"><span class="b-icon">' . icon_svg('user', 'ic ic-nav') . '</span>Meu Painel</a></nav></body></html>';
+}
+
+function fetch_groups(string $where, array $params, string $order, int $limit = 60): array {
+    // Pedido nº 2: grupo com link quebrado sai de todas as listas ate o dono atualizar o link.
+    $st = db()->prepare("SELECT * FROM groups_whats WHERE status='approved' AND (link_status IS NULL OR link_status != 'broken') AND " . visible_sql() . " AND $where ORDER BY $order LIMIT $limit");
+    $st->execute($params);
+    $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    record_impressions($rows); // pedido nº 27: exibicao real do cartao = impressao
+    return $rows;
+}
+
+if ($p === 'categoria') {
+    $catName = category_from_slug((string)($_GET['slug'] ?? ''));
+    if ($catName === null) { layout('Categoria não encontrada', '<section class="box"><h1>Categoria não encontrada</h1><p><a href="?p=home">Ver todas as categorias</a></p></section>', ['robots'=>'noindex,follow']); exit; }
+    $_GET['cat'] = $catName; $p = 'home';
+}
+if ($p === 'guia') {
+    $slug = (string)($_GET['slug'] ?? '');
+    $all = guides();
+    if (!isset($all[$slug])) { layout('Guia não encontrado', '<section class="box"><h1>Guia não encontrado</h1><p><a href="?p=home">Voltar ao início</a></p></section>', ['robots'=>'noindex,follow']); exit; }
+    [$gTitle,$gDesc,$gHtml] = $all[$slug];
+    $links = '';
+    foreach ($all as $gs => $gv) { if ($gs !== $slug) $links .= '<li><a href="' . e(site_base()) . '/guia/' . $gs . '/">' . e($gv[0]) . '</a></li>'; }
+    $schema = ['@context'=>'https://schema.org','@type'=>'Article','headline'=>$gTitle,'description'=>$gDesc,'inLanguage'=>'pt-BR','mainEntityOfPage'=>site_base().'/guia/'.$slug.'/','publisher'=>['@type'=>'Organization','name'=>'AcheGrupo','url'=>site_base().'/','logo'=>site_base().'/assets/logo-achegrupo-empilhada.webp?v=50']];
+    layout($gTitle, '<article class="box seo-text"><h1>' . e($gTitle) . '</h1>' . $gHtml . '<h2>Continue aprendendo</h2><ul>' . $links . '</ul><p><a class="btn" href="?p=home">Encontrar grupos de WhatsApp</a></p></article>', ['description'=>$gDesc,'canonical'=>site_base().'/guia/'.$slug.'/','schema'=>$schema]);
+    exit;
+}
+if ($p === 'home') {
+    process_free_expiry(20); // pedido nº 5: avisos de dia gratis acabando / grupo saiu do ar
+    process_expiry_offers(20); // pedido nº 7: oferta automatica pro plano pago acabando (2 dias)
+    revalidate_due_links(2); // pedido nº 2: revalidacao periodica durante as visitas
+    bump('visit');
+    $q = trim($_GET['q'] ?? '');
+    $cat = $_GET['cat'] ?? '';
+    $adultOk = !empty($_SESSION['adult_ok']);
+    if ($cat === 'Adulto 18+' && !$adultOk) {
+        // Pedido nº 49 (item 2): PORTAO DE IDADE — sem confirmar, nao ve
+        // lista nem grupo adulto.
+        layout('Adulto 18+', '<section class="box"><h1>Área Adulto 18+</h1>'
+            . '<p><strong>Você tem 18 anos ou mais?</strong></p>'
+            . '<p>Esta área reúne grupos destinados somente a adultos. Nenhuma imagem de grupo +18 é exibida no AcheGrupo: você verá apenas nome, descrição e link de cada grupo.</p>'
+            . '<form method="post" action="?p=maioridade"><button class="btn">Sim, tenho 18 anos ou mais</button></form>'
+            . '<p><a class="btn-ghost" href="?p=home">Não tenho 18 anos — voltar</a></p>'
+            . '<p class="meta">Ao confirmar, você aceita os <a href="?p=termos">Termos de uso</a>, incluindo as regras da área adulta.</p></section>', ['robots'=>'noindex,follow']);
+        exit;
+    }
+    $where = 'is_adult = 0'; $params = [];
+    if ($cat === 'Adulto 18+') { $where = 'is_adult = 1'; }
+    elseif ($cat !== '') { $where .= ' AND category = ?'; $params[] = $cat; }
+    if ($q !== '') { $where .= ' AND (name LIKE ? OR description LIKE ?)'; $params[] = "%$q%"; $params[] = "%$q%"; }
+    $catIcons = ['Figurinhas'=>'sticker','Amizade'=>'users','Namoro'=>'heart','Vagas de Emprego'=>'briefcase','Promoções e Cupons'=>'tag','Achadinhos'=>'bag','Vendas'=>'cart','Esportes'=>'trophy','Futebol'=>'ball','Jogos'=>'gamepad','Tecnologia'=>'cpu','Música'=>'music','Filmes e Séries'=>'film','Educação e Cursos'=>'grad','Academia e Fitness'=>'dumbbell','Cidades'=>'building','Divulgação'=>'megaphone','Adulto 18+'=>'shield18'];
+    $cats = '<div class="chips cat-row"><a href="?p=home"><span class="cat-icon">' . icon_svg('grid', 'ic ic-cat') . '</span><span>Todas</span></a>';
+        // Pedido nº 53: SO no carrossel de categorias do topo — sai
+        // 'Vagas de Emprego' e entra 'Adulto 18+' no lugar dela (4ª posicao,
+        // rotulo visivel 'Adulto +18'), sem duplicar no fim. A categoria
+        // Vagas de Emprego continua existindo em categories() (lista
+        // completa, busca e cadastro). O link do Adulto usa category_url(),
+        // que cai no portao de idade do nº 49 antes de mostrar a area.
+        $carouselCats = array_values(array_filter(categories(), fn($ct) => $ct !== 'Vagas de Emprego' && $ct !== 'Adulto 18+'));
+        array_splice($carouselCats, 3, 0, ['Adulto 18+']);
+        foreach ($carouselCats as $ct) { $catLabel = $ct === 'Adulto 18+' ? 'Adulto +18' : $ct; $cats .= '<a href="' . e(category_url($ct)) . '"><span class="cat-icon">' . icon_svg($catIcons[$ct] ?? 'message', 'ic ic-cat') . '</span><span>' . e($catLabel) . '</span></a>'; } $cats .= '</div>';
+    $heroH1 = ($cat !== '') ? 'Grupos de WhatsApp de ' . $cat : 'Encontre seu grupo de WhatsApp';
+    $search = '<section class="hero"><h1>' . e($heroH1) . '</h1>'
+        . '<form class="search" method="get"><input type="hidden" name="p" value="home">'
+        
+    . '<input name="q" value="' . e($q) . '" placeholder="Buscar grupo..."><button class="btn">Buscar</button></form>' . $cats . '</section>';
+    $list = function (string $title, array $rows, string $icon = '') {
+        $titleIcon = $icon !== '' ? icon_svg($icon, 'ic ic-h2') . ' ' : '';
+        if (!$rows) return '';
+        $h = '<section><h2>' . $titleIcon . e($title) . '</h2><div class="grid">';
+        foreach ($rows as $g) $h .= group_card($g);
+        return $h . '</div></section>';
+    };
+    if ($cat === 'Adulto 18+') {
+        // Pedido nº 49 (item 4): aviso de responsabilidade na area adulta.
+        $search .= '<section class="box"><p><strong>Aviso:</strong> o AcheGrupo é apenas um diretório de links: não administra, não participa e não modera o conteúdo interno dos grupos listados. O conteúdo de cada grupo é responsabilidade exclusiva dos donos e administradores dele. Nenhuma imagem de grupo +18 é exibida aqui. Viu algo errado? Use o botão <strong>Denunciar</strong> na página do grupo — denúncias da área +18 têm análise prioritária e qualquer suspeita envolvendo menor de idade causa remoção imediata e banimento de quem cadastrou.</p></section>';
+    }
+    if ($q !== '' || $cat !== '') {
+        // Pedido nº 4: na busca e na categoria, pago sempre antes do gratis.
+        $rows = fetch_groups($where, $params, paid_first_order('clicks DESC, created_at DESC'));
+        $body = $search . ($rows ? $list('Resultados', $rows, 'search') : '<section class="box empty-state">' . icon_svg('search', 'ic ic-empty') . '<p>Nenhum grupo encontrado aqui ainda.</p><p><a class="btn" href="?p=cadastrar-grupo">Cadastre o seu grátis</a></p></section>');
+    } else {
+        // Pedido nº 4: home e primeiras posicoes sao de quem paga.
+        // - Destaques: SO pagos (destaque ativo).
+        // - Em alta: pagos primeiro (prioridade), depois gratis por cliques.
+        // - Recentes: pagos primeiro, depois gratis por data — e a unica
+        //   secao da home, alem da categoria, onde o gratis aparece.
+        $now = date('Y-m-d H:i:s');
+        // Pedido nº 32: CARROSSEL DE BANNERS do dono EMBAIXO das categorias
+        // (as categorias ficam dentro da secao $search/hero) e ANTES dos
+        // grupos. So na pagina inicial (sem busca e sem categoria filtrada).
+        $body = $search
+            . home_banners_html()
+            . $list('Destaques', fetch_groups("is_adult=0 AND highlight_until IS NOT NULL AND highlight_until > '$now'", [], 'highlight_until DESC', 12), 'star')
+            . $list('Em alta', fetch_groups('is_adult=0', [], paid_first_order('clicks DESC'), 12), 'flame')
+            . $list('Recentes', fetch_groups('is_adult=0', [], paid_first_order('created_at DESC'), 12), 'clock');
+        if (!str_contains($body, 'card')) $body .= '<section class="box empty-state">' . icon_svg('users', 'ic ic-empty') . '<p>Nenhum grupo publicado ainda. Seja o primeiro!</p><p><a class="btn" href="?p=cadastrar-grupo">Cadastre seu grupo grátis</a></p></section>';
+    }
+    if ($q !== '') {
+        layout('Busca por "' . $q . '" em grupos de WhatsApp', $body, ['robots'=>'noindex,follow','canonical'=>site_base().'/']);
+    } elseif ($cat !== '') {
+        $cs = category_seo($cat);
+        $body .= '<section class="box seo-text"><h2>Sobre grupos de WhatsApp de ' . e($cat) . '</h2><p>' . e($cs['intro']) . '</p>'
+            . '<p>Veja também: <a href="' . e(site_base()) . '/guia/como-entrar-em-grupo-de-whatsapp/">como entrar em um grupo de WhatsApp</a> e <a href="' . e(site_base()) . '/guia/como-divulgar-grupo-de-whatsapp/">como divulgar o seu grupo</a>.</p></section>';
+        $schema = ['@context'=>'https://schema.org','@type'=>'CollectionPage','name'=>$cs['title'],'description'=>$cs['description'],'url'=>category_url($cat),'inLanguage'=>'pt-BR',
+            'breadcrumb'=>['@type'=>'BreadcrumbList','itemListElement'=>[['@type'=>'ListItem','position'=>1,'name'=>'AcheGrupo','item'=>site_base().'/'],['@type'=>'ListItem','position'=>2,'name'=>'Grupos de WhatsApp de '.$cat,'item'=>category_url($cat)]]]];
+        layout($cs['title'], $body, ['description'=>$cs['description'],'canonical'=>category_url($cat),'schema'=>$schema,'robots'=> $cat==='Adulto 18+' ? 'noindex,follow' : 'index,follow']);
+    } else {
+        $faqHtml = '<section class="box seo-text"><h2>Como o AcheGrupo funciona</h2>'
+            . '<p>O AcheGrupo é um diretório de <strong>grupos de WhatsApp</strong>: quem procura encontra grupos por categoria — figurinhas, amizade, vagas de emprego, promoções, futebol, jogos e muito mais — e entra em 1 clique pelo link oficial de convite. Quem tem um grupo divulga grátis, passa pela análise antifraude e, se quiser ficar mais tempo e aparecer primeiro, destaca pelo Mercado Pago com ativação automática.</p>'
+            . '<h2>Perguntas frequentes sobre grupos de WhatsApp</h2>';
+        $faqSchema = [];
+        foreach (faq_home() as [$fq,$fa]) { $faqHtml .= '<h3>' . e($fq) . '</h3><p>' . e($fa) . '</p>'; $faqSchema[] = ['@type'=>'Question','name'=>$fq,'acceptedAnswer'=>['@type'=>'Answer','text'=>$fa]]; }
+        $faqHtml .= '<p>Leia também: <a href="' . e(site_base()) . '/guia/como-criar-grupo-de-whatsapp/">como criar um grupo de WhatsApp</a> e <a href="' . e(site_base()) . '/guia/seguranca-em-grupos-de-whatsapp/">segurança em grupos de WhatsApp</a>.</p></section>';
+        $body .= $faqHtml;
+        $schema = ['@context'=>'https://schema.org','@graph'=>[
+            ['@type'=>'WebSite','name'=>'AcheGrupo','url'=>site_base().'/','inLanguage'=>'pt-BR','potentialAction'=>['@type'=>'SearchAction','target'=>['@type'=>'EntryPoint','urlTemplate'=>site_base().'/?p=home&q={busca}'],'query-input'=>'required name=busca']],
+            ['@type'=>'FAQPage','mainEntity'=>$faqSchema],
+        ]];
+        layout('Grupos de WhatsApp: encontre, entre e divulgue o seu grupo', $body, ['description'=>'Encontre grupos de WhatsApp por categoria — figurinhas, amizade, emprego, promoções, futebol e mais — com link verificado, entre em 1 clique ou divulgue seu grupo grátis.','canonical'=>site_base().'/','schema'=>$schema]);
+    }
+    exit;
+}
+
+if ($p === 'maioridade' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $_SESSION['adult_ok'] = true;
+    header('Location: ?p=home&cat=' . urlencode('Adulto 18+')); exit;
+}
+
+if ($p === 'grupo') {
+    $st = db()->prepare("SELECT * FROM groups_whats WHERE id=? AND status='approved'");
+    $st->execute([(int)($_GET['id'] ?? 0)]);
+    $g = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$g) { layout('Não encontrado', '<section class="box"><p>Grupo não encontrado.</p></section>'); exit; }
+    if ($g['is_adult'] && empty($_SESSION['adult_ok'])) { header('Location: ?p=home&cat=' . urlencode('Adulto 18+')); exit; }
+    // Pedido nº 5: gratis vencido (e sem plano pago ativo) = grupo fora do ar.
+    if (!is_visible_on_site($g)) { layout('Grupo fora do ar', '<section class="box"><h1>Este grupo saiu do ar</h1>' . plan_benefits_html() . '<p>O dia grátis de divulgação deste grupo acabou e ele não tem plano pago ativo. Quem é o dono pode reativar pelo painel' . (express_active() ? ': prorrogação expressa de +' . express_hours() . ' horas por R$ ' . number_format(express_price(), 2, ',', '.') . ' ou um plano de destaque (' . expiry_plans_text() . ')' : ': um plano de destaque (' . expiry_plans_text() . ')') . ', pelo Mercado Pago.</p><p><a href="?p=home">Ver outros grupos</a></p></section>'); exit; }
+    // Pedido nº 20: cada visita a pagina do grupo soma 1 visualizacao.
+    register_group_view((int)$g['id']);
+    $g['views'] = (int)($g['views'] ?? 0) + 1;
+    // Pedido nº 20: quem esta PAGANDO aparece como VIP, com selo forte e
+    // grande (substitui o selo antigo de Destaque nesta pagina).
+    $gold = is_highlight($g) ? vip_badge(true) . ' <span class="badge-verified">' . icon_svg('check') . ' Verificado</span> <span class="meta">Destaque VIP até ' . e(date('d/m/Y', strtotime($g['highlight_until']))) . '</span>' : '';
+    $banner = (!empty($g['is_adult']) || empty($g['banner_url'])) ? '' : '<img class="banner-top" src="' . e($g['banner_url']) . '" alt="Banner do grupo de WhatsApp ' . e($g['name']) . '" fetchpriority=\"high">';
+    $place = trim(($g['city'] ?? '') . (($g['city'] ?? '') && ($g['state'] ?? '') ? '/' : '') . ($g['state'] ?? ''));
+    // Pedido nº 43: a secao REGRAS aparece SEMPRE, organizada no seu bloco.
+    // Com regras cadastradas, lista as do dono; sem regras cadastradas,
+    // mostra um aviso honesto + bom senso geral (sem inventar regra do grupo).
+    $rulesHtml = '<div class="detail-section"><h2>Regras do grupo</h2>';
+    $ruleItems = !empty($g['rules']) ? array_filter(array_map('trim', explode(';', $g['rules']))) : [];
+    if ($ruleItems) {
+        $rulesHtml .= '<ul class="rules-list">';
+        foreach ($ruleItems as $r) $rulesHtml .= '<li>' . e($r) . '</li>';
+        $rulesHtml .= '</ul>';
+    } else {
+        $rulesHtml .= '<p>Este grupo ainda não cadastrou regras específicas. Vale o bom senso: respeite os participantes, evite spam e divulgação sem permissão e não compartilhe conteúdo impróprio.</p>';
+    }
+    $rulesHtml .= '</div>';
+    $broken = (($g['link_status'] ?? '') === 'broken');
+    $flash = '';
+    if (!empty($_SESSION['link_flash'])) { $flash = '<p class="ok">' . e($_SESSION['link_flash']) . '</p>'; unset($_SESSION['link_flash']); }
+    $joinBtn = $broken
+        ? '<p class="err">Este link de convite não está funcionando no momento. O dono do grupo já pode atualizar o link pelo painel dele, sem custo.</p>'
+        : '<a class="btn big btn-join-xl" href="?p=entrar&id=' . (int)$g['id'] . '">Entrar no grupo</a>';
+    $vote = '<div class="vote-box"><p class="meta">O link funcionou pra você? Ajude a manter o AcheGrupo atualizado:</p>'
+        . '<form method="post" action="?p=link-voto"><input type="hidden" name="id" value="' . (int)$g['id'] . '">'
+        . '<button class="btn-ghost" name="vote" value="broken">O link não funcionou</button> '
+        . '<button class="btn-ghost" name="vote" value="ok">Entrei, está funcionando</button></form></div>';
+    // Pedido nº 20: cabecalho da pagina do grupo com a FOTO GRANDE, nome,
+    // selo VIP (se pagante) e os DOIS contadores: visualizacoes e cliques.
+    $detailPhoto = public_photo($g) ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
+    // Pedido nº 43: PAGINA DO GRUPO bonita e organizada (visual da opcao 1,
+    // mobile-first): voltar, cabecalho centralizado com banner + foto grande
+    // redonda + nome + categoria em chip + selos, contadores em caixinhas
+    // (visualizacoes e cliques), botao ENTRAR enorme logo no topo, secoes
+    // SOBRE e REGRAS em blocos separados, segundo ENTRAR no fim das secoes,
+    // caixa discreta de ajuda (link funcionou? + denunciar) e caixa de
+    // marketing do proprio site: "Divulgue seu grupo tambem".
+    $isNewD = is_new_group($g) ? ' <span class="new-ribbon" style="position:static">NOVO</span>' : '';
+    $detailHead = '<div class="detail-hero">' . $banner
+        . '<img class="detail-photo-lg" src="' . e($detailPhoto) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '" fetchpriority="high">'
+        . '<h1 class="detail-name">' . e($g['name']) . '</h1>'
+        . '<a class="detail-cat" href="' . e(category_url($g['category'])) . '">' . e($g['category']) . ($place ? ' · ' . e($place) : '') . '</a>'
+        . (($gold || $isNewD) ? '<p class="detail-badges">' . $gold . $isNewD . '</p>' : '')
+        . '<div class="detail-stats">'
+        . '<div class="detail-stat"><strong>' . number_format((int)$g['views'], 0, ',', '.') . '</strong><span>visualizações</span></div>'
+        . '<div class="detail-stat"><strong>' . number_format((int)$g['clicks'], 0, ',', '.') . '</strong><span>cliques em Entrar</span></div>'
+        . '</div></div>';
+    // Pedido nº 49 (itens 4 e 5): em grupo +18, AVISO de responsabilidade
+    // bem visivel e DENUNCIA prioritaria com motivos prontos.
+    $adultBox = '';
+    $reportForm = '<form method="post" action="?p=denunciar" class="report"><input type="hidden" name="id" value="' . (int)$g['id'] . '">'
+        . '<input name="reason" required placeholder="Motivo da denúncia"><button class="btn-ghost">Denunciar</button></form>';
+    if (!empty($g['is_adult'])) {
+        $adultBox = '<div class="detail-section"><h2>Aviso — grupo Adulto 18+</h2>'
+            . '<p>O AcheGrupo é apenas um diretório: <strong>não administra, não participa e não modera o conteúdo interno deste grupo</strong>. O conteúdo do grupo é responsabilidade exclusiva dos donos e administradores dele. Nenhuma imagem deste grupo é exibida no AcheGrupo. Conteúdo envolvendo menor de idade é proibido: qualquer suspeita causa <strong>remoção imediata do grupo e banimento de quem o cadastrou</strong>.</p></div>';
+        $reportForm = '<form method="post" action="?p=denunciar" class="report"><input type="hidden" name="id" value="' . (int)$g['id'] . '">'
+            . '<select name="reason" required><option value="">Denunciar este grupo +18…</option>'
+            . '<option value="Suspeita envolvendo menor de idade">Suspeita envolvendo menor de idade (remoção imediata)</option>'
+            . '<option value="Conteúdo explícito ou ilegal">Conteúdo explícito ou ilegal</option>'
+            . '<option value="Golpe ou spam">Golpe ou spam</option>'
+            . '<option value="Outro motivo">Outro motivo</option></select>'
+            . '<button class="btn-ghost">Denunciar (análise prioritária)</button></form>';
+    }
+    $promo = '<div class="detail-promo"><h2>Tem um grupo de WhatsApp?</h2>'
+        . '<p>Divulgue seu grupo também no AcheGrupo: é grátis por 24 horas, passa pela análise antifraude e pode receber destaque pra aparecer primeiro.</p>'
+        . '<a class="btn big" href="?p=cadastrar-grupo">Divulgue seu grupo também</a></div>';
+    $body = '<a class="detail-back" href="' . e(category_url($g['category'])) . '">&larr; Ver mais grupos de ' . e($g['category']) . '</a>'
+        . '<section class="box detail detail-v2">' . $flash . $detailHead
+        . '<div class="detail-join">' . $joinBtn
+        . '<p class="link-detail">' . link_badge($g, true) . '</p></div>'
+        . $adultBox
+        . '<div class="detail-section"><h2>Sobre o grupo</h2><p>' . nl2br(e($g['description'])) . '</p></div>'
+        . $rulesHtml
+        . ($broken ? '' : '<div class="detail-join">' . $joinBtn . '</div>')
+        . '<div class="detail-help">' . $vote
+        . $reportForm . '</div>'
+        . $promo . '</section>';
+    // Pedido nº 4: "Grupos relacionados" (mesma categoria) — pagos primeiro,
+    // com cartao maior/banner/selo; gratis so depois dos pagos.
+    $related = fetch_groups('category = ? AND id != ? AND is_adult = ?', [$g['category'], (int)$g['id'], (int)$g['is_adult']], paid_first_order('clicks DESC'), 6);
+    if ($related) {
+        $body .= '<section><h2>Grupos relacionados</h2><div class="grid">';
+        foreach ($related as $rg) $body .= group_card($rg);
+        $body .= '</div></section>';
+    }
+    $placeTxt = $place ? ' em ' . $place : '';
+    $gDesc = trim(mb_substr(preg_replace('/\s+/', ' ', (string)$g['description']), 0, 110));
+    $seoDesc = $g['name'] . ' é um grupo de WhatsApp de ' . $g['category'] . $placeTxt . '. ' . $gDesc . ' Entre pelo link oficial de convite, com link verificado no AcheGrupo.';
+    if (mb_strlen($seoDesc) > 300) $seoDesc = mb_substr($seoDesc, 0, 297) . '...';
+    $gSchema = ['@context'=>'https://schema.org','@type'=>'WebPage','name'=>$g['name'],'description'=>$seoDesc,'url'=>group_url($g),'inLanguage'=>'pt-BR',
+        'breadcrumb'=>['@type'=>'BreadcrumbList','itemListElement'=>[['@type'=>'ListItem','position'=>1,'name'=>'AcheGrupo','item'=>site_base().'/'],['@type'=>'ListItem','position'=>2,'name'=>'Grupos de WhatsApp de '.$g['category'],'item'=>category_url($g['category'])],['@type'=>'ListItem','position'=>3,'name'=>$g['name'],'item'=>group_url($g)]]],
+        'mainEntity'=>['@type'=>'Thing','name'=>$g['name'],'description'=>$g['description'],'category'=>$g['category']]];
+    $ogImg = !empty($g['is_adult']) ? '' : (!empty($g['banner_url']) ? (str_starts_with($g['banner_url'],'http') ? $g['banner_url'] : site_base().'/'.ltrim($g['banner_url'],'/')) : (!empty($g['photo_url']) && str_starts_with($g['photo_url'],'http') ? $g['photo_url'] : ''));
+    layout($g['name'] . ' | Grupo de WhatsApp de ' . $g['category'] . $placeTxt, $body, ['description'=>$seoDesc,'canonical'=>group_url($g),'schema'=>$gSchema,'image'=>$ogImg,'robots'=> !empty($g['is_adult']) ? 'noindex,follow' : 'index,follow']); exit;
+}
+
+// Pedido nº 2: voto da comunidade sobre o link (funcionou ou nao).
+if ($p === 'link-voto' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $gid = (int)($_POST['id'] ?? 0);
+    $vote = ($_POST['vote'] ?? '') === 'ok' ? 'ok' : 'broken';
+    $st = db()->prepare("SELECT * FROM groups_whats WHERE id=? AND status='approved'");
+    $st->execute([$gid]);
+    $g = $st->fetch(PDO::FETCH_ASSOC);
+    if ($g) {
+        $voter = hash('sha256', ($_SERVER['REMOTE_ADDR'] ?? '') . '|' . ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+        $dup = db()->prepare("SELECT id FROM link_reports WHERE group_id=? AND voter_hash=? AND created_at > ?");
+        $dup->execute([$gid, $voter, date('Y-m-d H:i:s', time() - 86400)]);
+        if (!$dup->fetch()) {
+            db()->prepare("INSERT INTO link_reports (group_id, vote, voter_hash) VALUES (?,?,?)")->execute([$gid, $vote, $voter]);
+            $col = $vote === 'ok' ? 'link_reports_ok' : 'link_reports_broken';
+            db()->prepare("UPDATE groups_whats SET $col = $col + 1 WHERE id=?")->execute([$gid]);
+            $g[$col] = (int)($g[$col] ?? 0) + 1;
+            if ($vote === 'broken') {
+                // Pedido nº 3: visitante marcou "o link nao funcionou" => o
+                // anunciante e notificado NA HORA (aviso no painel + e-mail).
+                notify_owner_link_broken($g, 'visitante');
+                // Aviso da comunidade dispara revalidacao imediata; com 3+ avisos
+                // distintos e sem prova contraria, o selo cai na hora.
+                $verdict = revalidate_group_link($g, true);
+                if ($verdict === 'unknown' && (int)$g['link_reports_broken'] >= 3) {
+                    $now = date('Y-m-d H:i:s');
+                    db()->prepare("UPDATE groups_whats SET link_status='broken', link_checked_at=?, link_down_since=COALESCE(link_down_since,?), link_reports_ok=0 WHERE id=?")
+                        ->execute([$now, $now, $gid]);
+                    notify_owner_link_broken($g, 'visitante'); // ja avisado acima: a deduplicacao nao repete o e-mail
+                }
+            } else {
+                // Voto "funcionando": revalida; se estava quebrado e a pagina responde
+                // ativa de novo, o selo volta sozinho.
+                revalidate_group_link($g, false);
+            }
+        }
+        $_SESSION['link_flash'] = $vote === 'ok' ? 'Obrigado! Registramos que o link está funcionando.' : 'Obrigado pelo aviso! Revalidamos o link deste grupo.';
+    }
+    header('Location: ?p=grupo&id=' . $gid); exit;
+}
+
+if ($p === 'entrar') {
+    $st = db()->prepare("SELECT * FROM groups_whats WHERE id=? AND status='approved'");
+    $st->execute([(int)($_GET['id'] ?? 0)]);
+    $row = $st->fetch(PDO::FETCH_ASSOC);
+    if ($row && !is_visible_on_site($row)) { layout('Grupo fora do ar', '<section class="box"><p class="err">Este grupo saiu do ar: o dia grátis acabou e não há plano pago ativo.</p><p><a href="?p=home">Ver outros grupos</a></p></section>'); exit; }
+    if ($row && ($row['link_status'] ?? '') === 'broken') {
+        layout('Link não funcionando', '<section class="box"><p class="err">O link de convite deste grupo não está funcionando no momento.</p><p><a href="?p=grupo&id=' . (int)($_GET['id'] ?? 0) . '">Voltar ao grupo</a></p></section>'); exit;
+    }
+    // Pedido nº 49 (item 2): o botao Entrar de grupo +18 tambem respeita o
+    // portao de idade — sem confirmar maioridade, nao entrega o convite.
+    if ($row && !empty($row['is_adult']) && empty($_SESSION['adult_ok'])) { header('Location: ?p=home&cat=' . urlencode('Adulto 18+')); exit; }
+    $url = $row['invite_url'] ?? null;
+    if ($url) {
+        db()->prepare("UPDATE groups_whats SET clicks = clicks + 1 WHERE id=?")->execute([(int)$_GET['id']]);
+        record_daily_stat((int)$_GET['id'], 'clicks'); // pedido nº 27: serie diaria da aba Analises
+        bump('click');
+        header('Location: ' . $url); exit;
+    }
+    layout('Não encontrado', '<section class="box"><p>Grupo não encontrado.</p></section>'); exit;
+}
+
+if ($p === 'denunciar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Pedido nº 49 (item 5): denuncia de grupo +18 = ANALISE PRIORITARIA.
+    // Suspeita envolvendo MENOR = remocao imediata do grupo (e dos demais
+    // grupos do mesmo anunciante) + banimento de quem cadastrou.
+    $gid = (int)($_POST['id'] ?? 0);
+    $reason = trim((string)($_POST['reason'] ?? ''));
+    $stG = db()->prepare("SELECT * FROM groups_whats WHERE id=?");
+    $stG->execute([$gid]);
+    $gRep = $stG->fetch(PDO::FETCH_ASSOC) ?: null;
+    $isAdultRep = ($gRep && !empty($gRep['is_adult'])) ? 1 : 0;
+    $priority = $isAdultRep ? 1 : 0;
+    $removed = false;
+    if ($gRep && report_mentions_minor($reason)) {
+        $priority = 1;
+        db()->prepare("UPDATE groups_whats SET status='blocked', block_reason=? WHERE user_id=?")
+            ->execute(['Removido imediatamente por denúncia com suspeita envolvendo menor de idade (pedido nº 49).', (int)$gRep['user_id']]);
+        try { db()->prepare("UPDATE users SET banned=1 WHERE id=?")->execute([(int)$gRep['user_id']]); } catch (Throwable $e) {}
+        $removed = true;
+    }
+    try {
+        db()->prepare("INSERT INTO reports (group_id, reason, priority, is_adult) VALUES (?, ?, ?, ?)")->execute([$gid, $reason, $priority, $isAdultRep]);
+    } catch (Throwable $e) {
+        db()->prepare("INSERT INTO reports (group_id, reason) VALUES (?, ?)")->execute([$gid, $reason]);
+    }
+    layout('Denúncia enviada', '<section class="box"><p>Denúncia registrada' . ($priority ? ' com <strong>análise prioritária</strong>' : '') . '.' . ($removed ? ' A suspeita envolvendo menor de idade causou a <strong>remoção imediata</strong> do grupo e o banimento de quem o cadastrou.' : '') . ' Obrigado.</p><p><a href="?p=home">Voltar</a></p></section>', ['robots'=>'noindex,follow']); exit;
+}
+
+// Pedido nº 49 (item 6): TERMOS DE USO, cobrindo tambem a area adulta.
+if ($p === 'termos') {
+    $termos = '<section class="box seo-text"><h1>Termos de uso do AcheGrupo</h1>'
+        . '<h2>1. O que é o AcheGrupo</h2><p>O AcheGrupo é um diretório de links de convite para grupos de WhatsApp. O AcheGrupo não administra, não participa e não modera o conteúdo interno dos grupos listados: cada grupo é responsabilidade exclusiva dos seus donos e administradores.</p>'
+        . '<h2>2. Cadastro de grupos</h2><p>Quem cadastra um grupo declara ser responsável por ele, garante que o link é oficial e aceita a análise antifraude automática. Casa de aposta, golpe e spam são bloqueados. O cadastro aprovado fica visível grátis por 24 horas; a permanência e o destaque seguem os planos pagos pelo Mercado Pago, com ativação automática.</p>'
+        . '<h2>3. Área Adulto 18+</h2><p>Grupos da categoria Adulto 18+ ficam somente dentro da área separada Adulto 18+, atrás de confirmação de maioridade ("Você tem 18 anos ou mais?"), e nunca aparecem na página inicial, nos destaques nem nas listas gerais. Nenhuma foto, banner ou outra imagem de grupo +18 é exibida no AcheGrupo: são mostrados apenas nome, descrição (sem conteúdo explícito) e link. É proibido qualquer conteúdo envolvendo menor de idade: qualquer suspeita causa remoção imediata do grupo e banimento permanente de quem o cadastrou, sem aviso prévio. Todo grupo +18 tem botão Denunciar com análise prioritária.</p>'
+        . '<h2>4. Denúncias e remoção</h2><p>Qualquer visitante pode denunciar um grupo na página dele. Denúncias da área +18 têm análise prioritária. O AcheGrupo pode remover grupos e banir contas que violem estes termos, a qualquer momento e sem aviso prévio.</p>'
+        . '<h2>5. Responsabilidade</h2><p>Ao entrar em um grupo pelo link, você sai do AcheGrupo e passa a estar sujeito às regras daquele grupo e aos termos do WhatsApp. O AcheGrupo não se responsabiliza por conteúdo, conversas, negociações ou danos ocorridos dentro dos grupos.</p>'
+        . '<p><a href="?p=home">Voltar ao início</a></p></section>';
+    layout('Termos de uso', $termos, ['robots'=>'noindex,follow']);
+    exit;
+}
+
+// ---------- Conta ----------
+if ($p === 'entrar-conta') {
+    $err = '';
+    // Pedido nº 51: quem veio do ?p=admin deslogado volta pro admin depois
+    // de entrar na CONTA — e a tela avisa que sao DUAS senhas diferentes
+    // (a da conta aqui; a do admin na tela seguinte). Era essa confusao,
+    // somada ao redirecionamento silencioso, que fazia a senha do admin
+    // "nao entrar": ela era digitada nesta tela, que e a da conta.
+    $nextAdmin = (($_GET['next'] ?? '') === 'admin' || ($_POST['next'] ?? '') === 'admin');
+    $destAfterLogin = $nextAdmin ? '?p=admin' : '?p=painel';
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        if (($_POST['mode'] ?? '') === 'register') {
+            $hash = password_hash($_POST['password'] ?? '', PASSWORD_DEFAULT);
+            $isAdmin = mb_strtolower(trim($_POST['email'] ?? '')) === mb_strtolower(admin_email()) ? 1 : 0;
+            try {
+                db()->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,?)")
+                    ->execute([trim($_POST['name']), trim($_POST['email']), $hash, $isAdmin]);
+                session_regenerate_id(true); // pedido nº 35: sessao nova no cadastro
+                $_SESSION['uid'] = (int)db()->lastInsertId();
+                header('Location: ' . $destAfterLogin); exit;
+            } catch (Throwable $e) { $err = 'Este e-mail já tem conta. Faça login.'; }
+        } else {
+            // Pedido nº 35: trava anti forca-bruta (5 erros = 15 min).
+            if (login_is_locked($_POST['email'] ?? '')) {
+                $err = 'Muitas tentativas erradas. Aguarde 15 minutos e tente de novo.';
+            } else {
+                $st = db()->prepare("SELECT * FROM users WHERE email=?");
+                $st->execute([trim($_POST['email'] ?? '')]);
+                $u = $st->fetch(PDO::FETCH_ASSOC);
+                if ($u && password_verify($_POST['password'] ?? '', $u['pass_hash'])) {
+                    login_clear_fails($_POST['email'] ?? '');
+                    session_regenerate_id(true); // pedido nº 35: sessao nova no login
+                    $_SESSION['uid'] = (int)$u['id']; header('Location: ' . $destAfterLogin); exit;
+                }
+                login_register_fail($_POST['email'] ?? '');
+                $err = 'E-mail ou senha incorretos.';
+            }
+        }
+    }
+    $adminNotice = $nextAdmin ? '<p class="ok"><strong>Você está entrando no admin do site.</strong> São duas senhas diferentes: <strong>esta tela pede a senha da sua CONTA</strong> (e-mail e senha do seu cadastro). Depois de entrar, o site pede a <strong>senha do ADMIN</strong> — não digite a senha do admin aqui.</p><p class="meta">Esqueceu a senha do admin? <a href="?p=admin&acao=esqueci">Redefina pelo seu e-mail</a> — o link chega no e-mail do dono e funciona mesmo sem estar logado.</p>' : '';
+    layout('Entrar — AcheGrupo', '<section class="box auth-box"><img class="auth-logo" src="' . e(site_base()) . '/assets/logo-achegrupo-empilhada.webp?v=50" alt="AcheGrupo" width="900" height="587"><h1>Entrar</h1><p class="meta">Entre para divulgar e gerenciar seus grupos.</p>' . $adminNotice . ($err ? '<p class="err">' . e($err) . '</p>' : '') . '<form method="post" action="?p=entrar-conta' . ($nextAdmin ? '&next=admin' : '') . '">' . ($nextAdmin ? '<input type="hidden" name="next" value="admin">' : '') . '<label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha da conta<input name="password" type="password" required placeholder="Senha da conta" autocomplete="current-password"></label><button class="btn big">Entrar</button></form>' . '<div class="auth-create"><p><strong>Ainda não tem conta?</strong></p><p class="meta">Crie sua conta grátis para divulgar seu grupo.</p><a class="btn btn-create" href="?p=criar-conta">Criar conta</a></div></section>');
+    exit;
+}
+if ($p === 'sair') { session_destroy(); header('Location: ?p=home'); exit; }
+
+if($p==='criar-conta'){$err='';if($_SERVER['REQUEST_METHOD']==='POST'){$hash=password_hash($_POST['password']??'',PASSWORD_DEFAULT);$isAdmin=mb_strtolower(trim($_POST['email']??''))===mb_strtolower(admin_email())?1:0;try{db()->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,?)")->execute([trim($_POST['name']??''),trim($_POST['email']??''),$hash,$isAdmin]);session_regenerate_id(true);$_SESSION['uid']=(int)db()->lastInsertId();header('Location: ?p=painel');exit;}catch(Throwable $e){$err='Este e-mail já tem conta. Faça login.';}}layout('Criar conta — AcheGrupo','<section class="box auth-box"><img class="auth-logo" src="' . e(site_base()) . '/assets/logo-achegrupo-empilhada.webp?v=50" alt="AcheGrupo" width="900" height="587"><h1>Criar conta grátis</h1>'.($err?'<p class="err">'.e($err).'</p>':'').'<form method="post"><label>Seu nome<input name="name" required placeholder="Seu nome" autocomplete="name"></label><label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha<input name="password" type="password" required placeholder="Senha" autocomplete="new-password"></label><button class="btn big">Criar conta</button></form><p class="meta auth-alt">Já tem conta? <a href="?p=entrar-conta">Entrar</a></p></section>');exit;}// ---------- Cadastro de grupo em 2 etapas + banner obrigatorio + antifraude ----------
+if ($p === 'cadastrar-grupo') {
+    $u = current_user();
+    if (!$u) { header('Location: ?p=entrar-conta'); exit; }
+    $msg = '';
+    $step = (int)($_GET['step'] ?? 1);
+    if (isset($_GET['recomecar'])) { unset($_SESSION['reg']); $step = 1; }
+
+    // Etapa 1: cola o link, valida e busca nome/foto automaticamente.
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['step'] ?? '') === '1') {
+        $meta = fetch_invite_meta(trim($_POST['invite_url'] ?? ''));
+        if (!$meta['ok']) {
+            $msg = '<p class="err">' . e($meta['error']) . '</p>';
+        } else {
+            $_SESSION['reg'] = ['invite_url' => $meta['invite_url'], 'name' => $meta['name'], 'photo_url' => $meta['photo_url'], 'link_status' => $meta['link_status'] ?? 'unknown'];
+            header('Location: ?p=cadastrar-grupo&step=2'); exit;
+        }
+    }
+
+    // Etapa 2: banner obrigatorio, foto, categoria, nome, descricao, regras, cidade/estado.
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['step'] ?? '') === '2') {
+        $reg = $_SESSION['reg'] ?? null;
+        if (!$reg) { header('Location: ?p=cadastrar-grupo'); exit; }
+        $bannerPath = '';
+        if (!empty($_FILES['banner']['name'])) {
+            $b = process_image_upload($_FILES['banner'], 'banner');
+            if (!$b['ok']) $msg = '<p class="err">' . e($b['error']) . '</p>'; else $bannerPath = $b['path'];
+        }
+        if ($msg === '' && $bannerPath === '') {
+            $msg = '<p class="err">Banner do grupo é obrigatório (imagem horizontal 2:1, até 10 MB). Sem banner, o cadastro não conclui.</p>';
+        }
+        $photoPath = trim($_POST['photo_url'] ?? $reg['photo_url'] ?? '');
+        if ($msg === '' && !empty($_FILES['photo']['name'])) {
+            $ph = process_image_upload($_FILES['photo'], 'photo');
+            if (!$ph['ok']) $msg = '<p class="err">' . e($ph['error']) . '</p>'; else $photoPath = $ph['path'];
+        }
+        if ($msg === '') {
+            $rules = array_values(array_intersect(rules_options(), (array)($_POST['rules'] ?? [])));
+            $state = strtoupper(trim($_POST['state'] ?? ''));
+            if ($state !== '' && !in_array($state, uf_list(), true)) $state = '';
+            $g = ['name' => trim($_POST['name'] ?? ''), 'category' => $_POST['category'] ?? '',
+                  'description' => trim($_POST['description'] ?? ''), 'invite_url' => $reg['invite_url'],
+                  'banner_url' => $bannerPath, 'photo_url' => $photoPath, 'rules' => implode('; ', $rules),
+                  // Pedido nº 10: a antifraude reconhece o mesmo grupo tambem pelo cadastro do anunciante.
+                  'user_id' => (int)$u['id'], 'user_email' => (string)$u['email']];
+            if (mb_strlen($g['description']) < 20) {
+                $msg = '<p class="err">Descrição muito curta: mínimo de 20 caracteres, com o objetivo e as regras do grupo.</p>';
+            } else {
+                // Pedido nº 49 (item 3): grupo +18 nao guarda foto remota
+                // buscada do convite; foto/banner +18 nunca sao exibidos.
+                if ($g['category'] === 'Adulto 18+' && !str_starts_with($photoPath, 'uploads/')) $photoPath = '';
+                $g['photo_url'] = $photoPath;
+                [$status, $reason] = antifraud($g);
+                $linkStatus = $status === 'approved' ? ($reg['link_status'] ?? 'unknown') : 'unknown';
+                // Pedido nº 5: aprovado entra gratis por apenas 1 dia (24h).
+                $freeExp = $status === 'approved' ? date('Y-m-d H:i:s', time() + 86400) : null;
+                db()->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, link_status, link_checked_at, free_expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+                    ->execute([$u['id'], $g['name'], $g['category'], $g['description'], $g['invite_url'], $photoPath, $bannerPath,
+                               $g['rules'], trim($_POST['city'] ?? ''), $state,
+                               $g['category'] === 'Adulto 18+' ? 1 : 0, $status, $reason,
+                               $linkStatus, date('Y-m-d H:i:s'), $freeExp]);
+                $newGroupId = (int)db()->lastInsertId();
+                // Pedido nº 27: aprovado OU recusado gera notificacao no painel (sininho) + e-mail.
+                notify_owner_group_status(['id' => $newGroupId, 'name' => $g['name']], $status, (string)$reason);
+                if ($status === 'approved') {
+                    // Pedido nº 10: registra o uso do dia gratis com a data de hoje (carencia de 7 dias pro mesmo grupo).
+                    register_free_use($g, (int)$u['id'], (string)$u['email'], $newGroupId);
+                    notify_email($u['email'], 'Seu grupo foi aprovado no AcheGrupo',
+                        "Olá, {$u['name']}!\n\nSeu grupo \"{$g['name']}\" foi aprovado pela análise antifraude do AcheGrupo e já está no ar, grátis por 1 dia (24 horas, até " . date('d/m/Y H:i', time() + 86400) . "). Depois ele sai do ar sozinho. " . plan_benefits_text() . "Pra manter por mais dias, pague um plano de destaque no seu painel (" . expiry_plans_text() . ").\nVeja em " . (cfg()['site_url'] ?? 'https://achegrupo.store') . "\n");
+                    unset($_SESSION['reg']);
+                    // Pedido nº 26 (etapa 2): E NESTE MOMENTO — ao cadastrar o
+                    // grupo — que aparece a mensagenzinha das 24h gratis, com
+                    // as opcoes de plano EMBAXO dela, pra ficar mais tempo.
+                    $offerForms26 = express_active() ? '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . $newGroupId . '"><input type="hidden" name="days" value="' . express_days() . '"><button class="btn-sm btn">' . icon_svg('zap') . ' +' . express_hours() . 'h — R$ ' . number_format(express_price(), 2, ',', '.') . '</button></form>' : '';
+                    foreach (plans() as $dPlan26 => $pricePlan26) {
+                        $offerForms26 .= '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . $newGroupId . '"><input type="hidden" name="days" value="' . (int)$dPlan26 . '"><button class="btn-sm btn">' . (int)$dPlan26 . ' dias — R$ ' . number_format($pricePlan26, 2, ',', '.') . '</button></form>';
+                    }
+                    $msg = '<p class="ok">Grupo aprovado pela antifraude e já está no ar! <strong>Esse grupo ficará disponível por 24 horas grátis</strong> (até ' . date('d/m/Y H:i', time() + 86400) . '). Depois ele sai do ar sozinho. Avisamos você por e-mail. Lembre: o mesmo grupo só pode ser divulgado de graça de novo depois de 7 dias.</p>'
+                        . plan_benefits_html() . '<div class="express-box"><strong>Quer que seu grupo fique mais tempo?</strong><br><span class="meta">Escolha um plano e pague pelo Mercado Pago (ativação automática, sem atendimento):</span><div class="offer-plans">' . $offerForms26 . '</div></div>';
+                    $step = 1;
+                } else {
+                    $msg = '<p class="err">Grupo bloqueado pela antifraude: ' . e($reason) . '</p>';
+                }
+            }
+        }
+        if ($msg !== '' && !str_contains($msg, 'aprovado')) $step = 2;
+    }
+
+    if ($step === 2 && !empty($_SESSION['reg'])) {
+        $reg = $_SESSION['reg'];
+        $opts = '';
+        foreach (categories() as $ct) $opts .= '<option>' . e($ct) . '</option>';
+        $ufs = '<option value="">Estado (opcional)</option>';
+        foreach (uf_list() as $uf) $ufs .= '<option>' . $uf . '</option>';
+        $checks = '';
+        foreach (rules_options() as $r) $checks .= '<label class="check"><input type="checkbox" name="rules[]" value="' . e($r) . '"> ' . e($r) . '</label>';
+        $fetchedPhoto = $reg['photo_url'] ? '<p class="meta">Foto encontrada pelo link — ela já aparece aqui no redondinho, do jeito que vai ficar no anúncio:</p><img class="avatar preview" src="' . e($reg['photo_url']) . '" alt="">' : '';
+        // Pedido nº 48: PREVIA AO VIVO do cartao de verdade (foto redonda,
+        // nome, resuminho de umas 5 palavras, cliques e botao Entrar),
+        // atualizada por JS conforme a pessoa preenche, antes de publicar.
+        $pvDefaultPhoto = $reg['photo_url'] ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($reg['name'], 0, 1)) . '</text></svg>');
+        $previewCard = '<div class="pv-wrap"><h2 class="pv-title">Prévia do seu anúncio</h2><p class="meta">É assim que o seu grupo vai aparecer no site. A prévia muda na hora, conforme você preenche o nome, a descrição e a foto — antes de você concluir e publicar.</p>'
+            . '<article class="card card-v3 pv-card"><span class="card-round"><img class="card-round-img" id="pvPhoto" src="' . e($pvDefaultPhoto) . '" alt="Prévia da foto do grupo"></span>'
+            . '<div class="card-info-box"><div class="card-main"><div class="card-info"><h3 id="pvName">' . e($reg['name'] !== '' ? $reg['name'] : 'Nome do grupo') . '</h3>'
+            . '<p class="card-summary" id="pvSummary">Grupo no WhatsApp</p><p class="meta card-stats">' . icon_svg('eye') . ' <strong>0 cliques</strong></p></div></div>'
+            . '<span class="btn-join-card">Entrar no grupo</span></div></article></div>';
+        $previewScript = '<script>(function(){var n=document.getElementById("regName"),d=document.getElementById("regDescription"),c=document.getElementById("regCategory"),f=document.getElementById("regPhoto"),pn=document.getElementById("pvName"),ps=document.getElementById("pvSummary"),pp=document.getElementById("pvPhoto");if(!n||!pn)return;var defPhoto=pp.getAttribute("src");function summ(){var s=(d?d.value:"").replace(/\s+/g," ").trim();if(s.length>=10){var parts=s.split(/[.!?,;:]/);var first=(parts[0]||s).trim();if(first.length>=4)s=first;}if(s.length<10){var cat=c?c.value:"";s=cat?("Grupo de "+cat+" no WhatsApp"):"Grupo no WhatsApp";}var w=s.split(/\s+/).filter(Boolean);if(w.length>5)w=w.slice(0,5);return w.join(" ").replace(/[ .,;:!?]+$/,"");}function upd(){pn.textContent=(n.value||"").trim()||"Nome do grupo";ps.textContent=summ();}[n,d,c].forEach(function(el){if(el){el.addEventListener("input",upd);el.addEventListener("change",upd);}});if(f){f.addEventListener("change",function(){if(f.files&&f.files[0]){pp.src=URL.createObjectURL(f.files[0]);}else{pp.src=defPhoto;}});}upd();})();</script>';
+        layout('Divulgar meu grupo — etapa 2', '<section class="box"><p class="steps">Etapa 1 ' . icon_svg('check') . ' Link validado · <strong>Etapa 2 de 2</strong></p><h1>Banner e dados do grupo</h1>' . plan_benefits_html() . $msg
+            . '<p class="meta">Link validado: ' . e($reg['invite_url']) . ' · <a href="?p=cadastrar-grupo&recomecar=1">trocar o link</a></p>'
+            . '<form method="post" enctype="multipart/form-data"><input type="hidden" name="step" value="2">'
+            . '<label>Banner do grupo * (horizontal 2:1, até 10 MB — recorte e otimização automáticos)<input type="file" name="banner" accept="image/jpeg,image/png,image/webp" required></label>'
+            . $fetchedPhoto
+            . '<div class="photo-guide"><strong>Foto do grupo no formato certo pro redondinho:</strong> envie uma imagem <strong>quadrada (1:1)</strong>. Ela aparece <strong>dentro de um círculo</strong> no anúncio, então deixe o mais importante (rosto, logo ou produto) bem <strong>no centro</strong> da imagem. O sistema recorta em círculo a partir do centro, <strong>sem cortar o principal</strong> — se o importante estiver nas bordas, pode ficar de fora do círculo.</div>'
+            . '<label>Foto do grupo — quadrada (1:1), com o importante no centro (a encontrada pelo link ou envie outra)<input type="file" id="regPhoto" name="photo" accept="image/jpeg,image/png,image/webp"></label>'
+            . '<input type="hidden" name="photo_url" value="' . e($reg['photo_url']) . '">'
+            . '<input id="regName" name="name" required value="' . e($reg['name']) . '" placeholder="Nome do grupo">'
+            . '<select id="regCategory" name="category">' . $opts . '</select>'
+            . '<textarea id="regDescription" name="description" required minlength="20" placeholder="Descrição do grupo (mínimo 20 caracteres): objetivo e regras"></textarea>'
+            . '<fieldset class="rules-box"><legend>Regras do grupo</legend>' . $checks . '</fieldset>'
+            . '<input name="city" placeholder="Cidade (opcional)">'
+            . '<select name="state">' . $ufs . '</select>'
+            . $previewCard
+            . '<button class="btn">Publicar grátis</button></form>' . $previewScript
+            . '<p class="meta">Sem banner, o cadastro não conclui. A IA antifraude analisa banner, foto, nome e descrição antes de publicar: link válido, sem golpe/spam. Casa de aposta é bloqueada. Adulto só na categoria Adulto 18+. Você recebe aviso por e-mail quando o grupo for aprovado. <strong>Grátis por apenas 1 dia (24h):</strong> depois o grupo sai do ar sozinho; só continua quem paga um plano (' . expiry_plans_text() . '). <strong>Mesmo grupo só de graça a cada 7 dias:</strong> o link fica salvo e identifica o seu grupo — recadastrar o mesmo grupo (mesmo com link novo ou outra conta) antes de 7 dias não libera outro dia grátis; nesse caso, utilize os planos' . (express_active() ? ' (prorrogação expressa de +' . express_hours() . 'h por R$ ' . number_format(express_price(), 2, ',', '.') . ' ou um plano de destaque)' : '') . '. Passados 7 dias, o mesmo grupo pode usar o dia grátis de novo. Grupo diferente pode usar o grátis normalmente.</p></section>');
+        exit;
+    }
+
+    layout('Divulgar meu grupo', '<section class="box"><p class="steps"><strong>Etapa 1 de 2</strong> · Etapa 2: banner e dados</p><h1>Divulgar meu grupo (grátis)</h1>' . plan_benefits_html() . $msg
+        . '<form method="post"><input type="hidden" name="step" value="1">'
+        . '<input name="invite_url" required placeholder="Cole o link de convite https://chat.whatsapp.com/...">'
+        . '<button class="btn">Validar link e continuar</button></form>'
+        . '<p class="meta">O site valida o link e busca o nome e a foto do grupo automaticamente. Na próxima etapa você envia o banner (obrigatório) e completa o cadastro: a foto do grupo é pedida quadrada (1:1), pro redondinho do anúncio, e você vê uma prévia do anúncio antes de publicar.</p></section>');
+    exit;
+}
+
+// Pedido nº 2: dono atualiza o link quebrado pelo painel, sem custo.
+// O site valida o link novo na hora; ativo, o selo volta pra "Link funcionando".
+if ($p === 'atualizar-link' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $u = current_user();
+    if (!$u) { header('Location: ?p=entrar-conta'); exit; }
+    $gid = (int)($_POST['group_id'] ?? 0);
+    $newUrl = normalize_invite_url((string)($_POST['invite_url'] ?? ''));
+    $st = db()->prepare("SELECT * FROM groups_whats WHERE id=? AND user_id=?");
+    $st->execute([$gid, $u['id']]);
+    $g = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$g) { $_SESSION['painel_err'] = 'Grupo não encontrado no seu painel.'; header('Location: ?p=painel'); exit; }
+    $meta = fetch_invite_meta($newUrl);
+    if (!$meta['ok']) { $_SESSION['painel_err'] = $meta['error']; header('Location: ?p=painel'); exit; }
+    $dup = db()->prepare("SELECT id FROM groups_whats WHERE invite_url=? AND id!=? AND status!='blocked'");
+    $dup->execute([$newUrl, $gid]);
+    if ($dup->fetch()) { $_SESSION['painel_err'] = 'Este link já está cadastrado em outro grupo do AcheGrupo.'; header('Location: ?p=painel'); exit; }
+    // Pedido nº 10: link novo que e o codigo de OUTRO grupo ja divulgado nao
+    // pode ser usado aqui (o codigo identifica o grupo inteiro no registro);
+    // e atualizar o link NAO libera outro dia gratis nem reinicia a carencia
+    // de 7 dias (register_free_use preserva a data original deste grupo).
+    $reuse = find_free_reuse(['invite_url' => $newUrl, 'name' => '', 'photo_url' => '', 'user_id' => 0, 'user_email' => ''], $gid);
+    if ($reuse && (int)($reuse['group_id'] ?? 0) !== $gid) { $_SESSION['painel_err'] = 'Este link é de outro grupo que já foi divulgado no AcheGrupo e está na carência de 7 dias do dia grátis. Use o link de convite do seu próprio grupo.'; header('Location: ?p=painel'); exit; }
+    $newStatus = ($meta['link_status'] ?? 'unknown') === 'ok' ? 'ok' : 'unknown';
+    db()->prepare("UPDATE groups_whats SET invite_url=?, link_status=?, link_checked_at=?, link_down_since=NULL, link_reports_broken=0, link_reports_ok=0 WHERE id=?")
+        ->execute([$newUrl, $newStatus, date('Y-m-d H:i:s'), $gid]);
+    // Pedido nº 10: registra o codigo novo como sendo do MESMO grupo, com a data do uso gratis original.
+    register_free_use(['invite_url' => $newUrl, 'name' => $g['name'], 'photo_url' => $g['photo_url'] ?? ''], (int)$u['id'], (string)$u['email'], $gid);
+    // Pedido nº 3: link novo aceito (quebrado e rejeitado antes, entao o grupo
+    // esta de volta) => a notificacao de link quebrado recebe baixa sozinha.
+    // Se a revalidacao futura achar o link novo caido, notifica de novo.
+    resolve_link_notifications($gid);
+    $_SESSION['painel_flash'] = $newStatus === 'ok'
+        ? 'Link atualizado e verificado: seu grupo voltou pras listas com o selo “Link funcionando”.'
+        : 'Link atualizado. A verificação completa roda automaticamente em seguida.';
+    header('Location: ?p=painel'); exit;
+}
+
+// Pedido nº 3: anunciante marca notificacao(oes) como lida(s) no painel.
+if ($p === 'notif-ler' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $u = current_user();
+    if (!$u) { header('Location: ?p=entrar-conta'); exit; }
+    $nid = (int)($_POST['id'] ?? 0);
+    if ($nid > 0) {
+        db()->prepare("UPDATE notifications SET is_read=1 WHERE id=? AND user_id=?")->execute([$nid, $u['id']]);
+    } else {
+        db()->prepare("UPDATE notifications SET is_read=1 WHERE user_id=?")->execute([$u['id']]);
+    }
+    // Pedido nº 46: marcar como lida acontece na caixinha do sininho;
+    // volta pra pagina de onde a pessoa estava (nunca joga pra uma aba do painel).
+    $back = (string)($_SERVER['HTTP_REFERER'] ?? '');
+    header('Location: ' . ($back !== '' ? $back : '?p=painel')); exit;
+}
+
+// Pedido nº 46: EXCLUIR grupo do painel — a dona apaga de vez qualquer
+// grupo dela, em QUALQUER status: publicado (approved), pendente (pending),
+// expirado e INCLUSIVE rejeitado/bloqueado pela antifraude (blocked).
+// So apaga grupo do proprio dono (user_id da sessao). Pagamentos ficam
+// guardados (registro financeiro do admin); notificacoes, estatisticas
+// diarias, votos de link e denuncias daquele grupo sao apagados junto.
+if ($p === 'excluir-grupo' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $u = current_user();
+    if (!$u) { header('Location: ?p=entrar-conta'); exit; }
+    $gid = (int)($_POST['group_id'] ?? 0);
+    $st = db()->prepare("SELECT id, name FROM groups_whats WHERE id=? AND user_id=?");
+    $st->execute([$gid, $u['id']]);
+    $g = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$g) { $_SESSION['painel_err'] = 'Grupo não encontrado no seu painel.'; header('Location: ?p=painel'); exit; }
+    foreach (['notifications', 'group_daily_stats', 'link_reports', 'reports'] as $t) {
+        try { db()->prepare("DELETE FROM $t WHERE group_id=?")->execute([$gid]); } catch (Throwable $e) { /* tabela opcional */ }
+    }
+    db()->prepare("DELETE FROM groups_whats WHERE id=? AND user_id=?")->execute([$gid, $u['id']]);
+    $_SESSION['painel_flash'] = 'Grupo “' . $g['name'] . '” excluído de vez do seu painel.';
+    header('Location: ?p=painel'); exit;
+}
+
+// ---------- Painel do cliente ----------
+if ($p === 'painel') {
+    $u = current_user();
+    if (!$u) { header('Location: ?p=entrar-conta'); exit; }
+    process_free_expiry(50); // pedido nº 5: gera avisos de acabando/saiu do ar deste painel
+    process_expiry_offers(50); // pedido nº 7: oferta automatica quando o plano pago esta acabando
+    revalidate_due_links(2);
+    $st = db()->prepare("SELECT * FROM groups_whats WHERE user_id=? ORDER BY created_at DESC");
+    $st->execute([$u['id']]);
+    $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    // Pedido nº 26: painel PROGRESSIVO — nada de despejar beneficios, planos,
+    // prorrogacao e regras de uma vez pra todo mundo. Quem acabou de se
+    // cadastrar ve so o essencial (meus grupos vazio + botao divulgar); a
+    // mensagem das 24h gratis e as opcoes de plano aparecem na hora certa:
+    // ao cadastrar o grupo e, depois da aprovacao, junto de cada grupo.
+    // Pedido nº 46: painel ORGANIZADO, SO O ESSENCIAL — titulo, Meus grupos
+    // e o botao Divulgar. SEM abas (nada de Analises/Notificacoes aqui
+    // dentro) e SEM botao de notificacoes no painel: notificacao e so na
+    // caixinha do sininho do cabecalho. O resto (planos, ofertas, avisos de
+    // cada grupo) continua aparecendo junto de cada grupo, na ocasiao
+    // certa (pedido nº 26). Analises seguem contadas por grupo no cartao.
+    $tabsHtml = '<div class="panel-head"><h1>Meu painel</h1><a class="btn" href="?p=cadastrar-grupo">Divulgar grupo</a></div>';
+    $h = '<section class="box">' . $tabsHtml;
+    if (!empty($_SESSION['painel_flash'])) { $h .= '<p class="ok">' . e($_SESSION['painel_flash']) . '</p>'; unset($_SESSION['painel_flash']); }
+    if (!empty($_SESSION['painel_err'])) { $h .= '<p class="err">' . e($_SESSION['painel_err']) . '</p>'; unset($_SESSION['painel_err']); }
+    // Pedido nº 26 (etapa 1): sem nenhum grupo, o painel e LIMPO — so
+    // "Meus grupos" vazio + botao divulgar. Sem caixa de beneficios, sem
+    // planos, sem notificacoes vazias, sem regras despejadas.
+    if (!$rows) {
+        $h .= '<h2>Meus grupos</h2><p>Você ainda não cadastrou grupos.</p><p><a class="btn" href="?p=cadastrar-grupo">Divulgar grupo</a></p>';
+        layout('Meu painel', $h . '</section>'); exit;
+    }
+    // Pedido nº 46: NADA de caixa/aba/secao de notificacoes aqui dentro —
+    // notificacao e so na caixinha do sininho do cabecalho. E nada de aba
+    // de Analises: os numeros essenciais (cliques, visualizacoes, status)
+    // ja aparecem no cartao de cada grupo, na ocasiao certa (nº 26).
+    $h .= '<h2>Meus grupos</h2>';
+    // Pedido nº 2 (item 4): alerta quando o link de algum grupo caiu.
+    $down = array_filter($rows, fn($g) => ($g['link_status'] ?? '') === 'broken');
+    if ($down) {
+        $h .= '<div class="alert-link-down"><strong>' . icon_svg('alert') . ' Link quebrado:</strong> ' . count($down) . ' grupo(s) seu(s) está(ão) com o link de convite não funcionando e saiu(íram) das listas: '
+            . implode(', ', array_map(fn($g) => e($g['name']), $down))
+            . '. Quem paga destaque precisa do link sempre ativo: gere um link novo no WhatsApp e atualize abaixo, sem custo — o selo volta pra “Link funcionando” sozinho.</div>';
+    }
+    // Pedido nº 11: grupos expirados NAO somem do painel — alerta no topo
+    // listando quem saiu da vitrine, pra reativar com Upgrade/Prolongar.
+    $expiredRows = array_filter($rows, fn($g) => is_expired_group($g));
+    if ($expiredRows) {
+        $h .= '<div class="alert-expired"><strong>' . icon_svg('ban') . ' Grupo(s) expirado(s):</strong> ' . count($expiredRows) . ' grupo(s) seu(s) saiu(íram) da página inicial, do feed, das categorias e da busca porque o prazo (dia grátis ou plano) acabou: '
+            . implode(', ', array_map(fn($g) => e($g['name']), $expiredRows))
+            . '. Eles continuam aqui embaixo, marcados como <strong>Expirado</strong>, com os cliques que receberam — nada foi apagado. Pra voltar ao ar, use <strong>Fazer upgrade</strong> ou <strong>Prolongar</strong> em cada grupo.</div>';
+    }
+    foreach ($rows as $g) {
+        $planLine = is_highlight($g)
+            ? 'Plano: ' . icon_svg('star') . ' Destaque ativo · Vencimento: ' . e(date('d/m/Y H:i', strtotime($g['highlight_until'])))
+            : (!empty($g['highlight_until']) ? 'Plano: Grátis · Destaque vencido em ' . e(date('d/m/Y H:i', strtotime($g['highlight_until']))) : 'Plano: Grátis · sem destaque ativo');
+        // Pedido nº 5: contagem regressiva do dia gratis / aviso de fora do ar.
+        $freeLine = '';
+        if ($g['status'] === 'approved' && is_garimpado($g)) {
+            // Pedido nº 37: garimpado e fixo, sem contagem do dia gratis.
+            $freeLine = '<br><span class="free-countdown">' . icon_svg('check') . ' Grupo garimpado: fixo no site, sem prazo de expiração.</span>';
+        } elseif ($g['status'] === 'approved' && !is_highlight($g)) {
+            $exp = free_expires_ts($g);
+            if ($exp !== null && $exp > time()) {
+                $urgent = ($exp - time()) <= 6 * 3600;
+                $freeLine = '<br><span class="' . ($urgent ? 'free-countdown free-urgent' : 'free-countdown') . '">' . icon_svg('clock') . ' Dia grátis: ' . e(free_countdown_text($g)) . ' · sai do ar em ' . e(date('d/m/Y H:i', $exp)) . ($urgent ? ' — pague agora pra manter seu grupo no ar!' : '') . '</span>';
+            } elseif ($exp !== null) {
+                $freeLine = '<br><span class="free-countdown free-expired">' . icon_svg('ban') . ' Dia grátis encerrado em ' . e(date('d/m/Y H:i', $exp)) . ' — este grupo SAIU DO AR. Pague um plano pra ele voltar e ficar no ar.</span>';
+            }
+        } elseif ($g['status'] === 'approved' && is_highlight($g)) {
+            $freeLine = '<br><span class="free-countdown">' . icon_svg('check') . ' Pago: seu grupo fica no ar até o vencimento do plano (' . e(date('d/m/Y H:i', strtotime($g['highlight_until']))) . ').</span>';
+        }
+        // Pedidos nº 7 e 8: oferta "Quer que seu grupo fique mais tempo?"
+        // quando o prazo esta acabando (gratis nas ultimas 6h ou ja encerrado;
+        // pago faltando 48h ou menos): mostra os cliques do grupo e botoes
+        // DIRETOS pro checkout do Mercado Pago de cada opcao — prorrogacao
+        // expressa (+24h por R$ 2,90, pedido nº 8) e planos de 7/20/30 dias.
+        $expressBox = '';
+        if ($g['status'] === 'approved') {
+            $showExpress = false;
+            if (is_highlight($g)) {
+                $showExpress = (strtotime($g['highlight_until']) - time()) <= 48 * 3600;
+            } else {
+                $exp2 = free_expires_ts($g);
+                $showExpress = $exp2 !== null && ($exp2 - time()) <= 6 * 3600;
+            }
+            if ($showExpress) {
+                $offerForms = express_active() ? '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . express_days() . '"><button class="btn-sm btn">' . icon_svg('zap') . ' +' . express_hours() . 'h — R$ ' . number_format(express_price(), 2, ',', '.') . '</button></form>' : '';
+                foreach (plans() as $dPlan => $pricePlan) {
+                    $offerForms .= '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . (int)$dPlan . '"><button class="btn-sm btn">' . (int)$dPlan . ' dias — R$ ' . number_format($pricePlan, 2, ',', '.') . '</button></form>';
+                }
+                $expressBox = '<div class="express-box"><p>' . plan_benefits_list_html() . '</p><strong>' . icon_svg('clock') . ' Quer que seu grupo fique mais tempo?</strong>'
+                    . '<br>Ele já recebeu <strong>' . (int)$g['clicks'] . ' clique(s)</strong> no botão Entrar — gente de verdade chegando pelo AcheGrupo.'
+                    . '<br><span class="meta">Escolha e pague direto pelo Mercado Pago (ativação automática, sem atendimento):</span>'
+                    . '<div class="offer-plans">' . $offerForms . '</div></div>';
+            }
+        }
+        // Pedido nº 11: grupo expirado fica no painel, marcado, com a caixa
+        // "Fazer upgrade / Prolongar" — e a caixa de oferta dos pedidos
+        // nº 7/8 nao duplica pra ele (a caixa de expirado ja traz as opcoes).
+        $expiredBox = '';
+        if (is_expired_group($g)) {
+            $expressBox = '';
+            $expiredBox = expired_panel_actions_html($g);
+        }
+        // Pedido nº 26 (etapa 3): grupo aprovado e no ar de graca = a
+        // mensagenzinha das 24h aparece JUNTO do grupo, com as opcoes de
+        // plano logo embaixo dele (o formulario de planos do grupo, que ja
+        // vem em seguida no cartao) — nunca despejada no cadastro.
+        $progressiveBox = '';
+        if ($g['status'] === 'approved' && !is_highlight($g) && !is_expired_group($g) && !is_garimpado($g)) {
+            $progressiveBox = '<div class="express-box"><p>' . plan_benefits_list_html() . '</p><strong>Esse grupo ficará disponível por 24 horas grátis</strong> a partir da aprovação.'
+                . '<br><span class="meta">Quer que ele fique mais tempo? Escolha um plano logo abaixo, junto do grupo — pagamento pelo Mercado Pago, ativação automática.</span></div>';
+        }
+        $downSince = (($g['link_status'] ?? '') === 'broken' && !empty($g['link_down_since'])) ? ' · caiu em ' . e(date('d/m/Y H:i', strtotime($g['link_down_since']))) : '';
+        $h .= '<div class="row' . (is_expired_group($g) ? ' row-expired' : '') . '" id="grupo-' . (int)$g['id'] . '"><div><strong>' . e($g['name']) . '</strong>'
+            . (is_expired_group($g) ? ' <span class="badge-expired">' . icon_svg('ban') . ' Expirado — fora do ar</span>' : '')
+            . (is_highlight($g) ? ' <span class="badge-gold">' . icon_svg('star') . ' Destaque</span> <span class="badge-verified">' . icon_svg('check') . ' Verificado</span>' : '')
+            . '<br><span class="meta">' . e($g['category'])
+            . ' · ' . e($g['status']) . '</span><br>' . panel_stats_html($g) . '<span class="meta">'
+            . ($g['status'] === 'blocked' ? ' — ' . e($g['block_reason']) : '')
+            . '<br>' . $planLine . $freeLine
+            . '</span>' . $progressiveBox . $expressBox . $expiredBox . '<br>Status do link: ' . link_badge($g, true) . $downSince
+            . (($g['link_status'] ?? '') === 'broken' && $g['status'] === 'approved'
+                ? '<form method="post" action="?p=atualizar-link" class="update-link"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input name="invite_url" required placeholder="Novo link https://chat.whatsapp.com/..."><button class="btn-sm btn">Atualizar link (sem custo)</button></form>'
+                : '')
+            . '</div>'
+            // Pedido nº 46: EXCLUIR em todo grupo, em qualquer situacao —
+            // publicado, pendente, expirado e inclusive rejeitado (blocked).
+            . '<form method="post" action="?p=excluir-grupo" class="del-form" onsubmit="return confirm(\'Excluir este grupo de vez do seu painel? Essa ação não tem volta.\')"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><button class="btn-sm btn-excluir" type="submit">Excluir grupo</button></form>';
+        if ($g['status'] === 'approved' && !is_expired_group($g)) {
+            // Grupo expirado ja tem as acoes nomeadas na caixa do pedido nº 11
+            // (Prolongar / Fazer upgrade); este formulario generico so aparece
+            // pros grupos que ainda estao no ar.
+            if ($progressiveBox === '' && $expressBox === '' && $expiredBox === '') $h .= plan_benefits_html(); $h .= '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><select name="days">';
+            if (express_active()) $h .= '<option value="' . express_days() . '">' . e(express_label()) . '</option>';
+            foreach (plans() as $d => $price) $h .= '<option value="' . $d . '">' . $d . ' dias — R$ ' . number_format($price, 2, ',', '.') . '</option>';
+            $h .= '</select><button class="btn-sm btn">' . (is_visible_on_site($g) ? 'Pagar e manter no ar (Mercado Pago)' : 'Pagar e voltar ao ar (Mercado Pago)') . '</button></form>';
+        }
+        $h .= '</div>';
+    }
+    layout('Meu painel', $h . '</section>'); exit;
+}
+
+// ---------- Checkout Mercado Pago ----------
+if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $u = current_user();
+    if (!$u) { header('Location: ?p=entrar-conta'); exit; }
+    $days = (int)($_POST['days'] ?? 0);
+    // Pedido nº 25: preco e duracao vem da configuracao do admin (plans_config);
+    // plano/expressa desativado no admin nao vende (checkout_price = null).
+    $price = checkout_price($days);
+    $hours = checkout_hours($days);
+    $gid = (int)($_POST['group_id'] ?? 0);
+    $st = db()->prepare("SELECT * FROM groups_whats WHERE id=? AND user_id=? AND status='approved'");
+    $st->execute([$gid, $u['id']]);
+    $g = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$price || !$hours || !$g) { layout('Erro', '<section class="box">' . plan_benefits_html() . '<p>Plano ou grupo inválido.</p></section>'); exit; }
+    db()->prepare("INSERT INTO payments (group_id, user_id, plan_days, amount, plan_hours) VALUES (?,?,?,?,?)")->execute([$gid, $u['id'], $days, $price, $hours]);
+    $payId = (int)db()->lastInsertId();
+    if (!cfg()['mp_access_token']) {
+        layout('Pagamento', '<section class="box"><h1>Quase lá</h1>' . plan_benefits_html() . '<p>O checkout do Mercado Pago aguarda o Access Token do dono no arquivo config.php do servidor (veja o README). Seu pedido de destaque ficou registrado como pendente (#' . $payId . ').</p></section>');
+        exit;
+    }
+    $itemTitle = is_express_days($days)
+        ? 'Prorrogação expressa AcheGrupo +' . $hours . ' horas — ' . $g['name']
+        : 'Destaque AcheGrupo ' . $days . ' dias — ' . $g['name'];
+    $pref = mp_api('POST', '/checkout/preferences', [
+        'items' => [['title' => $itemTitle, 'quantity' => 1, 'unit_price' => $price, 'currency_id' => 'BRL']],
+        'external_reference' => (string)$payId,
+        'notification_url' => cfg()['site_url'] . '/webhook.php',
+        'back_urls' => ['success' => cfg()['site_url'] . '/?p=painel', 'failure' => cfg()['site_url'] . '/?p=painel', 'pending' => cfg()['site_url'] . '/?p=painel'],
+        'auto_return' => 'approved',
+    ]);
+    if (!empty($pref['init_point'])) {
+        db()->prepare("UPDATE payments SET mp_preference_id=? WHERE id=?")->execute([$pref['id'] ?? '', $payId]);
+        header('Location: ' . $pref['init_point']); exit;
+    }
+    layout('Erro', '<section class="box">' . plan_benefits_html() . '<p>Não foi possível abrir o checkout do Mercado Pago agora. Tente de novo em instantes.</p></section>'); exit;
+}
+
+// ---------- Admin do dono (pedido nº 34: senha criada pelo dono) ----------
+if ($p === 'admin') {
+    $acao = (string)($_GET['acao'] ?? '');
+    $hash = admin_pass_hash();
+    $csrfField = '<input type="hidden" name="admin_csrf" value="' . e(admin_csrf_token()) . '">';
+
+    // Pedido nº 51 (URGENTE): RECUPERACAO ANTES da porta do dono.
+    // O "esqueci"/"redefinir" ficava DEPOIS da exigencia de estar logado
+    // como dono (nº 44): quem estava trancado pra fora abria o link do
+    // e-mail em outro navegador/aparelho, caia na tela de login da conta
+    // e o token se perdia — a recuperacao nao servia justamente quando
+    // era necessaria. Agora as duas acoes funcionam DESLOGADO: a seguranca
+    // e o token de uso unico (hash no banco, 1h) enviado SO pro e-mail do
+    // dono (admin_email). Sem o token do e-mail, nada muda.
+    if ($acao === 'redefinir' && $hash !== '') {
+        $token = (string)($_GET['token'] ?? ($_POST['token'] ?? ''));
+        if (!admin_reset_token_valid($token)) {
+            layout('Admin', '<section class="box auth-box"><h1>Link inválido ou vencido</h1><p class="meta">Este link de redefinição não vale mais (vale por 1 hora e só pode ser usado uma vez). Peça um novo em "Esqueci minha senha" na tela de acesso ao admin.</p><p class="meta"><a href="?p=admin&acao=esqueci">Pedir um novo link</a></p></section>'); exit;
+        }
+        $err = '';
+        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+            if (!admin_csrf_ok()) $err = 'Sessão vencida. Recarregue a página e tente de novo.';
+            else $err = admin_password_error((string)($_POST['password'] ?? ''), (string)($_POST['password2'] ?? ''));
+            if (!$err) {
+                $newPw = (string)$_POST['password'];
+                setting_set('admin_pass_hash', password_hash($newPw, PASSWORD_DEFAULT));
+                if (!admin_verify_stored($newPw)) {
+                    $err = 'Não foi possível gravar a nova senha. Tente de novo — nada foi alterado.';
+                } else {
+                    admin_clear_reset_token();
+                    admin_clear_fails(); // libera o bloqueio do admin (nº 51, item 2)
+                    login_clear_fails(admin_email()); // e a trava da conta neste aparelho
+                    admin_login_owner_user(); // o link do e-mail ja provou que e o dono
+                    admin_session_start();
+                    header('Location: ?p=admin'); exit;
+                }
+            }
+        }
+        layout('Admin', '<section class="box auth-box"><h1>Redefinir a senha do admin</h1>'
+            . '<p class="meta">Crie a nova senha do admin. Depois de salvar, você já entra direto no admin.</p>'
+            . ($err ? '<p class="err">' . e($err) . '</p>' : '')
+            . '<form method="post" action="?p=admin&acao=redefinir">' . $csrfField
+            . '<input type="hidden" name="token" value="' . e($token) . '">'
+            . '<label>Nova senha<input name="password" type="password" required minlength="10" placeholder="Mínimo 10 caracteres, com letras e números" autocomplete="new-password"></label>'
+            . '<label>Repita a nova senha<input name="password2" type="password" required minlength="10" autocomplete="new-password"></label>'
+            . '<button class="btn big">Salvar nova senha e entrar</button></form></section>'); exit;
+    }
+    if ($acao === 'esqueci' && $hash !== '') {
+        $sent = false; $mailFailed = false;
+        if ($_SERVER['REQUEST_METHOD'] === 'POST' && admin_csrf_ok()) {
+            $sent = true;
+            $emailIn = mb_strtolower(trim((string)($_POST['email'] ?? '')));
+            if ($emailIn === mb_strtolower(admin_email())) {
+                $raw = admin_create_reset_token();
+                $link = site_base() . '/?p=admin&acao=redefinir&token=' . $raw;
+                $mailFailed = !notify_email(admin_email(), 'Redefinir a senha do admin — AcheGrupo',
+                    "Olá!\n\nPediu pra redefinir a senha do admin do AcheGrupo? Abra o link abaixo (vale por 1 hora e só pode ser usado uma vez):\n\n{$link}\n\nSe não foi você, ignore este e-mail: sem esse link, ninguém redefine a senha.\n");
+            }
+        }
+        layout('Admin', '<section class="box auth-box"><h1>Esqueci a senha do admin</h1>'
+            . ($mailFailed ? '<p class="err">O site não conseguiu enviar o e-mail agora. Tente de novo em alguns minutos.</p>' : '')
+            . ($sent && !$mailFailed ? '<p class="ok">Se o e-mail for o do dono do site, o link de redefinição foi enviado pra ele agora. Confira a caixa de entrada (e o spam) de ' . e(admin_email()) . '. O link vale por 1 hora e funciona mesmo sem estar logado.</p>' : '')
+            . '<p class="meta">A redefinição só é enviada pro e-mail do dono do site. Sem o link recebido nesse e-mail, não tem como redefinir — e a senha nunca é mostrada pra ninguém.</p>'
+            . '<form method="post" action="?p=admin&acao=esqueci">' . $csrfField
+            . '<label>E-mail do dono<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label>'
+            . '<button class="btn big">Enviar link de redefinição</button></form>'
+            . '<p class="meta auth-alt"><a href="?p=admin">Voltar pro acesso ao admin</a></p></section>'); exit;
+    }
+
+    // Pedido nº 44 (URGENTE): porta do admin SO pro dono.
+    if ($acao === 'sair') { admin_session_end(); header('Location: ?p=home'); exit; }
+    if (!is_owner_user()) {
+        admin_session_end();
+        // Pedido nº 51: deslogado vai pro login da CONTA com o aviso das
+        // duas senhas e volta pro admin depois (antes ia seco pra tela de
+        // entrar, sem explicar nada).
+        if (!current_user()) { header('Location: ?p=entrar-conta&next=admin'); exit; }
+        http_response_code(403);
+        layout('Acesso negado', '<section class="box auth-box"><h1>Acesso negado</h1><p class="meta">Esta área é só do dono do site. Você está logado com outro e-mail (' . e((string)(current_user()['email'] ?? '')) . '); o admin só abre pra conta do dono (' . e(admin_email()) . ').</p><p class="meta"><a href="?p=home">Voltar pra página inicial</a></p></section>'); exit;
+    }
+
+    // Sair do admin (encerra so a sessao do admin).
+    if ($acao === 'sair') { admin_session_end(); header('Location: ?p=home'); exit; }
+
+    // PRIMEIRO ACESSO: ainda nao existe senha — o dono cria a dele aqui.
+    if ($hash === '') {
+        $err = '';
+        if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create_admin_pass'])) {
+            if (!admin_csrf_ok()) $err = 'Sessão vencida. Recarregue a página e tente de novo.';
+            else $err = admin_password_error((string)($_POST['password'] ?? ''), (string)($_POST['password2'] ?? ''));
+            if (!$err) {
+                $newPw = (string)$_POST['password'];
+                setting_set('admin_pass_hash', password_hash($newPw, PASSWORD_DEFAULT));
+                // Pedido nº 51: so entra se a senha gravada no banco conferir
+                // com a digitada (ida e volta) — nada de "criou mas nao entra".
+                if (!admin_verify_stored($newPw)) {
+                    $err = 'Não foi possível gravar a senha. Tente de novo — nada foi alterado.';
+                } else {
+                    admin_clear_fails();
+                    admin_session_start();
+                    header('Location: ?p=admin'); exit;
+                }
+            }
+        }
+        layout('Admin', '<section class="box auth-box"><h1>Criar a senha do admin</h1>'
+            . '<p class="meta">Este é o primeiro acesso à área administrativa. Crie aqui a <strong>sua</strong> senha de dono do site: ela é digitada por você direto nesta página, fica guardada com proteção forte (hash) e <strong>ninguém abre o admin sem ela</strong>. Não existe senha padrão.</p>'
+            . ($err ? '<p class="err">' . e($err) . '</p>' : '')
+            . '<form method="post" action="?p=admin">' . $csrfField
+            . '<label>Crie sua senha<input name="password" type="password" required minlength="10" placeholder="Mínimo 10 caracteres, com letras e números" autocomplete="new-password"></label>'
+            . '<label>Repita a senha<input name="password2" type="password" required minlength="10" autocomplete="new-password"></label>'
+            . '<button class="btn big" name="create_admin_pass" value="1">Criar senha e entrar no admin</button></form>'
+            . '<p class="meta">Guarde bem essa senha. Se esquecer, a redefinição só é enviada pro seu e-mail (' . e(admin_email()) . ').</p></section>'); exit;
+    }
+
+    // ACESSO: senha ja existe — sem a sessao do admin, pede a senha.
+    if (!admin_session_ok()) {
+        $err = '';
+        if (admin_is_locked()) {
+            $mins = max(1, (int)ceil((admin_locked_until() - time()) / 60));
+            layout('Admin', '<section class="box auth-box"><h1>Admin temporariamente bloqueado</h1><p class="meta">Foram muitas tentativas erradas seguidas. Por segurança, o acesso ao admin está bloqueado por mais ' . $mins . ' min. Tente de novo depois, ou redefina a senha pelo seu e-mail.</p><p class="meta"><a href="?p=admin&acao=esqueci">Esqueci minha senha</a></p></section>'); exit;
+        }
+        if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['admin_login'])) {
+            if (!admin_csrf_ok()) $err = 'Sessão vencida. Recarregue a página e tente de novo.';
+            elseif (password_verify((string)($_POST['password'] ?? ''), $hash)) {
+                admin_clear_fails();
+                admin_session_start();
+                header('Location: ?p=admin'); exit;
+            } else {
+                admin_register_fail();
+                if (admin_is_locked()) { header('Location: ?p=admin'); exit; }
+                $err = 'Senha incorreta. Confira e tente de novo.';
+            }
+        }
+        layout('Admin', '<section class="box auth-box"><h1>Admin — AcheGrupo</h1><p class="meta">Área restrita ao dono do site. Digite a <strong>senha do ADMIN</strong> pra entrar — é a senha que você criou pro painel (nº 34), diferente da senha da sua conta.</p>'
+            . ($err ? '<p class="err">' . e($err) . '</p>' : '')
+            . '<form method="post" action="?p=admin">' . $csrfField
+            . '<label>Senha do admin<input name="password" type="password" required placeholder="Senha" autocomplete="current-password"></label>'
+            . '<button class="btn big" name="admin_login" value="1">Entrar no admin</button></form>'
+            . '<p class="meta auth-alt"><a href="?p=admin&acao=esqueci">Esqueci minha senha</a></p></section>'); exit;
+    }
+
+    // Daqui pra baixo, so com a sessao do admin aberta pela senha do dono.
+    $u = current_user();
+    // Trocar a senha (com a senha atual).
+    $passMsg = '';
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_admin_pass'])) {
+        if (!admin_csrf_ok()) $passMsg = '<p class="err">Sessão vencida. Recarregue a página e tente de novo.</p>';
+        elseif (!password_verify((string)($_POST['current_password'] ?? ''), $hash)) $passMsg = '<p class="err">A senha atual está incorreta. Nada foi alterado.</p>';
+        else {
+            $perr = admin_password_error((string)($_POST['password'] ?? ''), (string)($_POST['password2'] ?? ''));
+            if ($perr) $passMsg = '<p class="err">' . e($perr) . ' Nada foi alterado.</p>';
+            else {
+                $newPw = (string)$_POST['password'];
+                setting_set('admin_pass_hash', password_hash($newPw, PASSWORD_DEFAULT));
+                $passMsg = admin_verify_stored($newPw)
+                    ? '<p class="ok">Senha do admin alterada e conferida! Use a nova senha no próximo acesso.</p>'
+                    : '<p class="err">Não foi possível gravar a nova senha. Tente de novo.</p>';
+            }
+        }
+    }
+    // Pedido nº 25: salvar os planos configuraveis (preco, duracao, ativo).
+    $planMsg = '';
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_plans'])) {
+        $cfgIn = plans_config();
+        $errs = [];
+        $seenDays = [];
+        foreach (['plan1', 'plan2', 'plan3'] as $i => $k) {
+            $d = (int)($_POST[$k . '_days'] ?? 0);
+            $pr = parse_brl_price((string)($_POST[$k . '_price'] ?? ''));
+            if ($d < 2 || $d > 365) $errs[] = 'Plano ' . ($i + 1) . ': duração precisa ser de 2 a 365 dias.';
+            if (isset($seenDays[$d])) $errs[] = 'Dois planos com a mesma duração (' . $d . ' dias) — use durações diferentes.';
+            $seenDays[$d] = true;
+            if ($pr === null) $errs[] = 'Plano ' . ($i + 1) . ': preço inválido (use por exemplo 12,90).';
+            $cfgIn[$k]['days'] = $d;
+            if ($pr !== null) $cfgIn[$k]['price'] = $pr;
+            $cfgIn[$k]['active'] = isset($_POST[$k . '_active']) ? 1 : 0;
+        }
+        $eh = (int)($_POST['express_hours'] ?? 0);
+        $ep = parse_brl_price((string)($_POST['express_price'] ?? ''));
+        if ($eh < 1 || $eh > 720) $errs[] = 'Prorrogação expressa: duração precisa ser de 1 a 720 horas.';
+        if ($ep === null) $errs[] = 'Prorrogação expressa: preço inválido (use por exemplo 3,90).';
+        $cfgIn['express']['hours'] = $eh;
+        if ($ep !== null) $cfgIn['express']['price'] = $ep;
+        $cfgIn['express']['active'] = isset($_POST['express_active']) ? 1 : 0;
+        if (!$errs) {
+            save_plans_config($cfgIn);
+            header('Location: ?p=admin&aba=planos&planos=ok');
+            exit;
+        }
+        $planMsg = '<p class="err">' . e(implode(' ', $errs)) . ' Nada foi salvo.</p>';
+    }
+    // Pedido nº 32: gerenciar os BANNERS do carrossel da pagina inicial
+    // (enviar novo, trocar a imagem, editar, apagar e definir a ordem).
+    // Salvou aqui, a inicial muda na hora (home le os banners a cada visita).
+    $bannerMsg = '';
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && (isset($_POST['banner_add']) || isset($_POST['banner_edit']) || isset($_POST['banner_delete']) || isset($_POST['banner_move']))) {
+        if (!admin_csrf_ok()) $bannerMsg = '<p class="err">Sessão vencida. Recarregue a página e tente de novo.</p>';
+        elseif (isset($_POST['banner_add'])) {
+            $link = banner_valid_link((string)($_POST['banner_link'] ?? ''));
+            if ($link === null) $bannerMsg = '<p class="err">Link do banner inválido: use um endereço completo começando com https:// (ou deixe o link vazio). Nada foi salvo.</p>';
+            elseif (empty($_FILES['banner_image']['name'])) $bannerMsg = '<p class="err">Escolha a imagem do banner pra adicionar. Nada foi salvo.</p>';
+            else {
+                $up = process_image_upload($_FILES['banner_image'], 'homebanner');
+                if (!$up['ok']) $bannerMsg = '<p class="err">' . e($up['error']) . ' Nada foi salvo.</p>';
+                else {
+                    $ordIn = trim((string)($_POST['banner_order'] ?? ''));
+                    if ($ordIn !== '' && is_numeric($ordIn)) $ord = (int)$ordIn;
+                    else { $ord = (int)(db()->query("SELECT COALESCE(MAX(sort_order),0) FROM home_banners")->fetchColumn() ?? 0) + 10; }
+                    db()->prepare("INSERT INTO home_banners (image_url, link_url, title, sort_order, is_active) VALUES (?,?,?,?,?)")
+                        ->execute([$up['path'], $link, mb_substr(trim((string)($_POST['banner_title'] ?? '')), 0, 120), $ord, isset($_POST['banner_active']) ? 1 : 0]);
+                    header('Location: ?p=admin&aba=banners&banners=ok'); exit;
+                }
+            }
+        } elseif (isset($_POST['banner_edit'])) {
+            $bid = (int)($_POST['banner_id'] ?? 0);
+            $stB = db()->prepare("SELECT * FROM home_banners WHERE id=?"); $stB->execute([$bid]);
+            $brow = $stB->fetch(PDO::FETCH_ASSOC);
+            $link = banner_valid_link((string)($_POST['banner_link'] ?? ''));
+            if (!$brow) $bannerMsg = '<p class="err">Banner não encontrado. Nada foi salvo.</p>';
+            elseif ($link === null) $bannerMsg = '<p class="err">Link do banner inválido: use um endereço completo começando com https:// (ou deixe o link vazio). Nada foi salvo.</p>';
+            else {
+                $imgPath = (string)$brow['image_url'];
+                if (!empty($_FILES['banner_image']['name'])) {
+                    $up = process_image_upload($_FILES['banner_image'], 'homebanner');
+                    if (!$up['ok']) $bannerMsg = '<p class="err">' . e($up['error']) . ' Nada foi salvo.</p>';
+                    else { banner_delete_file($imgPath); $imgPath = $up['path']; }
+                }
+                if ($bannerMsg === '') {
+                    $ordIn = trim((string)($_POST['banner_order'] ?? ''));
+                    $ord = ($ordIn !== '' && is_numeric($ordIn)) ? (int)$ordIn : (int)$brow['sort_order'];
+                    db()->prepare("UPDATE home_banners SET image_url=?, link_url=?, title=?, sort_order=?, is_active=? WHERE id=?")
+                        ->execute([$imgPath, $link, mb_substr(trim((string)($_POST['banner_title'] ?? '')), 0, 120), $ord, isset($_POST['banner_active']) ? 1 : 0, $bid]);
+                    header('Location: ?p=admin&aba=banners&banners=ok'); exit;
+                }
+            }
+        } elseif (isset($_POST['banner_delete'])) {
+            $bid = (int)($_POST['banner_id'] ?? 0);
+            $stB = db()->prepare("SELECT * FROM home_banners WHERE id=?"); $stB->execute([$bid]);
+            $brow = $stB->fetch(PDO::FETCH_ASSOC);
+            if ($brow) {
+                db()->prepare("DELETE FROM home_banners WHERE id=?")->execute([$bid]);
+                banner_delete_file((string)$brow['image_url']);
+            }
+            header('Location: ?p=admin&aba=banners&banners=ok'); exit;
+        } elseif (isset($_POST['banner_move'])) {
+            $bid = (int)($_POST['banner_id'] ?? 0);
+            $dir = (($_POST['banner_move'] ?? '') === 'up') ? -1 : 1;
+            $allB = home_banners(false);
+            $pos = null;
+            foreach ($allB as $i => $b) if ((int)$b['id'] === $bid) { $pos = $i; break; }
+            if ($pos !== null) {
+                $swap = $pos + $dir;
+                if ($swap >= 0 && $swap < count($allB)) {
+                    $tmp = $allB[$pos]; $allB[$pos] = $allB[$swap]; $allB[$swap] = $tmp;
+                    $upd = db()->prepare("UPDATE home_banners SET sort_order=? WHERE id=?");
+                    foreach ($allB as $i => $b) $upd->execute([($i + 1) * 10, (int)$b['id']]);
+                }
+            }
+            header('Location: ?p=admin&aba=banners&banners=ok'); exit;
+        }
+    }
+    if (($_GET['banners'] ?? '') === 'ok') $bannerMsg = '<p class="ok">Banners salvos! A página inicial já está mostrando a mudança.</p>';
+    if (($_GET['planos'] ?? '') === 'ok') $planMsg = '<p class="ok">Planos salvos! O site inteiro (páginas, painel do anunciante, ofertas e checkout do Mercado Pago) já está usando os valores novos.</p>';
+    // ===== Pedido nº 45: AREA ADMINISTRATIVA COMPLETA, em ABAS =====
+    $abaAdmin = (string)($_GET['aba'] ?? 'visao');
+    if (!in_array($abaAdmin, ['visao','analises','clientes','grupos','planos','banners','denuncias'], true)) $abaAdmin = 'visao';
+    $nowStr = date('Y-m-d H:i:s');
+    $blocked = db()->query("SELECT * FROM groups_whats WHERE status='blocked' ORDER BY created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
+    $pendingGroups = db()->query("SELECT * FROM groups_whats WHERE status='pending' ORDER BY created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
+    $reports = db()->query("SELECT r.*, g.name FROM reports r JOIN groups_whats g ON g.id=r.group_id ORDER BY COALESCE(r.priority,0) DESC, r.created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
+    $pays = db()->query("SELECT p.*, COALESCE(g.name,'(grupo excluído pelo anunciante)') AS name FROM payments p LEFT JOIN groups_whats g ON g.id=p.group_id ORDER BY p.created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
+    $stA = db()->prepare("SELECT * FROM groups_whats WHERE highlight_until IS NOT NULL AND highlight_until > ? ORDER BY highlight_until");
+    $stA->execute([$nowStr]);
+    $active = $stA->fetchAll(PDO::FETCH_ASSOC);
+    $totals = db()->query("SELECT kind, SUM(total) t FROM analytics GROUP BY kind")->fetchAll(PDO::FETCH_KEY_PAIR);
+    $revenue = (float)db()->query("SELECT COALESCE(SUM(amount),0) FROM payments WHERE status='approved'")->fetchColumn();
+    $totalGroups = (int)db()->query("SELECT COUNT(*) FROM groups_whats")->fetchColumn();
+    $totalClients = (int)db()->query("SELECT COUNT(*) FROM users")->fetchColumn();
+    $groupClicks = (int)db()->query("SELECT COALESCE(SUM(clicks),0) FROM groups_whats")->fetchColumn();
+    $groupViews = (int)db()->query("SELECT COALESCE(SUM(views),0) FROM groups_whats")->fetchColumn();
+    $groupImpressions = 0;
+    try { $groupImpressions = (int)db()->query("SELECT COALESCE(SUM(impressions),0) FROM groups_whats")->fetchColumn(); } catch (Throwable $e) {}
+    $allApproved = db()->query("SELECT * FROM groups_whats WHERE status='approved' ORDER BY created_at DESC")->fetchAll(PDO::FETCH_ASSOC);
+    $onAir = 0; foreach ($allApproved as $gg) { if (!is_expired_group($gg)) $onAir++; }
+    // Plano atual de um grupo (pro Clientes e pros Grupos): destaque pago,
+    // garimpado fixo, gratis 24h ou vencido/sem plano.
+    $planLabel = function (array $g) use ($nowStr): array {
+        if (!empty($g['highlight_until']) && strtotime((string)$g['highlight_until']) > time()) {
+            $stP = db()->prepare("SELECT plan_days, plan_hours FROM payments WHERE group_id=? AND status='approved' ORDER BY id DESC LIMIT 1");
+            $stP->execute([(int)$g['id']]); $pay = $stP->fetch(PDO::FETCH_ASSOC);
+            $lbl = 'Destaque pago';
+            if ($pay) $lbl = is_express_days((int)$pay['plan_days']) ? ('Expressa +' . (int)($pay['plan_hours'] ?? express_hours()) . 'h') : ((int)$pay['plan_days'] . ' dias');
+            return [$lbl, 'Até ' . date('d/m/Y H:i', strtotime((string)$g['highlight_until']))];
+        }
+        if (($g['source'] ?? '') === 'garimpado') return ['Garimpado (fixo)', 'Sem vencimento'];
+        $fe = free_expires_ts($g);
+        if ($fe && $fe > time()) return ['Grátis 24h', 'Até ' . date('d/m/Y H:i', $fe)];
+        return ['Sem plano ativo', $fe ? ('Venceu ' . date('d/m/Y H:i', $fe)) : '—'];
+    };
+    $adminTabs = [['visao','Visão geral'],['analises','Análises'],['clientes','Clientes'],['grupos','Grupos'],['planos','Planos'],['banners','Banners'],['denuncias','Denúncias' . ($reports ? ' (' . count($reports) . ')' : '')]];
+    $tabsHtml = '<nav class="panel-tabs admin-tabs">';
+    foreach ($adminTabs as $t) $tabsHtml .= '<a href="?p=admin&aba=' . $t[0] . '"' . ($abaAdmin === $t[0] ? ' class="on"' : '') . '>' . e($t[1]) . '</a>';
+    $tabsHtml .= '</nav>';
+    $h = '<section class="box"><style>.admin-tabs{position:sticky;top:0;background:#fff;padding:8px 0;z-index:5}.admin-table{width:100%;border-collapse:collapse;font-size:.9rem}.admin-table th,.admin-table td{padding:8px 6px;border-bottom:1px solid #edf0ee;text-align:left;vertical-align:top}.admin-wrap{overflow-x:auto;max-width:100%}.client-card{border:1px solid #e2e8e5;border-radius:14px;padding:14px;margin:12px 0}.client-card h3{margin:0 0 4px}</style>'
+        . '<h1>Admin — AcheGrupo</h1>'
+        . '<p class="meta">Área do dono: tudo do site organizado nas abas abaixo. <a href="?p=admin&acao=sair">Encerrar acesso ao admin</a></p>'
+        . $tabsHtml . $planMsg . $passMsg;
+    if ($abaAdmin === 'visao') {
+        $h .= '<h2>Visão geral</h2><div class="stat-cards">'
+            . '<div class="stat-card"><strong>' . $onAir . '</strong><span>Grupos no ar</span></div>'
+            . '<div class="stat-card"><strong>' . $totalGroups . '</strong><span>Grupos no total</span></div>'
+            . '<div class="stat-card"><strong>' . $totalClients . '</strong><span>Clientes cadastrados</span></div>'
+            . '<div class="stat-card"><strong>' . (int)($totals['visit'] ?? 0) . '</strong><span>Visitas</span></div>'
+            . '<div class="stat-card"><strong>' . (int)($totals['click'] ?? 0) . '</strong><span>Cliques em Entrar</span></div>'
+            . '<div class="stat-card"><strong>' . count($active) . '</strong><span>Destaques ativos</span></div>'
+            . '<div class="stat-card"><strong>R$ ' . number_format($revenue, 2, ',', '.') . '</strong><span>Recebido (Mercado Pago)</span></div>'
+            . '<div class="stat-card"><strong>' . count($blocked) . '</strong><span>Bloqueados antifraude</span></div>'
+            . '<div class="stat-card"><strong>' . count($reports) . '</strong><span>Denúncias recebidas</span></div></div>'
+            . '<h2>Destaques ativos / vencendo</h2>';
+        foreach ($active as $g) $h .= '<p>' . e($g['name']) . ' — até ' . e(date('d/m/Y H:i', strtotime($g['highlight_until']))) . '</p>';
+        if (!$active) $h .= '<p class="meta">Nenhum destaque ativo.</p>';
+        $h .= '<h2>Últimos pagamentos</h2>';
+        foreach (array_slice($pays, 0, 10) as $pay) $h .= '<p>#' . (int)$pay['id'] . ' ' . e($pay['name']) . ' — ' . (is_express_days((int)$pay['plan_days']) ? 'Prorrogação expressa +' . (int)($pay['plan_hours'] ?? express_hours()) . 'h' : (int)$pay['plan_days'] . ' dias') . ' · R$ ' . number_format((float)$pay['amount'], 2, ',', '.') . ' · ' . e($pay['status']) . '</p>';
+        if (!$pays) $h .= '<p class="meta">Nenhum pagamento ainda.</p>';
+        $h .= '<details><summary><strong>Trocar a senha do admin</strong></summary>'
+            . '<form method="post" action="?p=admin">' . $csrfField
+            . '<label>Senha atual<input name="current_password" type="password" required autocomplete="current-password"></label>'
+            . '<label>Nova senha<input name="password" type="password" required minlength="10" placeholder="Mínimo 10 caracteres, com letras e números" autocomplete="new-password"></label>'
+            . '<label>Repita a nova senha<input name="password2" type="password" required minlength="10" autocomplete="new-password"></label>'
+            . '<p><button class="btn" type="submit" name="change_admin_pass" value="1">Trocar senha</button></p></form></details>';
+    } elseif ($abaAdmin === 'analises') {
+        $daily = db()->query("SELECT day, kind, total FROM analytics ORDER BY day DESC LIMIT 60")->fetchAll(PDO::FETCH_ASSOC);
+        $byDay = []; foreach ($daily as $d) $byDay[$d['day']][$d['kind']] = (int)$d['total'];
+        $topViews = db()->query("SELECT name, views, clicks, impressions FROM groups_whats ORDER BY views DESC, clicks DESC LIMIT 10")->fetchAll(PDO::FETCH_ASSOC);
+        $topClicks = db()->query("SELECT name, views, clicks, impressions FROM groups_whats ORDER BY clicks DESC, views DESC LIMIT 10")->fetchAll(PDO::FETCH_ASSOC);
+        $conv = ((int)($totals['visit'] ?? 0) > 0) ? number_format(100 * (int)($totals['click'] ?? 0) / max(1, (int)$totals['visit']), 1, ',', '.') . '%' : '—';
+        $h .= '<h2>Análises</h2><div class="stat-cards">'
+            . '<div class="stat-card"><strong>' . (int)($totals['visit'] ?? 0) . '</strong><span>Visitas ao site</span></div>'
+            . '<div class="stat-card"><strong>' . (int)($totals['click'] ?? 0) . '</strong><span>Cliques em Entrar</span></div>'
+            . '<div class="stat-card"><strong>' . $groupViews . '</strong><span>Visualizações de grupos</span></div>'
+            . '<div class="stat-card"><strong>' . $groupImpressions . '</strong><span>Impressões de cartões</span></div>'
+            . '<div class="stat-card"><strong>' . $groupClicks . '</strong><span>Cliques somados dos grupos</span></div>'
+            . '<div class="stat-card"><strong>' . $conv . '</strong><span>Cliques / visitas</span></div></div>'
+            . '<h2>Visitas e cliques por dia (últimos dias)</h2><div class="admin-wrap"><table class="admin-table"><tr><th>Dia</th><th>Visitas</th><th>Cliques</th></tr>';
+        foreach ($byDay as $day => $kinds) $h .= '<tr><td>' . e(date('d/m/Y', strtotime((string)$day))) . '</td><td>' . (int)($kinds['visit'] ?? 0) . '</td><td>' . (int)($kinds['click'] ?? 0) . '</td></tr>';
+        if (!$byDay) $h .= '<tr><td colspan="3">Nenhum dado de visitas/cliques ainda.</td></tr>';
+        $h .= '</table></div><h2>Grupos mais vistos</h2><div class="admin-wrap"><table class="admin-table"><tr><th>Grupo</th><th>Vistas</th><th>Cliques</th><th>Impressões</th></tr>';
+        foreach ($topViews as $g) $h .= '<tr><td>' . e($g['name']) . '</td><td>' . (int)$g['views'] . '</td><td>' . (int)$g['clicks'] . '</td><td>' . (int)($g['impressions'] ?? 0) . '</td></tr>';
+        if (!$topViews) $h .= '<tr><td colspan="4">Nenhum grupo ainda.</td></tr>';
+        $h .= '</table></div><h2>Grupos mais clicados</h2><div class="admin-wrap"><table class="admin-table"><tr><th>Grupo</th><th>Cliques</th><th>Vistas</th><th>Impressões</th></tr>';
+        foreach ($topClicks as $g) $h .= '<tr><td>' . e($g['name']) . '</td><td>' . (int)$g['clicks'] . '</td><td>' . (int)$g['views'] . '</td><td>' . (int)($g['impressions'] ?? 0) . '</td></tr>';
+        if (!$topClicks) $h .= '<tr><td colspan="4">Nenhum grupo ainda.</td></tr>';
+        $h .= '</table></div><p class="meta">Desempenho financeiro: recebido pelo Mercado Pago R$ ' . number_format($revenue, 2, ',', '.') . ' (pagamentos aprovados). Detalhes na aba Planos e na Visão geral.</p>';
+    } elseif ($abaAdmin === 'clientes') {
+        $clients = db()->query("SELECT * FROM users ORDER BY created_at DESC LIMIT 300")->fetchAll(PDO::FETCH_ASSOC);
+        $h .= '<h2>Clientes</h2><p class="meta">' . count($clients) . ' conta(s) cadastrada(s). Em cada cliente: os grupos dele e o plano de cada grupo (grátis, destaque de 7/20/30 dias ou expressa, com vencimento).</p>';
+        if (!$clients) $h .= '<p class="meta">Nenhum cliente cadastrado ainda.</p>';
+        foreach ($clients as $c) {
+            $stC = db()->prepare("SELECT * FROM groups_whats WHERE user_id=? ORDER BY created_at DESC");
+            $stC->execute([(int)$c['id']]); $cGroups = $stC->fetchAll(PDO::FETCH_ASSOC);
+            $cClicks = 0; foreach ($cGroups as $cg) $cClicks += (int)$cg['clicks'];
+            $h .= '<div class="client-card"><h3>' . e((string)$c['name']) . '</h3>'
+                . '<p class="meta">' . e((string)$c['email']) . ' · Cadastro: ' . e(date('d/m/Y H:i', strtotime((string)$c['created_at']))) . ' · ' . count($cGroups) . ' grupo(s) · ' . $cClicks . ' clique(s)</p>';
+            if (!$cGroups) $h .= '<p class="meta">Nenhum grupo cadastrado.</p>';
+            foreach ($cGroups as $cg) { [$pl, $pv] = $planLabel($cg); $h .= '<p><strong>' . e($cg['name']) . '</strong> · ' . e($cg['category']) . ' · Status: ' . e($cg['status']) . ' · Plano: <strong>' . e($pl) . '</strong> · ' . e($pv) . ' · ' . (int)$cg['clicks'] . ' cliques</p>'; }
+            $h .= '</div>';
+        }
+    } elseif ($abaAdmin === 'grupos') {
+        $allGroups = db()->query("SELECT g.*, u.name AS owner_name, u.email AS owner_email FROM groups_whats g LEFT JOIN users u ON u.id=g.user_id ORDER BY g.created_at DESC LIMIT 300")->fetchAll(PDO::FETCH_ASSOC);
+        $h .= '<h2>Grupos</h2><p class="meta">Todos os grupos do site, com dono, status, plano e vencimento.</p><div class="admin-wrap"><table class="admin-table"><tr><th>Grupo</th><th>Dono</th><th>Categoria</th><th>Status</th><th>Plano</th><th>Vencimento</th><th>Cliques/Vistas</th><th>Link</th></tr>';
+        foreach ($allGroups as $g) { [$pl, $pv] = $planLabel($g); $h .= '<tr><td><strong>' . e($g['name']) . '</strong></td><td>' . e((string)($g['owner_name'] ?? '')) . '<br>' . e((string)($g['owner_email'] ?? '')) . '</td><td>' . e($g['category']) . '</td><td>' . e($g['status']) . (($g['source'] ?? '') === 'garimpado' ? ' · garimpado' : '') . '</td><td>' . e($pl) . '</td><td>' . e($pv) . '</td><td>' . (int)$g['clicks'] . ' / ' . (int)$g['views'] . '</td><td>' . e((string)($g['link_status'] ?? 'unknown')) . '</td></tr>'; }
+        if (!$allGroups) $h .= '<tr><td colspan="8">Nenhum grupo ainda.</td></tr>';
+        $h .= '</table></div><h2>Fila da antifraude / moderação — bloqueados</h2>';
+        foreach ($blocked as $g) $h .= '<p>' . e($g['name']) . ' — ' . e($g['block_reason']) . '</p>';
+        if (!$blocked) $h .= '<p class="meta">Nenhum bloqueio.</p>';
+        $h .= '<h2>Aguardando análise (pendentes)</h2>';
+        foreach ($pendingGroups as $g) $h .= '<p>' . e($g['name']) . ' — ' . e($g['category']) . ' · cadastrado em ' . e(date('d/m/Y H:i', strtotime((string)$g['created_at']))) . '</p>';
+        if (!$pendingGroups) $h .= '<p class="meta">Nenhum grupo pendente.</p>';
+    } elseif ($abaAdmin === 'planos') {
+        $pcfg = plans_config();
+        $planRows = '';
+        foreach (['plan1', 'plan2', 'plan3'] as $i => $k) {
+            $planRows .= '<p><strong>Plano ' . ($i + 1) . '</strong><br>'
+                . '<label>Duração (dias) <input type="number" name="' . $k . '_days" min="2" max="365" required value="' . (int)$pcfg[$k]['days'] . '"></label> '
+                . '<label>Preço (R$) <input type="text" name="' . $k . '_price" required value="' . number_format((float)$pcfg[$k]['price'], 2, ',', '.') . '"></label> '
+                . '<label><input type="checkbox" name="' . $k . '_active" value="1"' . (!empty($pcfg[$k]['active']) ? ' checked' : '') . '> Ativo (aparece e vende)</label></p>';
+        }
+        $planRows .= '<p><strong>Prorrogação expressa</strong><br>'
+            . '<label>Duração (horas) <input type="number" name="express_hours" min="1" max="720" required value="' . (int)$pcfg['express']['hours'] . '"></label> '
+            . '<label>Preço (R$) <input type="text" name="express_price" required value="' . number_format((float)$pcfg['express']['price'], 2, ',', '.') . '"></label> '
+            . '<label><input type="checkbox" name="express_active" value="1"' . (!empty($pcfg['express']['active']) ? ' checked' : '') . '> Ativa (aparece e vende)</label></p>';
+        $h .= '<h2>Planos de destaque (configuráveis)</h2>'
+            . '<p class="meta">Altere preço e duração de cada plano e ative/desative quando quiser. Salvou aqui, o site inteiro usa os valores novos na hora: páginas de planos, oferta de extensão, painel do anunciante e checkout do Mercado Pago. Sem preço fixo no código.</p>'
+            . '<form method="post" action="?p=admin&aba=planos">' . $csrfField . $planRows
+            . '<p><button class="btn" type="submit" name="save_plans" value="1">Salvar planos</button></p></form>'
+            . '<h2>Pagamentos recebidos</h2>';
+        foreach ($pays as $pay) $h .= '<p>#' . (int)$pay['id'] . ' ' . e($pay['name']) . ' — ' . (is_express_days((int)$pay['plan_days']) ? 'Prorrogação expressa +' . (int)($pay['plan_hours'] ?? express_hours()) . 'h' : (int)$pay['plan_days'] . ' dias') . ' · R$ ' . number_format((float)$pay['amount'], 2, ',', '.') . ' · ' . e($pay['status']) . '</p>';
+        if (!$pays) $h .= '<p class="meta">Nenhum pagamento ainda.</p>';
+    } elseif ($abaAdmin === 'banners') {
+        $h .= '<h2>Banners da página inicial (carrossel)</h2>'
+            . '<p class="meta">Os banners aparecem num carrossel retangular (largo e baixo) embaixo das categorias da página inicial, antes dos grupos. Ele passa sozinho e a pessoa também passa com o dedo. Use pros seus avisos e anúncios: o link é opcional (só preencher quando o banner for um anúncio). Salvou aqui, muda na inicial na hora.</p>'
+            . $bannerMsg
+            . '<form method="post" action="?p=admin&aba=banners" enctype="multipart/form-data">' . $csrfField
+            . '<label>Imagem do banner (retangular, larga e baixa; recortada automaticamente em 1200×400)<input type="file" name="banner_image" accept="image/jpeg,image/png,image/webp" required></label>'
+            . '<label>Título do banner (opcional)<input name="banner_title" maxlength="120" placeholder="Ex.: Aviso importante"></label>'
+            . '<label>Link ao tocar no banner (opcional, só pra anúncio)<input name="banner_link" type="url" placeholder="https://..."></label>'
+            . '<label>Ordem (opcional; menor aparece primeiro)<input name="banner_order" type="number" step="1" placeholder="Vazio = depois dos atuais"></label>'
+            . '<label><input type="checkbox" name="banner_active" value="1" checked> Ativo (aparece na inicial)</label>'
+            . '<p><button class="btn" type="submit" name="banner_add" value="1">Adicionar banner</button></p></form>';
+        $allBanners = home_banners(false);
+        if (!$allBanners) $h .= '<p class="meta">Nenhum banner cadastrado ainda. Sem banner, o carrossel não aparece na inicial.</p>';
+        foreach ($allBanners as $b) {
+            $bid = (int)$b['id'];
+            $h .= '<div class="banner-admin-item"><img class="banner-admin-thumb" src="' . e(site_base() . '/' . ltrim((string)$b['image_url'], '/')) . '" alt="' . e((string)$b['title']) . '">'
+                . '<p class="meta">Banner #' . $bid . ' · Ordem: ' . (int)$b['sort_order'] . ' · ' . (!empty($b['is_active']) ? 'Ativo' : 'Desativado (não aparece)') . ((string)$b['link_url'] !== '' ? ' · Link: ' . e((string)$b['link_url']) : ' · Sem link') . '</p>'
+                . '<form method="post" action="?p=admin&aba=banners" enctype="multipart/form-data">' . $csrfField
+                . '<input type="hidden" name="banner_id" value="' . $bid . '">'
+                . '<label>Trocar a imagem (opcional; sem escolher, mantém a atual)<input type="file" name="banner_image" accept="image/jpeg,image/png,image/webp"></label>'
+                . '<label>Título do banner<input name="banner_title" maxlength="120" value="' . e((string)$b['title']) . '"></label>'
+                . '<label>Link ao tocar (opcional)<input name="banner_link" type="url" value="' . e((string)$b['link_url']) . '" placeholder="https://..."></label>'
+                . '<label>Ordem<input name="banner_order" type="number" step="1" value="' . (int)$b['sort_order'] . '"></label>'
+                . '<label><input type="checkbox" name="banner_active" value="1"' . (!empty($b['is_active']) ? ' checked' : '') . '> Ativo (aparece na inicial)</label>'
+                . '<p><button class="btn" type="submit" name="banner_edit" value="1">Salvar alterações</button></p></form>'
+                . '<form method="post" action="?p=admin&aba=banners">' . $csrfField
+                . '<input type="hidden" name="banner_id" value="' . $bid . '">'
+                . '<button class="btn-ghost" type="submit" name="banner_move" value="up">↑ Subir na ordem</button> '
+                . '<button class="btn-ghost" type="submit" name="banner_move" value="down">↓ Descer na ordem</button></form>'
+                . '<form method="post" action="?p=admin&aba=banners" onsubmit="return confirm(\'Apagar este banner? Ele some da página inicial na hora.\')">' . $csrfField
+                . '<input type="hidden" name="banner_id" value="' . $bid . '">'
+                . '<p><button class="btn-ghost" type="submit" name="banner_delete" value="1">Apagar banner</button></p></form></div>';
+        }
+    } elseif ($abaAdmin === 'denuncias') {
+        $h .= '<h2>Denúncias recebidas</h2>';
+        foreach ($reports as $r) $h .= '<p>' . (!empty($r['priority']) ? '<strong>[PRIORITÁRIA +18]</strong> ' : '') . '<strong>' . e($r['name']) . '</strong> — ' . e($r['reason']) . ' · ' . e(date('d/m/Y H:i', strtotime((string)$r['created_at']))) . '</p>';
+        if (!$reports) $h .= '<p class="meta">Nenhuma denúncia.</p>';
+    }
+    layout('Admin', $h . '</section>'); exit;
+}
+
+layout('AcheGrupo', '<section class="box"><p>Página não encontrada.</p></section>');
