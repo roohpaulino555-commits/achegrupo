@@ -1231,31 +1231,34 @@ function paid_first_order(string $then): string {
 // PAGO (destaque ativo): cartao MAIOR, mostrando o banner na lista, com selo
 // dourado de Destaque + selo de Verificado.
 // GRATIS: cartao simples/compacto, sem banner na lista e sem nenhum selo.
-// Pedido nº 20 (SUBSTITUI o formato dos cartoes do nº 4): cartao VERTICAL pra
-// todo mundo — IMAGEM do grupo GRANDE no topo (banner quando existe; senao a
-// foto do grupo em tamanho grande) e botao ENTRAR bem grande, largura total,
-// impossivel se perder. Quem esta PAGANDO ganha o selo VIP forte sobre a
-// imagem e no corpo do cartao, moldura dourada e botao dourado.
+// Pedido nº 31 (SUBSTITUI o formato de lista do nº 20): grade lado a lado,
+// foto REDONDA em cima e quadradinho de informacoes embaixo (nome, cliques,
+// botao Entrar no fim). O nº 20 segue valendo na PAGINA do grupo (foto e
+// botao grandes) e no destaque MAIOR de quem paga (ver group_card).
 function group_card(array $g): string {
-    // Pedido nº 21: a origem garimpada NAO aparece ao publico (so interna, no banco/admin). Grupo garimpado aparece como grupo normal.
-    
-$photo = $g['photo_url'] ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
+    // Pedido nº 31: cartao em GRADE LADO A LADO — FOTO REDONDA do grupo em
+    // cima (rodinha, sempre a foto, nunca o banner) e, embaixo dela, um
+    // QUADRADINHO com as informacoes: nome, categoria, cliques e o botao
+    // ENTRAR NO GRUPO no fim do cartao. Vale pra home, categorias, busca e
+    // relacionados (tudo passa por esta funcao). Grupo pago/VIP mantem o
+    // destaque MAIOR do nº 20: ocupa 2 colunas, foto redonda maior, moldura
+    // dourada grossa, selo VIP e botao dourado maior.
+    $photo = $g['photo_url'] ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
     $paid = is_highlight($g);
     $isNew = is_new_group($g);
-    $imgSrc = !empty($g['banner_url']) ? $g['banner_url'] : $photo;
-    $img = '<a class="card-photo" href="' . e(group_url($g)) . '"><img class="card-photo-img" loading="lazy" decoding="async" src="' . e($imgSrc) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '">'
-        . ($paid ? '<span class="vip-ribbon">' . icon_svg('star') . ' VIP</span>' : '')
-        . ($isNew ? '<span class="new-ribbon">NOVO</span>' : '') . '</a>';
+    $img = '<a class="card-round" href="' . e(group_url($g)) . '"><img class="card-round-img" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '">'
+        . ($paid ? '<span class="vip-ribbon vip-ribbon-round">' . icon_svg('star') . ' VIP</span>' : '')
+        . ($isNew ? '<span class="new-ribbon new-ribbon-round">NOVO</span>' : '') . '</a>';
     $badges = '<p class="link-line">' . link_badge($g, false)
         . ($paid ? vip_badge() . '<span class="badge-verified">' . icon_svg('check') . ' Verificado</span>' : '')
         . ($isNew ? new_badge() : '')
         . '</p>';
-    $stats = '<p class="meta card-stats">' . icon_svg('eye') . ' ' . number_format((int)($g['views'] ?? 0), 0, ',', '.') . ' visualizações · ' . (int)$g['clicks'] . ' cliques</p>';
-    return '<article class="card card-v2' . ($paid ? ' card-vip' : '') . '">' . $img
-        . '<div class="card-body"><a class="card-main" href="' . e(group_url($g)) . '">'
+    $stats = '<p class="meta card-stats"><strong>' . (int)$g['clicks'] . ' cliques</strong> &middot; ' . icon_svg('eye') . ' ' . number_format((int)($g['views'] ?? 0), 0, ',', '.') . ' visualiza&ccedil;&otilde;es</p>';
+    return '<article class="card card-v3' . ($paid ? ' card-vip card-vip-lg' : '') . '">' . $img
+        . '<div class="card-info-box"><a class="card-main" href="' . e(group_url($g)) . '">'
         . '<div class="card-info"><h3>' . e($g['name']) . '</h3>'
         . '<p class="meta">' . e($g['category']) . '</p>' . $stats . $badges . '</div></a>'
-        . '<a class="btn-join-big' . ($paid ? ' btn-join-vip' : '') . '" href="?p=entrar&id=' . (int)$g['id'] . '" rel="nofollow">Entrar no grupo</a></div></article>';
+        . '<a class="btn-join-card' . ($paid ? ' btn-join-vip' : '') . '" href="?p=entrar&id=' . (int)$g['id'] . '" rel="nofollow">Entrar no grupo</a></div></article>';
 }
 
 // Pedido nº 4: estatisticas do painel por plano.
