@@ -605,7 +605,10 @@ if ($p === 'painel') {
             : (!empty($g['highlight_until']) ? 'Plano: Grátis · Destaque vencido em ' . e(date('d/m/Y H:i', strtotime($g['highlight_until']))) : 'Plano: Grátis · sem destaque ativo');
         // Pedido nº 5: contagem regressiva do dia gratis / aviso de fora do ar.
         $freeLine = '';
-        if ($g['status'] === 'approved' && !is_highlight($g)) {
+        if ($g['status'] === 'approved' && is_garimpado($g)) {
+            // Pedido nº 37: garimpado e fixo, sem contagem do dia gratis.
+            $freeLine = '<br><span class="free-countdown">' . icon_svg('check') . ' Grupo garimpado: fixo no site, sem prazo de expiração.</span>';
+        } elseif ($g['status'] === 'approved' && !is_highlight($g)) {
             $exp = free_expires_ts($g);
             if ($exp !== null && $exp > time()) {
                 $urgent = ($exp - time()) <= 6 * 3600;
@@ -654,7 +657,7 @@ if ($p === 'painel') {
         // plano logo embaixo dele (o formulario de planos do grupo, que ja
         // vem em seguida no cartao) — nunca despejada no cadastro.
         $progressiveBox = '';
-        if ($g['status'] === 'approved' && !is_highlight($g) && !is_expired_group($g)) {
+        if ($g['status'] === 'approved' && !is_highlight($g) && !is_expired_group($g) && !is_garimpado($g)) {
             $progressiveBox = '<div class="express-box"><p>' . plan_benefits_list_html() . '</p><strong>Esse grupo ficará disponível por 24 horas grátis</strong> a partir da aprovação.'
                 . '<br><span class="meta">Quer que ele fique mais tempo? Escolha um plano logo abaixo, junto do grupo — pagamento pelo Mercado Pago, ativação automática.</span></div>';
         }
