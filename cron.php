@@ -12,4 +12,5 @@ $ofertas = process_expiry_offers(200);
 expire_highlights();
 $avisos = process_free_expiry(200);
 $n = revalidate_due_links(200);
-echo "ok revalidados=$n avisos_gratis=$avisos ofertas_pago=$ofertas\n";
+$cliques = notify_daily_clicks(); // pedido nº 29: resumo diario de cliques pro sininho
+echo "ok revalidados=$n avisos_gratis=$avisos ofertas_pago=$ofertas avisos_cliques=$cliques\n";

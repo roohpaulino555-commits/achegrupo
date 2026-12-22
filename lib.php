@@ -1426,6 +1426,42 @@ function notify_owner_group_status(array $g, string $status, string $reason = ''
     notify_email($owner['email'], $title, "Olá, {$owner['name']}!\n\n{$body}\n\nSeu painel: {$panelUrl}\n");
     return true;
 }
+// Pedido nº 29: o SININHO do cabecalho tambem avisa "hoje seu link teve X
+// cliques". Resumo DIARIO de cliques: uma vez por dia (na virada do dia, via
+// cron), cada anunciante com cliques no dia anterior recebe UMA notificacao
+// no painel com o total de cliques nos grupos dele e o grupo mais clicado.
+// Sem e-mail (e so um resumo do painel) e sem spam: dedup por dia de criacao.
+function notify_daily_clicks(): int {
+    $yesterday = date('Y-m-d', time() - 86400);
+    $todayPrefix = date('Y-m-d');
+    try {
+        $q = db()->prepare("SELECT g.user_id, SUM(s.clicks) AS clicks, COUNT(DISTINCT s.group_id) AS groups_count
+            FROM group_daily_stats s JOIN groups_whats g ON g.id = s.group_id
+            WHERE s.day = ? AND s.clicks > 0 GROUP BY g.user_id");
+        $q->execute([$yesterday]);
+        $rows = $q->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) { return 0; }
+    $created = 0;
+    foreach ($rows as $r) {
+        $uid = (int)$r['user_id'];
+        $clicks = (int)$r['clicks'];
+        if ($uid <= 0 || $clicks <= 0) continue;
+        $dup = db()->prepare("SELECT id FROM notifications WHERE user_id=? AND type='daily_clicks' AND created_at LIKE ? LIMIT 1");
+        $dup->execute([$uid, $todayPrefix . '%']);
+        if ($dup->fetch()) continue;
+        $top = db()->prepare("SELECT g.id AS gid, g.name, s.clicks FROM group_daily_stats s JOIN groups_whats g ON g.id = s.group_id WHERE g.user_id=? AND s.day=? AND s.clicks > 0 ORDER BY s.clicks DESC LIMIT 1");
+        $top->execute([$uid, $yesterday]);
+        $t = $top->fetch(PDO::FETCH_ASSOC);
+        $title = 'Seus grupos tiveram ' . $clicks . ' clique(s) ontem';
+        $body = 'Ontem (' . date('d/m/Y', time() - 86400) . ') seus grupos receberam ' . $clicks . ' clique(s) no botão Entrar.';
+        if ($t) $body .= ' O mais clicado foi "' . $t['name'] . '", com ' . (int)$t['clicks'] . ' clique(s).';
+        $body .= ' Veja os números por grupo na aba Análises do seu painel.';
+        db()->prepare("INSERT INTO notifications (user_id, group_id, type, source, title, body) VALUES (?,?, 'daily_clicks', 'sistema', ?, ?)")
+            ->execute([$uid, $t ? (int)$t['gid'] : 0, $title, $body]);
+        $created++;
+    }
+    return $created;
+}
 // Pedido nº 20: selo VIP FORTE de quem esta PAGANDO (destaque ativo) — bem
 // diferente do selo antigo de Destaque: dourado cheio, maior, com estrela.
 // $large = versao grande da pagina do grupo.
