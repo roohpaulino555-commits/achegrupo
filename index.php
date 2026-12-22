@@ -289,15 +289,12 @@ if ($p === 'entrar-conta') {
             $err = 'E-mail ou senha incorretos.';
         }
     }
-    layout('Sua conta', '<section class="box"><h1>Entrar</h1>' . ($err ? '<p class="err">' . e($err) . '</p>' : '')
-        . '<form method="post"><input name="email" type="email" required placeholder="E-mail"><input name="password" type="password" required placeholder="Senha"><button class="btn">Entrar</button></form>'
-        . '<h2>Criar conta grátis</h2><form method="post"><input type="hidden" name="mode" value="register">'
-        . '<input name="name" required placeholder="Seu nome"><input name="email" type="email" required placeholder="E-mail"><input name="password" type="password" required placeholder="Senha"><button class="btn">Criar conta</button></form></section>');
+    layout('Entrar — AcheGrupo', '<section class="box auth-box"><h1>Entrar</h1><p class="meta">Entre para divulgar e gerenciar seus grupos.</p>' . ($err ? '<p class="err">' . e($err) . '</p>' : '') . '<form method="post"><label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha<input name="password" type="password" required placeholder="Senha" autocomplete="current-password"></label><button class="btn big">Entrar</button></form>' . '<div class="auth-create"><p><strong>Ainda não tem conta?</strong></p><p class="meta">Crie sua conta grátis para divulgar seu grupo.</p><a class="btn btn-create" href="?p=criar-conta">Criar conta</a></div></section>');
     exit;
 }
 if ($p === 'sair') { session_destroy(); header('Location: ?p=home'); exit; }
 
-// ---------- Cadastro de grupo em 2 etapas + banner obrigatorio + antifraude ----------
+if($p==='criar-conta'){$err='';if($_SERVER['REQUEST_METHOD']==='POST'){$hash=password_hash($_POST['password']??'',PASSWORD_DEFAULT);$isAdmin=(cfg()['admin_email']&&mb_strtolower(trim($_POST['email']??''))===mb_strtolower(cfg()['admin_email']))?1:0;try{db()->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,?)")->execute([trim($_POST['name']??''),trim($_POST['email']??''),$hash,$isAdmin]);$_SESSION['uid']=(int)db()->lastInsertId();header('Location: ?p=painel');exit;}catch(Throwable $e){$err='Este e-mail já tem conta. Faça login.';}}layout('Criar conta — AcheGrupo','<section class="box auth-box"><h1>Criar conta grátis</h1>'.($err?'<p class="err">'.e($err).'</p>':'').'<form method="post"><label>Seu nome<input name="name" required placeholder="Seu nome" autocomplete="name"></label><label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha<input name="password" type="password" required placeholder="Senha" autocomplete="new-password"></label><button class="btn big">Criar conta</button></form><p class="meta auth-alt">Já tem conta? <a href="?p=entrar-conta">Entrar</a></p></section>');exit;}// ---------- Cadastro de grupo em 2 etapas + banner obrigatorio + antifraude ----------
 if ($p === 'cadastrar-grupo') {
     $u = current_user();
     if (!$u) { header('Location: ?p=entrar-conta'); exit; }
