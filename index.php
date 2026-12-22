@@ -132,14 +132,17 @@ if ($p === 'home') {
     if ($q !== '') { $where .= ' AND (name LIKE ? OR description LIKE ?)'; $params[] = "%$q%"; $params[] = "%$q%"; }
     $catIcons = ['Figurinhas'=>'sticker','Amizade'=>'users','Namoro'=>'heart','Vagas de Emprego'=>'briefcase','Promoções e Cupons'=>'tag','Achadinhos'=>'bag','Vendas'=>'cart','Esportes'=>'trophy','Futebol'=>'ball','Jogos'=>'gamepad','Tecnologia'=>'cpu','Música'=>'music','Filmes e Séries'=>'film','Educação e Cursos'=>'grad','Academia e Fitness'=>'dumbbell','Cidades'=>'building','Divulgação'=>'megaphone','Adulto 18+'=>'shield18'];
     $cats = '<div class="chips cat-row"><a href="?p=home"><span class="cat-icon">' . icon_svg('grid', 'ic ic-cat') . '</span><span>Todas</span></a>';
-        // Pedido nº 53: SO no carrossel de categorias do topo — sai
-        // 'Vagas de Emprego' e entra 'Adulto 18+' no lugar dela (4ª posicao,
-        // rotulo visivel 'Adulto +18'), sem duplicar no fim. A categoria
-        // Vagas de Emprego continua existindo em categories() (lista
-        // completa, busca e cadastro). O link do Adulto usa category_url(),
-        // que cai no portao de idade do nº 49 antes de mostrar a area.
+        // Pedido nº 54 (CORRECAO do nº 53): SO no carrossel de categorias
+        // do topo — e TROCA DE LUGAR, nao remocao: 'Adulto 18+' entra na
+        // 4ª posicao (bem visivel, rotulo 'Adulto +18', onde ficava Vagas)
+        // e 'Vagas de Emprego' CONTINUA no carrossel, visivel, na ultima
+        // posicao (onde ficava o Adulto). Nenhuma categoria some: o
+        // carrossel segue com as 18 categorias de categories(). O link do
+        // Adulto usa category_url(), que cai no portao de idade do nº 49
+        // antes de mostrar a area.
         $carouselCats = array_values(array_filter(categories(), fn($ct) => $ct !== 'Vagas de Emprego' && $ct !== 'Adulto 18+'));
         array_splice($carouselCats, 3, 0, ['Adulto 18+']);
+        $carouselCats[] = 'Vagas de Emprego';
         foreach ($carouselCats as $ct) { $catLabel = $ct === 'Adulto 18+' ? 'Adulto +18' : $ct; $cats .= '<a href="' . e(category_url($ct)) . '"><span class="cat-icon">' . icon_svg($catIcons[$ct] ?? 'message', 'ic ic-cat') . '</span><span>' . e($catLabel) . '</span></a>'; } $cats .= '</div>';
     $heroH1 = ($cat !== '') ? 'Grupos de WhatsApp de ' . $cat : 'Encontre seu grupo de WhatsApp';
     $search = '<section class="hero"><h1>' . e($heroH1) . '</h1>'
