@@ -736,6 +736,32 @@ function admin_clear_reset_token(): void {
     setting_set('admin_reset_token_hash', '');
     setting_set('admin_reset_expires', '0');
 }
+
+// ---------- Pedido nº 64: senha do admin criada DIRETO na tela ----------
+// Substitui o nº 55: NENHUMA senha vem de fora, do chat ou de cofre. Este reset
+// unico (one-time) apenas LIMPA o hash atual que o dono nao consegue
+// usar, junto com a trava de tentativas e qualquer token de e-mail
+// pendente. Ele roda uma unica vez, no primeiro acesso a ?p=admin apos
+// a publicacao: a chave admin_pass_reset_64_done, gravada no proprio
+// banco, impede que ele rode de novo.
+function admin_apply_one_time_reset_64(): void {
+    static $ran = false;
+    if ($ran) return;
+    $ran = true;
+    try {
+        if ((string)(setting_get('admin_pass_reset_64_done') ?? '') !== '') return;
+        setting_set('admin_pass_hash', '');
+        setting_set('admin_fail_count', '0');
+        setting_set('admin_locked_until', '0');
+        setting_set('admin_reset_token_hash', '');
+        setting_set('admin_reset_expires', '0');
+        setting_set('admin_pass_reset_64_done', (string)time());
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            unset($_SESSION['admin_ok'], $_SESSION['admin_at']);
+        }
+    } catch (Throwable $e) { /* sem marcar a chave, a proxima visita ao admin tenta de novo */ }
+}
+
 // Configuracao completa (inclusive planos desativados, pro admin editar).
 // Chaves: plan1/plan2/plan3 (duracao em DIAS) e express (duracao em HORAS).
 function plans_config(): array {
