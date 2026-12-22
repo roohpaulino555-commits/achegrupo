@@ -32,7 +32,7 @@ function db(): PDO {
         category TEXT NOT NULL, description TEXT NOT NULL, invite_url TEXT NOT NULL,
         photo_url TEXT DEFAULT '', is_adult INTEGER NOT NULL DEFAULT 0,
         status TEXT NOT NULL DEFAULT 'pending', block_reason TEXT DEFAULT '',
-        clicks INTEGER NOT NULL DEFAULT 0, highlight_until TEXT DEFAULT NULL,
+        clicks INTEGER NOT NULL DEFAULT 0, views INTEGER NOT NULL DEFAULT 0, highlight_until TEXT DEFAULT NULL,
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
     $pdo->exec("CREATE TABLE IF NOT EXISTS reports (
         id $ai, group_id INTEGER NOT NULL, reason TEXT NOT NULL,
@@ -80,6 +80,9 @@ function db(): PDO {
     // QUANDO o grupo saiu da vitrine, pro painel mostrar "Expirado desde ...".
     // O grupo NUNCA e apagado: so sai da vitrine publica (ver is_expired_group).
     ensure_column($pdo, 'groups_whats', 'expired_at', "TEXT DEFAULT NULL");
+    // Migracao pedido nº 20: contador de VISUALIZACOES da pagina do grupo
+    // (quantas pessoas viram o anuncio), alem do contador de cliques.
+    ensure_column($pdo, 'groups_whats', 'views', "INTEGER NOT NULL DEFAULT 0");
     // Migracao pedido nº 15: o grupo garimpado semeado com emoji no nome
     // ("Brawl Stars" + bandeira) passa a "Brawl Stars BR" — nenhum emoji na interface.
     try { $pdo->exec("UPDATE groups_whats SET name = 'Brawl Stars BR' WHERE name LIKE 'Brawl Stars %' AND source = 'garimpado' AND name != 'Brawl Stars BR'"); } catch (Throwable $e) { /* segue */ }
@@ -1019,6 +1022,18 @@ function current_user(): ?array {
 function is_highlight(array $g): bool {
     return !empty($g['highlight_until']) && strtotime($g['highlight_until']) > time();
 }
+// Pedido nº 20: contador de visualizacoes da pagina do grupo. Cada visita a
+// pagina do grupo soma 1 em views (o dono ve no painel; o visitante ve o
+// total na propria pagina, junto do contador de cliques).
+function register_group_view(int $id): void {
+    db()->prepare("UPDATE groups_whats SET views = COALESCE(views, 0) + 1 WHERE id = ?")->execute([$id]);
+}
+// Pedido nº 20: selo VIP FORTE de quem esta PAGANDO (destaque ativo) — bem
+// diferente do selo antigo de Destaque: dourado cheio, maior, com estrela.
+// $large = versao grande da pagina do grupo.
+function vip_badge(bool $large = false): string {
+    return '<span class="badge-vip' . ($large ? ' badge-vip-lg' : '') . '">' . icon_svg('star') . ' VIP</span>';
+}
 // Pedido nº 4: ordenacao padrao das listas — quem PAGA vem sempre primeiro.
 // Usar como prefixo de ORDER BY em busca, categoria, Em Alta, Recentes e relacionados.
 function paid_first_order(string $then): string {
@@ -1030,28 +1045,28 @@ function paid_first_order(string $then): string {
 // PAGO (destaque ativo): cartao MAIOR, mostrando o banner na lista, com selo
 // dourado de Destaque + selo de Verificado.
 // GRATIS: cartao simples/compacto, sem banner na lista e sem nenhum selo.
+// Pedido nº 20 (SUBSTITUI o formato dos cartoes do nº 4): cartao VERTICAL pra
+// todo mundo — IMAGEM do grupo GRANDE no topo (banner quando existe; senao a
+// foto do grupo em tamanho grande) e botao ENTRAR bem grande, largura total,
+// impossivel se perder. Quem esta PAGANDO ganha o selo VIP forte sobre a
+// imagem e no corpo do cartao, moldura dourada e botao dourado.
 function group_card(array $g): string {
     // Pedido nº 6: grupo garimpado aparece marcado como garimpado/gratis.
     $srcBadge = (($g['source'] ?? '') === 'garimpado') ? '<span class="badge-garimpado">Garimpado · grátis</span>' : '';
     $photo = $g['photo_url'] ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
-    if (is_highlight($g)) {
-        $banner = !empty($g['banner_url'])
-            ? '<a href="?p=grupo&id=' . (int)$g['id'] . '"><img class="card-banner" src="' . e($g['banner_url']) . '" alt="Banner do grupo de WhatsApp ' . e($g['name']) . '"></a>' : '';
-        return '<article class="card card-paid">' . $banner
-            . '<div class="card-paid-body"><a class="card-main" href="' . e(group_url($g)) . '">'
-            . '<img class="avatar avatar-lg" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '">'
-            . '<div class="card-info"><h3>' . e($g['name']) . '</h3>'
-            . '<p class="meta">' . e($g['category']) . ' · ' . (int)$g['clicks'] . ' cliques</p>'
-            . '<p class="link-line">' . link_badge($g, false)
-            . '<span class="badge-gold">' . icon_svg('star') . ' Destaque</span><span class="badge-verified">' . icon_svg('check') . ' Verificado</span>' . $srcBadge . '</p></div></a>'
-            . '<a class="btn-join" href="?p=entrar&id=' . (int)$g['id'] . '" rel="nofollow">Entrar</a></div></article>';
-    }
-    return '<article class="card"><a class="card-main" href="' . e(group_url($g)) . '">'
-        . '<img class="avatar" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '">'
+    $paid = is_highlight($g);
+    $imgSrc = !empty($g['banner_url']) ? $g['banner_url'] : $photo;
+    $img = '<a class="card-photo" href="' . e(group_url($g)) . '"><img class="card-photo-img" loading="lazy" decoding="async" src="' . e($imgSrc) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '">'
+        . ($paid ? '<span class="vip-ribbon">' . icon_svg('star') . ' VIP</span>' : '') . '</a>';
+    $badges = '<p class="link-line">' . link_badge($g, false)
+        . ($paid ? vip_badge() . '<span class="badge-verified">' . icon_svg('check') . ' Verificado</span>' : '')
+        . $srcBadge . '</p>';
+    $stats = '<p class="meta card-stats">' . icon_svg('eye') . ' ' . number_format((int)($g['views'] ?? 0), 0, ',', '.') . ' visualizações · ' . (int)$g['clicks'] . ' cliques</p>';
+    return '<article class="card card-v2' . ($paid ? ' card-vip' : '') . '">' . $img
+        . '<div class="card-body"><a class="card-main" href="' . e(group_url($g)) . '">'
         . '<div class="card-info"><h3>' . e($g['name']) . '</h3>'
-        . '<p class="meta">' . e($g['category']) . ' · ' . (int)$g['clicks'] . ' cliques</p>'
-        . '<p class="link-line">' . link_badge($g, false) . $srcBadge . '</p></div></a>'
-        . '<a class="btn-join" href="?p=entrar&id=' . (int)$g['id'] . '" rel="nofollow">Entrar</a></article>';
+        . '<p class="meta">' . e($g['category']) . '</p>' . $stats . $badges . '</div></a>'
+        . '<a class="btn-join-big' . ($paid ? ' btn-join-vip' : '') . '" href="?p=entrar&id=' . (int)$g['id'] . '" rel="nofollow">Entrar no grupo</a></div></article>';
 }
 
 // Pedido nº 4: estatisticas do painel por plano.
@@ -1079,7 +1094,8 @@ function expired_panel_actions_html(array $g): string {
         . '</div></div>';
 }
 function panel_stats_html(array $g): string {
-    $basic = 'Cliques: ' . (int)$g['clicks'];
+    // Pedido nº 20: o painel mostra tambem as visualizacoes da pagina do grupo.
+    $basic = 'Visualizações: ' . number_format((int)($g['views'] ?? 0), 0, ',', '.') . ' · Cliques: ' . (int)$g['clicks'];
     if (!is_highlight($g)) {
         return '<span class="meta">' . $basic . ' · Estatísticas básicas (plano grátis)</span>';
     }
