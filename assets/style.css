@@ -321,3 +321,14 @@ main,footer,.header-inner,.hero,.box,.grid,.card,.card-body,.seo-text{min-width:
 
 /* Pedido nº 50: logo empilhada oficial nas telas de entrar/criar conta */
 .auth-logo{display:block;width:150px;max-width:60vw;height:auto;margin:2px auto 14px}
+
+/* Pedido nº 62: GRADE DE VERDADE lado a lado, sem buraco vazio */
+body .grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important;align-items:stretch!important;grid-auto-flow:dense!important;column-count:auto!important;column-gap:normal!important;column-fill:balance!important}
+@media(min-width:640px){body .grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:14px!important}}
+@media(min-width:960px){body .grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
+@media(max-width:380px){body .grid{gap:9px!important}}
+body .grid>.card{display:flex!important;width:auto!important;height:100%!important;min-height:0!important;margin:0!important;break-inside:auto!important;-webkit-column-break-inside:auto!important;page-break-inside:auto!important}
+body .card-v3{height:100%!important;min-height:0!important}
+body .card-v3 .card-info-box{flex:1!important}
+body .card-v3 .btn-join-card{margin-top:auto!important}
+body .card-vip-lg{grid-column:auto!important}
