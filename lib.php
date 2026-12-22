@@ -76,6 +76,28 @@ function db(): PDO {
     // Migracao pedido nº 7: oferta automatica quando o prazo do plano pago esta acabando.
     ensure_column($pdo, 'groups_whats', 'highlight_warned_at', "TEXT DEFAULT NULL");
     ensure_column($pdo, 'groups_whats', 'highlight_expired_notified_at', "TEXT DEFAULT NULL");
+    // Migracao pedido nº 9: registro PERMANENTE de quem ja usou o dia gratis.
+    // Uma linha por codigo de convite conhecido do grupo (o grupo pode trocar
+    // de link: cada codigo novo vira uma linha nova, ligada ao mesmo grupo).
+    // E esse registro que impede recadastrar o MESMO grupo de graca pra sempre:
+    // ele nunca e apagado quando o dia gratis acaba.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS free_trial_registry (
+        id $ai, invite_code TEXT NOT NULL UNIQUE, group_id INTEGER NOT NULL DEFAULT 0,
+        user_id INTEGER NOT NULL DEFAULT 0, owner_email TEXT DEFAULT '',
+        name_norm TEXT DEFAULT '', photo_url TEXT DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+    // Backfill: todo grupo ja aprovado ja usou (ou esta usando) o dia gratis.
+    try {
+        $bf = $pdo->query("SELECT id, user_id, name, invite_url, photo_url FROM groups_whats WHERE status='approved'")->fetchAll(PDO::FETCH_ASSOC);
+        $ins = $pdo->prepare("INSERT OR IGNORE INTO free_trial_registry (invite_code, group_id, user_id, owner_email, name_norm, photo_url) VALUES (?,?,?,?,?,?)");
+        $insMy = $pdo->prepare("INSERT IGNORE INTO free_trial_registry (invite_code, group_id, user_id, owner_email, name_norm, photo_url) VALUES (?,?,?,?,?,?)");
+        foreach ($bf as $row) {
+            $code = invite_code((string)$row['invite_url']);
+            if ($code === '') continue;
+            $vals = [$code, (int)$row['id'], (int)$row['user_id'], '', normalize_group_name((string)$row['name']), (string)($row['photo_url'] ?? '')];
+            try { $ins->execute($vals); } catch (Throwable $e) { try { $insMy->execute($vals); } catch (Throwable $e2) {} }
+        }
+    } catch (Throwable $e) { /* backfill tenta de novo na proxima carga */ }
     try {
         if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
             $pdo->exec("UPDATE groups_whats SET free_expires_at = DATE_ADD(created_at, INTERVAL 1 DAY) WHERE free_expires_at IS NULL AND status='approved'");
@@ -578,6 +600,87 @@ function expire_highlights(): void {
         ->execute([date('Y-m-d H:i:s')]);
 }
 
+// ---------- Pedido nº 9: trava contra republicar o mesmo grupo de graca pra sempre ----------
+// Buraco apontado pelo dono: sem trava, a pessoa espera o dia gratis acabar e
+// cadastra o MESMO grupo de novo, usando o site de graca pra sempre.
+// Regra: o dia gratis de 24h vale UMA VEZ por grupo. O sistema reconhece o
+// mesmo grupo por tres sinais (qualquer um basta):
+//   1) CODIGO DO CONVITE: o codigo de chat.whatsapp.com/<codigo> (com ou sem
+//      /invite/) ja esta no registro permanente — mesmo que outra conta tente.
+//   2) LINK NOVO DO MESMO GRUPO: nome normalizado igual + MESMO anunciante
+//      (user_id ou e-mail do cadastro) de um grupo que ja usou o gratis.
+//   3) LINK NOVO DO MESMO GRUPO por outra conta: nome normalizado igual +
+//      MESMA foto do grupo de um cadastro que ja usou o gratis.
+// Voltando, o mesmo grupo so entra de novo PAGANDO (prorrogacao expressa de
+// +24h por R$ 2,90 ou plano de 7/20/30 dias, pelo painel do grupo original).
+// Grupo DIFERENTE da mesma pessoa (nome, foto e link diferentes) usa o dia
+// gratis normalmente — a trava e por GRUPO, nao por pessoa.
+function invite_code(string $url): string {
+    if (preg_match('#chat\.whatsapp\.com/(?:invite/)?([A-Za-z0-9]{10,})#', trim($url), $m)) return $m[1];
+    return '';
+}
+function normalize_group_name(string $name): string {
+    $n = mb_strtolower(trim($name));
+    $n = strtr($n, ['á'=>'a','à'=>'a','â'=>'a','ã'=>'a','ä'=>'a','é'=>'e','è'=>'e','ê'=>'e','ë'=>'e','í'=>'i','ì'=>'i','î'=>'i','ó'=>'o','ò'=>'o','ô'=>'o','õ'=>'o','ö'=>'o','ú'=>'u','ù'=>'u','û'=>'u','ü'=>'u','ç'=>'c','ñ'=>'n']);
+    $n = preg_replace('/[^a-z0-9]+/', ' ', $n);
+    return trim(preg_replace('/\s+/', ' ', $n));
+}
+function free_reuse_block_reason(): string {
+    return 'Este grupo já usou o dia grátis de 24h do AcheGrupo: o grátis vale UMA VEZ por grupo e este grupo já foi divulgado de graça. '
+        . 'Pra ele voltar ao ar, só pagando: prorrogação expressa de +24 horas por R$ ' . number_format(express_price(), 2, ',', '.')
+        . ' ou um plano (' . expiry_plans_text() . '), pelo Mercado Pago com ativação automática. '
+        . 'Se o grupo é seu, abra Meu painel: o grupo original continua lá — atualize o link dele se precisar (sem custo) e pague nele pra reativar. '
+        . 'Grupo diferente do mesmo dono continua podendo usar o dia grátis normalmente.';
+}
+// Procura o MESMO grupo entre quem ja usou o gratis (registro permanente +
+// historico de groups_whats aprovados). Devolve a linha encontrada ou null.
+// $excludeGroupId: ignora o proprio grupo (atualizacao de link pelo painel).
+function find_free_reuse(array $g, int $excludeGroupId = 0): ?array {
+    $code = invite_code((string)($g['invite_url'] ?? ''));
+    $nameNorm = normalize_group_name((string)($g['name'] ?? ''));
+    $uid = (int)($g['user_id'] ?? 0);
+    $email = mb_strtolower(trim((string)($g['user_email'] ?? '')));
+    $photo = trim((string)($g['photo_url'] ?? ''));
+    $candidates = [];
+    try {
+        $st = db()->query("SELECT invite_code, group_id, user_id, owner_email, name_norm, photo_url FROM free_trial_registry");
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $candidates[] = $r;
+    } catch (Throwable $e) { /* registro migrando: cai pro historico abaixo */ }
+    $st2 = db()->prepare("SELECT invite_url AS invite_url_full, id AS group_id, user_id, '' AS owner_email, name, photo_url FROM groups_whats WHERE status='approved'");
+    $st2->execute();
+    foreach ($st2->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $candidates[] = ['invite_code' => invite_code((string)$r['invite_url_full']), 'group_id' => $r['group_id'],
+            'user_id' => $r['user_id'], 'owner_email' => '', 'name_norm' => normalize_group_name((string)$r['name']), 'photo_url' => $r['photo_url']];
+    }
+    foreach ($candidates as $r) {
+        if ($excludeGroupId > 0 && (int)($r['group_id'] ?? 0) === $excludeGroupId) continue;
+        // 1) Mesmo codigo de convite, em qualquer conta.
+        if ($code !== '' && ($r['invite_code'] ?? '') === $code) return $r;
+        if ($nameNorm === '' || ($r['name_norm'] ?? '') !== $nameNorm) continue;
+        // 2) Mesmo nome + mesmo anunciante (link novo do mesmo grupo).
+        if ($uid > 0 && (int)($r['user_id'] ?? 0) === $uid) return $r;
+        if ($email !== '' && mb_strtolower(trim((string)($r['owner_email'] ?? ''))) === $email) return $r;
+        // 3) Mesmo nome + mesma foto (link novo, conta diferente).
+        if ($photo !== '' && trim((string)($r['photo_url'] ?? '')) === $photo) return $r;
+    }
+    return null;
+}
+// Grava o uso do dia gratis no registro permanente. Chamado na aprovacao do
+// cadastro, no seed dos garimpados e na atualizacao de link pelo painel
+// (codigo novo do mesmo grupo entra no registro, sem liberar gratis novo).
+function register_free_use(array $g, int $userId, string $ownerEmail, int $groupId): void {
+    $code = invite_code((string)($g['invite_url'] ?? ''));
+    if ($code === '') return;
+    $vals = [$code, $groupId, $userId, mb_strtolower(trim($ownerEmail)), normalize_group_name((string)($g['name'] ?? '')), trim((string)($g['photo_url'] ?? ''))];
+    try {
+        db()->prepare("INSERT OR IGNORE INTO free_trial_registry (invite_code, group_id, user_id, owner_email, name_norm, photo_url) VALUES (?,?,?,?,?,?)")->execute($vals);
+    } catch (Throwable $e) {
+        try { db()->prepare("INSERT IGNORE INTO free_trial_registry (invite_code, group_id, user_id, owner_email, name_norm, photo_url) VALUES (?,?,?,?,?,?)")->execute($vals); } catch (Throwable $e2) {}
+    }
+    // Se o codigo ja existia ligado a OUTRO grupo, nao sobrescreve: o registro
+    // original continua valendo como prova do primeiro uso do gratis.
+}
+
 // ---------- Antifraude automatica ----------
 function antifraud(array $g): array {
     $text = mb_strtolower($g['name'] . ' ' . $g['description'] . ' ' . $g['invite_url'] . ' ' . ($g['rules'] ?? ''));
@@ -620,6 +723,10 @@ function antifraud(array $g): array {
     $st = db()->prepare("SELECT id FROM groups_whats WHERE invite_url = ? AND status != 'blocked'");
     $st->execute([trim($g['invite_url'])]);
     if ($st->fetch()) return ['block', 'Este grupo já está cadastrado no AcheGrupo.'];
+    // 7) Pedido nº 9: o dia gratis vale UMA VEZ por grupo. Mesmo grupo
+    //    voltando depois do dia gratis (mesmo link, outra conta ou link novo
+    //    do mesmo grupo) NAO ganha outro gratis: so entra de novo pagando.
+    if (find_free_reuse($g)) return ['block', free_reuse_block_reason()];
     return ['approved', ''];
 }
 
@@ -754,6 +861,8 @@ function seed_garimpados(bool $probeLinks = true): int {
         }
         $pdo->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, clicks, highlight_until, link_status, link_checked_at, free_expires_at, source, created_at) VALUES (?,?,?,?,?,?, '', '', '', '', 0, 'approved', '', 0, NULL, ?, ?, ?, 'garimpado', ?)")
             ->execute([$uid, $name, $cat, $desc, $url, $photo, $linkStatus, $checkedAt, $freeUntil, $now]);
+        // Pedido nº 9: garimpado tambem consome o dia gratis do grupo no registro.
+        register_free_use(['invite_url' => $url, 'name' => $name, 'photo_url' => $photo], $uid, 'garimpados@achegrupo.store', (int)$pdo->lastInsertId());
         $inserted++;
     }
     return $inserted;

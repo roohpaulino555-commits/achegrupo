@@ -100,6 +100,19 @@ Sem atendimento, sem comprovante, sem ativação manual.
   `highlight_warned_at` e cia.) e o pagamento novo **rearma** os avisos
   (`activate_paid_period()`). Roda no `cron.php` e nas visitas à home e ao
   painel (`process_expiry_offers()` em `lib.php`).
+- **Trava anti-republicação grátis (pedido nº 9):** o dia grátis de 24h vale
+  **uma vez por grupo**. A tabela `free_trial_registry` guarda pra sempre cada
+  código de convite que já usou o grátis (com nome normalizado, foto e dono),
+  com backfill dos grupos já aprovados. A antifraude (`find_free_reuse()` em
+  `lib.php`) reconhece o mesmo grupo por: (1) mesmo código de convite, em
+  qualquer conta; (2) link novo com mesmo nome + mesmo anunciante; (3) link
+  novo com mesmo nome + mesma foto, em outra conta. Mesmo grupo voltando é
+  bloqueado no cadastro grátis com o aviso de que só entra de novo **pagando**
+  (prorrogação expressa de +24h por R$ 2,90 ou plano de 7/20/30 dias, pelo
+  painel do grupo original, que continua lá pra pagar e atualizar o link sem
+  custo). Atualizar o link pelo painel registra o código novo no registro,
+  sem liberar outro grátis. Grupo **diferente** da mesma pessoa usa o dia
+  grátis normalmente.
 - **Admin do dono:** bloqueados pela antifraude, denúncias, destaques
   ativos/vencendo, pagamentos e valores recebidos, visitas e cliques.
 
