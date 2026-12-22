@@ -45,6 +45,15 @@ function db(): PDO {
     $pdo->exec("CREATE TABLE IF NOT EXISTS analytics (
         day TEXT NOT NULL, kind TEXT NOT NULL, total INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (day, kind))");
+    // Migracao pedido nº 25: configuracoes do site salvas no banco (planos
+    // configuraveis pelo dono no admin). Chave/valor simples; os planos
+    // nascem com os valores padrao na primeira leitura (plans_config()).
+    $pdo->exec("CREATE TABLE IF NOT EXISTS site_settings (
+        skey TEXT PRIMARY KEY, svalue TEXT NOT NULL DEFAULT '')");
+    // Duracao EXATA comprada (em horas), gravada no checkout: se o dono
+    // mudar a configuracao depois, o pagamento ja feito vale pelo que foi
+    // comprado, nao pelo valor novo.
+    ensure_column($pdo, 'payments', 'plan_hours', "INTEGER DEFAULT NULL");
     // Migracao pedido nº 1: banner, regras, cidade/estado no cadastro do grupo.
     ensure_column($pdo, 'groups_whats', 'banner_url', "TEXT DEFAULT ''");
     ensure_column($pdo, 'groups_whats', 'rules', "TEXT DEFAULT ''");
@@ -410,7 +419,7 @@ function category_seo(string $c): array {
 function guides(): array {
  return [
   'como-entrar-em-grupo-de-whatsapp'=>['Como entrar em um grupo de WhatsApp pelo link de convite','Aprenda como entrar em grupo de WhatsApp pelo link: passo a passo no celular, o que fazer quando o link não funciona e como sair de um grupo.','<h2>Passo a passo para entrar pelo link</h2><p>1. Encontre o grupo que você quer no AcheGrupo, usando a busca ou as categorias. 2. Toque em <strong>Entrar</strong>: você é levado ao link oficial de convite (chat.whatsapp.com). 3. Na tela do WhatsApp, toque em <strong>Entrar no grupo</strong>. Pronto: você já é membro e pode ler as regras fixadas.</p><h2>O link não funcionou. E agora?</h2><p>Links podem ser revogados pelo dono do grupo, expirar ou o grupo pode lotar (máximo de 1.024 membros). No AcheGrupo cada grupo mostra o selo <strong>Link funcionando</strong> com a data da última verificação, e você pode avisar na página do grupo se o link falhar: o dono é notificado e o selo é atualizado sozinho.</p><h2>Como sair de um grupo</h2><p>Abra a conversa do grupo no WhatsApp, toque no nome do grupo no topo e depois em <strong>Sair do grupo</strong>. Você pode sair a qualquer momento, sem avisar ninguém além do registro na conversa.</p>'],
-  'como-divulgar-grupo-de-whatsapp'=>['Como divulgar seu grupo de WhatsApp e ganhar membros','Divulgue seu grupo de WhatsApp grátis no AcheGrupo: como cadastrar, passar na análise antifraude, usar o banner e destacar o grupo para ganhar membros mais rápido.','<h2>Divulgar grátis em 2 etapas</h2><p>No AcheGrupo, quem divulga cria uma conta grátis e cadastra o grupo em 2 etapas: primeiro cola o link de convite oficial (o site valida e busca nome e foto sozinho); depois envia o <strong>banner do grupo</strong> (imagem horizontal 2:1, obrigatória), escolhe a categoria e escreve a descrição com objetivo e regras.</p><h2>Análise antifraude automática</h2><p>Todo cadastro passa por análise automática: link válido, sem golpe ou spam. <strong>Casa de aposta é bloqueada</strong> e conteúdo adulto só entra na área 18+. Aprovado, o grupo fica no ar grátis por 1 dia (24 horas).</p><h2>Quer ficar mais tempo e aparecer primeiro?</h2><p>Com o destaque pago (7, 20 ou 30 dias, pelo Mercado Pago com ativação automática), seu grupo fica no ar pelo prazo do plano, aparece na faixa de Destaques da home, no topo da busca e da categoria, com selo dourado e cartão maior com banner.</p>'],
+  'como-divulgar-grupo-de-whatsapp'=>['Como divulgar seu grupo de WhatsApp e ganhar membros','Divulgue seu grupo de WhatsApp grátis no AcheGrupo: como cadastrar, passar na análise antifraude, usar o banner e destacar o grupo para ganhar membros mais rápido.','<h2>Divulgar grátis em 2 etapas</h2><p>No AcheGrupo, quem divulga cria uma conta grátis e cadastra o grupo em 2 etapas: primeiro cola o link de convite oficial (o site valida e busca nome e foto sozinho); depois envia o <strong>banner do grupo</strong> (imagem horizontal 2:1, obrigatória), escolhe a categoria e escreve a descrição com objetivo e regras.</p><h2>Análise antifraude automática</h2><p>Todo cadastro passa por análise automática: link válido, sem golpe ou spam. <strong>Casa de aposta é bloqueada</strong> e conteúdo adulto só entra na área 18+. Aprovado, o grupo fica no ar grátis por 1 dia (24 horas).</p><h2>Quer ficar mais tempo e aparecer primeiro?</h2><p>Com o destaque pago (pelo Mercado Pago com ativação automática), seu grupo fica no ar pelo prazo do plano escolhido, aparece na faixa de Destaques da home, no topo da busca e da categoria, com selo dourado e cartão maior com banner.</p>'],
   'como-criar-grupo-de-whatsapp'=>['Como criar um grupo de WhatsApp: passo a passo completo','Como criar grupo no WhatsApp passo a passo: criar, colocar foto e descrição, gerar o link de convite, definir admins e regras para o grupo crescer organizado.','<h2>Criando o grupo</h2><p>No WhatsApp, toque em nova conversa &gt; <strong>Novo grupo</strong>, escolha pelo menos um contato, defina o nome (até 100 caracteres), a foto e a descrição. Depois, em Dados do grupo &gt; Convidar via link, gere o <strong>link de convite</strong>: é esse link (chat.whatsapp.com/...) que você divulga no AcheGrupo.</p><h2>Regras que evitam bagunça</h2><p>Grupos que crescem têm regras claras desde o primeiro dia: proibido spam e links fora do tema, nada de conteúdo adulto fora de grupos 18+, respeito nas discussões e horários para divulgação, se houver. Escreva as regras na descrição: o AcheGrupo mostra as regras na página do seu grupo.</p><h2>Depois de criar, divulgue</h2><p>Grupo novo sem divulgação não ganha membros sozinho. Cadastre o link no AcheGrupo na categoria certa, com banner e descrição completa: é assim que quem pesquisa o tema no Google encontra o seu grupo.</p>'],
   'seguranca-em-grupos-de-whatsapp'=>['Segurança em grupos de WhatsApp: como não cair em golpe','Dicas de segurança para grupos de WhatsApp: reconheça golpes de Pix, links falsos e promoções impossíveis, proteja seu número e denuncie grupos suspeitos.','<h2>Sinais de golpe</h2><p>Desconfie de promessa de dinheiro fácil, Pix em dobro, lucro garantido, promoção boa demais e pedido de código de verificação do WhatsApp. Nenhuma empresa séria pede sua senha ou código por mensagem.</p><h2>Proteja sua conta</h2><p>Ative a <strong>confirmação em duas etapas</strong> do WhatsApp (Ajustes &gt; Conta), limite quem vê sua foto de perfil e não compartilhe documentos ou dados bancários em grupos com desconhecidos.</p><h2>No AcheGrupo</h2><p>Todo grupo passa por análise antifraude antes de publicar, os links são revalidados periodicamente e qualquer visitante pode <strong>denunciar</strong> um grupo na página dele. Casa de aposta é bloqueada e conteúdo adulto fica em área separada 18+.</p>'],
  ];
@@ -418,14 +427,84 @@ function guides(): array {
 function faq_home(): array {
  return [
   ['Como entrar em um grupo de WhatsApp pelo AcheGrupo?','Encontre o grupo pela busca ou pela categoria, toque em Entrar e confirme na tela do WhatsApp. O botão usa o link oficial de convite (chat.whatsapp.com) de cada grupo.'],
-  ['Divulgar meu grupo é grátis?','Sim. O cadastro é grátis e, aprovado na análise antifraude, o grupo fica no ar por 1 dia (24 horas). Para continuar no ar e aparecer em destaque, há planos de 7, 20 e 30 dias pagos pelo Mercado Pago, com ativação automática. E há a prorrogação expressa: +24 horas por R$ 2,90, a opção mais barata e rápida quando o prazo está acabando.'],
+  ['Divulgar meu grupo é grátis?','Sim. O cadastro é grátis e, aprovado na análise antifraude, o grupo fica no ar por 1 dia (24 horas). Para continuar no ar e aparecer em destaque, há os planos pagos pelo Mercado Pago, com ativação automática: ' . expiry_plans_text() . '.' . (express_active() ? ' E há a prorrogação expressa: +' . express_hours() . ' horas por R$ ' . number_format(express_price(), 2, ',', '.') . ', a opção mais barata e rápida quando o prazo está acabando.' : '')],
   ['Como sei se o link do grupo está funcionando?','Cada grupo mostra o selo Link funcionando com a data da última verificação. O site revalida os links periodicamente e a comunidade pode avisar na página do grupo quando um link falha.'],
   ['Quais grupos não são aceitos?','Grupos de casa de aposta são bloqueados, assim como golpe e spam. Conteúdo adulto só é aceito na área separada Adulto 18+, com confirmação de maioridade.'],
  ];
 }
 
+// ---------- Pedido nº 25: planos CONFIGURAVEIS no admin do dono ----------
+// Nada de preco/duracao fixo no codigo: os 3 planos de destaque e a
+// prorrogacao expressa vivem na tabela site_settings e o dono altera
+// preco, duracao e ativo/inativo em ?p=admin. Salvou no admin, plans(),
+// express_price()/express_hours() e o checkout passam a usar o valor novo
+// na hora (leitura a cada requisicao, sem cache entre paginas).
+function setting_get(string $key): ?string {
+    try {
+        $st = db()->prepare("SELECT svalue FROM site_settings WHERE skey = ?");
+        $st->execute([$key]);
+        $v = $st->fetchColumn();
+        return $v === false ? null : (string)$v;
+    } catch (Throwable $e) { return null; }
+}
+function setting_set(string $key, string $value): void {
+    $isMy = db()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+    $sql = $isMy
+        ? "INSERT INTO site_settings (skey, svalue) VALUES (?, ?) ON DUPLICATE KEY UPDATE svalue = VALUES(svalue)"
+        : "INSERT INTO site_settings (skey, svalue) VALUES (?, ?) ON CONFLICT(skey) DO UPDATE SET svalue = excluded.svalue";
+    db()->prepare($sql)->execute([$key, $value]);
+}
+// Configuracao completa (inclusive planos desativados, pro admin editar).
+// Chaves: plan1/plan2/plan3 (duracao em DIAS) e express (duracao em HORAS).
+function plans_config(): array {
+    static $cache = null;
+    if ($cache !== null) return $cache;
+    $defs = [
+        'plan1'   => ['label' => 'Plano 1', 'days' => 7,  'price' => 9.90,  'active' => 1],
+        'plan2'   => ['label' => 'Plano 2', 'days' => 20, 'price' => 19.90, 'active' => 1],
+        'plan3'   => ['label' => 'Plano 3', 'days' => 30, 'price' => 29.90, 'active' => 1],
+        'express' => ['label' => 'Prorrogação expressa', 'hours' => 24, 'price' => 2.90, 'active' => 1],
+    ];
+    foreach ($defs as $k => $d) {
+        $durKey = $k === 'express' ? 'hours' : 'days';
+        $dv = setting_get("plan_{$k}_{$durKey}");
+        if ($dv !== null && (int)$dv > 0) $defs[$k][$durKey] = (int)$dv;
+        $pv = setting_get("plan_{$k}_price");
+        if ($pv !== null && (float)$pv > 0) $defs[$k]['price'] = (float)$pv;
+        $av = setting_get("plan_{$k}_active");
+        if ($av !== null) $defs[$k]['active'] = ((int)$av === 1) ? 1 : 0;
+    }
+    $cache = $defs;
+    return $cache;
+}
+function save_plans_config(array $cfg): void {
+    foreach (['plan1', 'plan2', 'plan3'] as $k) {
+        setting_set("plan_{$k}_days", (string)max(2, (int)$cfg[$k]['days']));
+        setting_set("plan_{$k}_price", number_format((float)$cfg[$k]['price'], 2, '.', ''));
+        setting_set("plan_{$k}_active", !empty($cfg[$k]['active']) ? '1' : '0');
+    }
+    setting_set("plan_express_hours", (string)max(1, (int)$cfg['express']['hours']));
+    setting_set("plan_express_price", number_format((float)$cfg['express']['price'], 2, '.', ''));
+    setting_set("plan_express_active", !empty($cfg['express']['active']) ? '1' : '0');
+}
+// Planos de destaque ATIVOS, no formato [dias => preco] usado no site todo.
 function plans(): array {
-    return [7 => 9.90, 20 => 19.90, 30 => 29.90];
+    $out = [];
+    foreach (['plan1', 'plan2', 'plan3'] as $k) {
+        $p = plans_config()[$k];
+        if (!empty($p['active']) && (float)$p['price'] > 0) $out[(int)$p['days']] = (float)$p['price'];
+    }
+    ksort($out);
+    return $out;
+}
+function parse_brl_price(string $raw): ?float {
+    $s = trim(str_replace(['R$', ' '], '', $raw));
+    if ($s === '') return null;
+    if (str_contains($s, ',')) $s = str_replace('.', '', $s); // milhar com ponto
+    $s = str_replace(',', '.', $s);
+    if (!is_numeric($s)) return null;
+    $v = (float)$s;
+    return ($v > 0 && $v <= 100000) ? round($v, 2) : null;
 }
 
 // ---------- Pedido nº 7: oferta automatica quando o prazo esta acabando ----------
@@ -449,7 +528,7 @@ function expiry_offer_body(array $g, string $situation): string {
     return 'Quer que seu grupo fique mais tempo? ' . $situation . ' '
         . 'Seu grupo "' . $g['name'] . '" já recebeu ' . (int)$g['clicks'] . ' clique(s) no botão Entrar — é gente de verdade chegando ao seu grupo pelo AcheGrupo. '
         . 'Pra continuar, escolha no seu painel (botão direto pro checkout do Mercado Pago, ativação automática): '
-        . expiry_plans_text() . '. Opção mais barata e rápida: prorrogação expressa de +24 horas por R$ ' . number_format(express_price(), 2, ',', '.') . '.';
+        . expiry_plans_text() . '.' . (express_active() ? ' Opção mais barata e rápida: prorrogação expressa de +' . express_hours() . ' horas por R$ ' . number_format(express_price(), 2, ',', '.') . '.' : '');
 }
 // Notifica painel + e-mail SEM deduplicacao eterna: quem chama controla a
 // frequencia pelos marcadores do grupo (ver process_expiry_offers,
@@ -497,16 +576,27 @@ function process_expiry_offers(int $limit = 100): int {
 // Nos pagamentos, a prorrogacao expressa e gravada com plan_days = 1
 // (os planos de verdade sao 7/20/30, entao nao ha ambiguidade).
 // Preco definido pelo dono em 2026-12-21; ele pode ajustar aqui.
-function express_days(): int { return 1; }
-function express_price(): float { return 2.90; }
+function express_days(): int { return 1; } // sentinela nos pagamentos (plan_days=1)
+// Pedido nº 25: preco e duracao da expressa tambem vem da configuracao do admin.
+function express_price(): float { return (float)plans_config()['express']['price']; }
+function express_hours(): int { return max(1, (int)plans_config()['express']['hours']); }
+function express_active(): bool { return !empty(plans_config()['express']['active']); }
 function is_express_days(int $days): bool { return $days === express_days(); }
 function express_label(): string {
-    return 'Prorrogação expressa: +24 horas — R$ ' . number_format(express_price(), 2, ',', '.');
+    $h = express_hours();
+    $dur = $h % 24 === 0 ? '+' . intdiv($h, 24) . ($h === 24 ? ' dia' : ' dias') : '+' . $h . ' horas';
+    return 'Prorrogação expressa: ' . $dur . ' — R$ ' . number_format(express_price(), 2, ',', '.');
 }
 // Preco de qualquer opcao de checkout: dias de plano OU a prorrogacao expressa.
+// Plano/expressa DESATIVADO no admin nao vende: retorna null e o checkout barra.
 function checkout_price(int $days): ?float {
-    if (is_express_days($days)) return express_price();
+    if (is_express_days($days)) return express_active() ? express_price() : null;
     return plans()[$days] ?? null;
+}
+// Duracao em horas de uma opcao de checkout (pra gravar no pagamento).
+function checkout_hours(int $days): ?int {
+    if (is_express_days($days)) return express_active() ? express_hours() : null;
+    return isset(plans()[$days]) ? $days * 24 : null;
 }
 
 function bump(string $kind): void {
@@ -680,8 +770,8 @@ function free_reuse_block_reason(?int $usedTs): string {
         . ' e libera de novo em ' . date('d/m/Y H:i', $usedTs + free_cooldown_days() * 86400) . '.' : '';
     return 'Você só pode mandar o mesmo grupo de graça a cada 7 dias.' . $when
         . ' Este grupo já foi divulgado de graça há menos de 7 dias, então o cadastro grátis dele está bloqueado agora. '
-        . 'Pra divulgar antes disso, utilize os planos: prorrogação expressa de +24 horas por R$ ' . number_format(express_price(), 2, ',', '.')
-        . ' ou um plano (' . expiry_plans_text() . '), pelo Mercado Pago com ativação automática. '
+        . 'Pra divulgar antes disso, utilize os planos: ' . (express_active() ? 'prorrogação expressa de +' . express_hours() . ' horas por R$ ' . number_format(express_price(), 2, ',', '.') . ' ou ' : '')
+        . 'um plano (' . expiry_plans_text() . '), pelo Mercado Pago com ativação automática. '
         . 'Se o grupo é seu, abra Meu painel: o grupo original continua lá — atualize o link dele se precisar (sem custo) e pague nele pra reativar. '
         . 'Passados 7 dias do último uso, o mesmo grupo pode usar o dia grátis de novo. Grupo diferente do mesmo dono pode usar o grátis normalmente.';
 }
@@ -847,7 +937,11 @@ function confirm_payment(int $paymentRowId, string $mpPaymentId): void {
     if (!$row || $row['status'] === 'approved') return; // idempotente
     db()->prepare("UPDATE payments SET status='approved', mp_payment_id=?, paid_at=? WHERE id=?")
         ->execute([$mpPaymentId, date('Y-m-d H:i:s'), $paymentRowId]);
-    activate_paid_period((int)$row['group_id'], (int)$row['plan_days']);
+    // Pedido nº 25: vale a duracao comprada (plan_hours gravado no checkout),
+    // mesmo se o dono tiver mudado a configuracao depois da compra.
+    $hours = isset($row['plan_hours']) && $row['plan_hours'] !== null && (int)$row['plan_hours'] > 0
+        ? (int)$row['plan_hours'] : null;
+    activate_paid_period((int)$row['group_id'], (int)$row['plan_days'], $hours);
 }
 
 // Aplica um pagamento aprovado ao prazo do grupo (separado do webhook pra
@@ -858,35 +952,39 @@ function confirm_payment(int $paymentRowId, string $mpPaymentId): void {
 // saiu do ar), soma no free_expires_at a partir do maior entre o vencimento
 // gratis e agora, e limpa os avisos de vencimento do gratis pra poderem
 // disparar de novo no novo prazo. Sem virar destaque: so ganha tempo no ar.
-function activate_paid_period(int $groupId, int $days): void {
+function activate_paid_period(int $groupId, int $days, ?int $hours = null): void {
     $st2 = db()->prepare("SELECT * FROM groups_whats WHERE id = ?");
     $st2->execute([$groupId]);
     $g = $st2->fetch(PDO::FETCH_ASSOC);
     if (!$g) return;
     if (is_express_days($days)) {
+        // Pedido nº 25: duracao da expressa e configuravel (padrao 24h);
+        // $hours traz a duracao comprada quando veio do pagamento.
+        $secs = ($hours !== null && $hours > 0 ? $hours : express_hours()) * 3600;
         if (is_highlight($g)) {
-            $until = date('Y-m-d H:i:s', strtotime($g['highlight_until']) + 86400);
+            $until = date('Y-m-d H:i:s', strtotime($g['highlight_until']) + $secs);
             db()->prepare("UPDATE groups_whats SET highlight_until = ? WHERE id = ?")->execute([$until, $groupId]);
             return;
         }
         if (!empty($g['highlight_until']) && strtotime($g['highlight_until']) <= time()) {
-            // Expressa reativando um destaque vencido: +24h no highlight e
+            // Expressa reativando um destaque vencido: +duracao no highlight e
             // avisos do pedido nº 7 rearmados pro novo ciclo.
             // Pedido nº 11: reativou => nao esta mais expirado.
-            $until = date('Y-m-d H:i:s', time() + 86400);
+            $until = date('Y-m-d H:i:s', time() + $secs);
             db()->prepare("UPDATE groups_whats SET highlight_until = ?, highlight_warned_at = NULL, highlight_expired_notified_at = NULL, expired_at = NULL WHERE id = ?")->execute([$until, $groupId]);
             return;
         }
         $freeExp = free_expires_ts($g);
         $base = ($freeExp !== null && $freeExp > time()) ? $freeExp : time();
-        $until = date('Y-m-d H:i:s', $base + 86400);
+        $until = date('Y-m-d H:i:s', $base + $secs);
         db()->prepare("UPDATE groups_whats SET free_expires_at = ?, free_warned_at = NULL, free_expired_notified_at = NULL, expired_at = NULL WHERE id = ?")
             ->execute([$until, $groupId]);
         return;
     }
     $cur = $g['highlight_until'] ?? null;
     $base = ($cur && strtotime($cur) > time()) ? strtotime($cur) : time(); // renovacao soma ao vencimento atual
-    $until = date('Y-m-d H:i:s', $base + $days * 86400);
+    // Pedido nº 25: se o pagamento gravou a duracao comprada, ela manda.
+    $until = date('Y-m-d H:i:s', $base + ($hours !== null && $hours > 0 ? $hours * 3600 : $days * 86400));
     // Pedido nº 7: pagamento novo rearma os avisos de prazo acabando/vencido.
     // Pedido nº 11: upgrade pago reativa o grupo expirado (expired_at limpa).
     db()->prepare("UPDATE groups_whats SET highlight_until = ?, highlight_warned_at = NULL, highlight_expired_notified_at = NULL, expired_at = NULL WHERE id = ?")->execute([$until, $groupId]);
@@ -1089,7 +1187,7 @@ function expired_panel_actions_html(array $g): string {
         . '<br>Ele saiu da página inicial, do feed de grupos, das categorias e da busca, mas <strong>continua aqui no seu painel</strong>, com os <strong>' . (int)$g['clicks'] . ' clique(s)</strong> que já recebeu. Nada foi apagado do seu cadastro.'
         . '<br><span class="meta">Reative quando quiser, pagando pelo Mercado Pago (ativação automática):</span>'
         . '<div class="expired-actions">'
-        . '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . express_days() . '"><button class="btn-sm btn">' . icon_svg('refresh') . ' Prolongar (+24h — R$ ' . number_format(express_price(), 2, ',', '.') . ')</button></form>'
+        . (express_active() ? '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . express_days() . '"><button class="btn-sm btn">' . icon_svg('refresh') . ' Prolongar (+' . express_hours() . 'h — R$ ' . number_format(express_price(), 2, ',', '.') . ')</button></form>' : '')
         . '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><select name="days">' . $upgradeOpts . '</select><button class="btn-sm btn btn-upgrade">' . icon_svg('star') . ' Fazer upgrade</button></form>'
         . '</div></div>';
 }
