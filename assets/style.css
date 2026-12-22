@@ -93,3 +93,6 @@ footer{max-width:980px;margin:30px auto;padding:16px;color:var(--muted);font-siz
 .seo-text ul{margin:8px 0 8px 18px}
 .seo-text li{margin:5px 0}
 img{max-width:100%}
+/* Pedido nº 8: caixa da prorrogacao expressa (+24h por R$ 2,90) */
+.express-box{border:2px solid var(--green);background:#e6f7ee;border-radius:12px;padding:12px;margin:10px 0;font-size:.95rem}
+.express-box form{margin-top:8px!important}
