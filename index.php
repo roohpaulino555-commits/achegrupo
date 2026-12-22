@@ -164,7 +164,7 @@ if ($p === 'grupo') {
     if (!$g) { layout('Não encontrado', '<section class="box"><p>Grupo não encontrado.</p></section>'); exit; }
     if ($g['is_adult'] && empty($_SESSION['adult_ok'])) { header('Location: ?p=home&cat=' . urlencode('Adulto 18+')); exit; }
     // Pedido nº 5: gratis vencido (e sem plano pago ativo) = grupo fora do ar.
-    if (!is_visible_on_site($g)) { layout('Grupo fora do ar', '<section class="box"><h1>Este grupo saiu do ar</h1><p>O dia grátis de divulgação deste grupo acabou e ele não tem plano pago ativo. Quem é o dono pode reativar pelo painel' . (express_active() ? ': prorrogação expressa de +' . express_hours() . ' horas por R$ ' . number_format(express_price(), 2, ',', '.') . ' ou um plano de destaque (' . expiry_plans_text() . ')' : ': um plano de destaque (' . expiry_plans_text() . ')') . ', pelo Mercado Pago.</p><p><a href="?p=home">Ver outros grupos</a></p></section>'); exit; }
+    if (!is_visible_on_site($g)) { layout('Grupo fora do ar', '<section class="box"><h1>Este grupo saiu do ar</h1>' . plan_benefits_html() . '<p>O dia grátis de divulgação deste grupo acabou e ele não tem plano pago ativo. Quem é o dono pode reativar pelo painel' . (express_active() ? ': prorrogação expressa de +' . express_hours() . ' horas por R$ ' . number_format(express_price(), 2, ',', '.') . ' ou um plano de destaque (' . expiry_plans_text() . ')' : ': um plano de destaque (' . expiry_plans_text() . ')') . ', pelo Mercado Pago.</p><p><a href="?p=home">Ver outros grupos</a></p></section>'); exit; }
     // Pedido nº 20: cada visita a pagina do grupo soma 1 visualizacao.
     register_group_view((int)$g['id']);
     $g['views'] = (int)($g['views'] ?? 0) + 1;
@@ -390,7 +390,7 @@ if ($p === 'cadastrar-grupo') {
                         $offerForms26 .= '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . $newGroupId . '"><input type="hidden" name="days" value="' . (int)$dPlan26 . '"><button class="btn-sm btn">' . (int)$dPlan26 . ' dias — R$ ' . number_format($pricePlan26, 2, ',', '.') . '</button></form>';
                     }
                     $msg = '<p class="ok">Grupo aprovado pela antifraude e já está no ar! <strong>Esse grupo ficará disponível por 24 horas grátis</strong> (até ' . date('d/m/Y H:i', time() + 86400) . '). Depois ele sai do ar sozinho. Avisamos você por e-mail. Lembre: o mesmo grupo só pode ser divulgado de graça de novo depois de 7 dias.</p>'
-                        . '<div class="express-box"><strong>Quer que seu grupo fique mais tempo?</strong><br><span class="meta">Escolha um plano e pague pelo Mercado Pago (ativação automática, sem atendimento):</span><div class="offer-plans">' . $offerForms26 . '</div></div>';
+                        . plan_benefits_html() . '<div class="express-box"><strong>Quer que seu grupo fique mais tempo?</strong><br><span class="meta">Escolha um plano e pague pelo Mercado Pago (ativação automática, sem atendimento):</span><div class="offer-plans">' . $offerForms26 . '</div></div>';
                     $step = 1;
                 } else {
                     $msg = '<p class="err">Grupo bloqueado pela antifraude: ' . e($reason) . '</p>';
@@ -409,7 +409,7 @@ if ($p === 'cadastrar-grupo') {
         $checks = '';
         foreach (rules_options() as $r) $checks .= '<label class="check"><input type="checkbox" name="rules[]" value="' . e($r) . '"> ' . e($r) . '</label>';
         $fetchedPhoto = $reg['photo_url'] ? '<p class="meta">Foto encontrada pelo link:</p><img class="avatar preview" src="' . e($reg['photo_url']) . '" alt="">' : '';
-        layout('Divulgar meu grupo — etapa 2', '<section class="box"><p class="steps">Etapa 1 ' . icon_svg('check') . ' Link validado · <strong>Etapa 2 de 2</strong></p><h1>Banner e dados do grupo</h1>' . $msg
+        layout('Divulgar meu grupo — etapa 2', '<section class="box"><p class="steps">Etapa 1 ' . icon_svg('check') . ' Link validado · <strong>Etapa 2 de 2</strong></p><h1>Banner e dados do grupo</h1>' . plan_benefits_html() . $msg
             . '<p class="meta">Link validado: ' . e($reg['invite_url']) . ' · <a href="?p=cadastrar-grupo&recomecar=1">trocar o link</a></p>'
             . '<form method="post" enctype="multipart/form-data"><input type="hidden" name="step" value="2">'
             . '<label>Banner do grupo * (horizontal 2:1, até 10 MB — recorte e otimização automáticos)<input type="file" name="banner" accept="image/jpeg,image/png,image/webp" required></label>'
@@ -427,7 +427,7 @@ if ($p === 'cadastrar-grupo') {
         exit;
     }
 
-    layout('Divulgar meu grupo', '<section class="box"><p class="steps"><strong>Etapa 1 de 2</strong> · Etapa 2: banner e dados</p><h1>Divulgar meu grupo (grátis)</h1>' . $msg
+    layout('Divulgar meu grupo', '<section class="box"><p class="steps"><strong>Etapa 1 de 2</strong> · Etapa 2: banner e dados</p><h1>Divulgar meu grupo (grátis)</h1>' . plan_benefits_html() . $msg
         . '<form method="post"><input type="hidden" name="step" value="1">'
         . '<input name="invite_url" required placeholder="Cole o link de convite https://chat.whatsapp.com/...">'
         . '<button class="btn">Validar link e continuar</button></form>'
@@ -632,7 +632,7 @@ if ($p === 'painel') {
                 foreach (plans() as $dPlan => $pricePlan) {
                     $offerForms .= '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . (int)$dPlan . '"><button class="btn-sm btn">' . (int)$dPlan . ' dias — R$ ' . number_format($pricePlan, 2, ',', '.') . '</button></form>';
                 }
-                $expressBox = '<div class="express-box"><strong>' . icon_svg('clock') . ' Quer que seu grupo fique mais tempo?</strong>'
+                $expressBox = '<div class="express-box"><p>' . plan_benefits_list_html() . '</p><strong>' . icon_svg('clock') . ' Quer que seu grupo fique mais tempo?</strong>'
                     . '<br>Ele já recebeu <strong>' . (int)$g['clicks'] . ' clique(s)</strong> no botão Entrar — gente de verdade chegando pelo AcheGrupo.'
                     . '<br><span class="meta">Escolha e pague direto pelo Mercado Pago (ativação automática, sem atendimento):</span>'
                     . '<div class="offer-plans">' . $offerForms . '</div></div>';
@@ -652,7 +652,7 @@ if ($p === 'painel') {
         // vem em seguida no cartao) — nunca despejada no cadastro.
         $progressiveBox = '';
         if ($g['status'] === 'approved' && !is_highlight($g) && !is_expired_group($g)) {
-            $progressiveBox = '<div class="express-box"><strong>Esse grupo ficará disponível por 24 horas grátis</strong> a partir da aprovação.'
+            $progressiveBox = '<div class="express-box"><p>' . plan_benefits_list_html() . '</p><strong>Esse grupo ficará disponível por 24 horas grátis</strong> a partir da aprovação.'
                 . '<br><span class="meta">Quer que ele fique mais tempo? Escolha um plano logo abaixo, junto do grupo — pagamento pelo Mercado Pago, ativação automática.</span></div>';
         }
         $downSince = (($g['link_status'] ?? '') === 'broken' && !empty($g['link_down_since'])) ? ' · caiu em ' . e(date('d/m/Y H:i', strtotime($g['link_down_since']))) : '';
@@ -672,7 +672,7 @@ if ($p === 'painel') {
             // Grupo expirado ja tem as acoes nomeadas na caixa do pedido nº 11
             // (Prolongar / Fazer upgrade); este formulario generico so aparece
             // pros grupos que ainda estao no ar.
-            $h .= '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><select name="days">';
+            if ($progressiveBox === '' && $expressBox === '' && $expiredBox === '') $h .= plan_benefits_html(); $h .= '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><select name="days">';
             if (express_active()) $h .= '<option value="' . express_days() . '">' . e(express_label()) . '</option>';
             foreach (plans() as $d => $price) $h .= '<option value="' . $d . '">' . $d . ' dias — R$ ' . number_format($price, 2, ',', '.') . '</option>';
             $h .= '</select><button class="btn-sm btn">' . (is_visible_on_site($g) ? 'Pagar e manter no ar (Mercado Pago)' : 'Pagar e voltar ao ar (Mercado Pago)') . '</button></form>';
@@ -695,11 +695,11 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $st = db()->prepare("SELECT * FROM groups_whats WHERE id=? AND user_id=? AND status='approved'");
     $st->execute([$gid, $u['id']]);
     $g = $st->fetch(PDO::FETCH_ASSOC);
-    if (!$price || !$hours || !$g) { layout('Erro', '<section class="box"><p>Plano ou grupo inválido.</p></section>'); exit; }
+    if (!$price || !$hours || !$g) { layout('Erro', '<section class="box">' . plan_benefits_html() . '<p>Plano ou grupo inválido.</p></section>'); exit; }
     db()->prepare("INSERT INTO payments (group_id, user_id, plan_days, amount, plan_hours) VALUES (?,?,?,?,?)")->execute([$gid, $u['id'], $days, $price, $hours]);
     $payId = (int)db()->lastInsertId();
     if (!cfg()['mp_access_token']) {
-        layout('Pagamento', '<section class="box"><h1>Quase lá</h1><p>O checkout do Mercado Pago aguarda o Access Token do dono no arquivo config.php do servidor (veja o README). Seu pedido de destaque ficou registrado como pendente (#' . $payId . ').</p></section>');
+        layout('Pagamento', '<section class="box"><h1>Quase lá</h1>' . plan_benefits_html() . '<p>O checkout do Mercado Pago aguarda o Access Token do dono no arquivo config.php do servidor (veja o README). Seu pedido de destaque ficou registrado como pendente (#' . $payId . ').</p></section>');
         exit;
     }
     $itemTitle = is_express_days($days)
@@ -716,7 +716,7 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         db()->prepare("UPDATE payments SET mp_preference_id=? WHERE id=?")->execute([$pref['id'] ?? '', $payId]);
         header('Location: ' . $pref['init_point']); exit;
     }
-    layout('Erro', '<section class="box"><p>Não foi possível abrir o checkout do Mercado Pago agora. Tente de novo em instantes.</p></section>'); exit;
+    layout('Erro', '<section class="box">' . plan_benefits_html() . '<p>Não foi possível abrir o checkout do Mercado Pago agora. Tente de novo em instantes.</p></section>'); exit;
 }
 
 // ---------- Admin do dono ----------
