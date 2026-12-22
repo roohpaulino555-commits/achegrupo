@@ -95,7 +95,7 @@ if ($p === 'home') {
     $search = '<section class="hero"><h1>' . e($heroH1) . '</h1>'
         . '<form class="search" method="get"><input type="hidden" name="p" value="home">'
         
-        . '<input name="q" value="' . e($q) . '" placeholder="Buscar grupo..."><button class="btn">Buscar</button></form>' . $cats . '</section>';
+    . '<input name="q" value="' . e($q) . '" placeholder="Buscar grupo..."><button class="btn">Buscar</button></form>' . $cats . '</section>';
     $list = function (string $title, array $rows) {
         if (!$rows) return '';
         $h = '<section><h2>' . e($title) . '</h2><div class="grid">';
