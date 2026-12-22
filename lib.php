@@ -50,6 +50,15 @@ function db(): PDO {
     // nascem com os valores padrao na primeira leitura (plans_config()).
     $pdo->exec("CREATE TABLE IF NOT EXISTS site_settings (
         skey TEXT PRIMARY KEY, svalue TEXT NOT NULL DEFAULT '')");
+    // Migracao pedido nº 32: banners RETANGULARES do dono na pagina inicial
+    // (carrossel embaixo das categorias, antes dos grupos). O dono gerencia
+    // tudo em ?p=admin: enviar, trocar, editar, apagar e definir a ordem.
+    // Salvou no admin, aparece na inicial na hora (leitura a cada pagina).
+    $pdo->exec("CREATE TABLE IF NOT EXISTS home_banners (
+        id $ai, image_url TEXT NOT NULL DEFAULT '', link_url TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL DEFAULT '', sort_order INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
     // Duracao EXATA comprada (em horas), gravada no checkout: se o dono
     // mudar a configuracao depois, o pagamento ja feito vale pelo que foi
     // comprado, nao pelo valor novo.
@@ -335,7 +344,7 @@ function link_badge(array $g, bool $withDate = true): string {
 
 // Upload de imagem: valida, recorta (banner 2:1 / foto quadrada) e otimiza. Retorna caminho relativo ou erro.
 function process_image_upload(array $file, string $kind): array {
-    $max = $kind === 'banner' ? 10 * 1024 * 1024 : 5 * 1024 * 1024;
+    $max = ($kind === 'banner' || $kind === 'homebanner') ? 10 * 1024 * 1024 : 5 * 1024 * 1024;
     if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) return ['ok' => false, 'error' => 'Falha no envio da imagem. Tente de novo.'];
     if (($file['size'] ?? 0) > $max) return ['ok' => false, 'error' => 'Imagem grande demais (máximo ' . ($kind === 'banner' ? '10' : '5') . ' MB).'];
     $info = @getimagesize($file['tmp_name']);
@@ -354,7 +363,9 @@ function process_image_upload(array $file, string $kind): array {
         elseif ($info[2] === IMAGETYPE_WEBP && function_exists('imagecreatefromwebp')) $src = @imagecreatefromwebp($file['tmp_name']);
         if ($src) {
             $w = imagesx($src); $h = imagesy($src);
-            if ($kind === 'banner') { $tw = 1200; $th = 600; } else { $tw = 512; $th = 512; }
+            if ($kind === 'banner') { $tw = 1200; $th = 600; }
+            elseif ($kind === 'homebanner') { $tw = 1200; $th = 400; } // pedido nº 32: retangular largo e baixo (3:1)
+            else { $tw = 512; $th = 512; }
             $targetRatio = $tw / $th; $ratio = $w / $h;
             if ($ratio > $targetRatio) { $cw = (int)($h * $targetRatio); $chh = $h; $cx = (int)(($w - $cw) / 2); $cy = 0; }
             else { $cw = $w; $chh = (int)($w / $targetRatio); $cx = 0; $cy = (int)(($h - $chh) / 2); }
@@ -600,6 +611,60 @@ function save_plans_config(array $cfg): void {
     setting_set("plan_express_price", number_format((float)$cfg['express']['price'], 2, '.', ''));
     setting_set("plan_express_active", !empty($cfg['express']['active']) ? '1' : '0');
 }
+// ---------- Pedido nº 32: carrossel de BANNERS na inicial + gestao no admin ----------
+// Banners do PROPRIO dono (avisos e anuncios dele): retangulares, largos e
+// baixos (1200x400, 3:1, recorte automatico no upload), num carrossel que
+// fica EMBAIXO das categorias da pagina inicial, antes dos grupos. O
+// carrossel passa sozinho e a pessoa tambem passa com o dedo (rolagem com
+// snap). Banner pode ter LINK opcional (quando e anuncio). A gestao completa
+// (enviar, trocar a imagem, editar titulo/link/ordem/ativo, apagar e
+// reordenar) fica em ?p=admin e vale na hora, sem cache entre paginas.
+function home_banners(bool $onlyActive = false): array {
+    try {
+        $sql = "SELECT * FROM home_banners" . ($onlyActive ? " WHERE is_active = 1" : "") . " ORDER BY sort_order ASC, id ASC";
+        return db()->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) { return []; }
+}
+function banner_valid_link(string $raw): ?string {
+    $s = trim($raw);
+    if ($s === '') return '';
+    if (!preg_match('#^https?://#i', $s)) return null;
+    if (filter_var($s, FILTER_VALIDATE_URL) === false) return null;
+    return $s;
+}
+function banner_delete_file(string $path): void {
+    if (preg_match('#^uploads/homebanner-[a-f0-9]+\.jpg$#', $path)) {
+        $f = __DIR__ . '/' . $path;
+        if (is_file($f)) @unlink($f);
+    }
+}
+function home_banners_html(): string {
+    $rows = home_banners(true);
+    if (!$rows) return '';
+    $slides = ''; $dots = '';
+    foreach ($rows as $i => $b) {
+        $img = '<img src="' . e(site_base() . '/' . ltrim((string)$b['image_url'], '/')) . '" alt="' . e((string)($b['title'] ?? '') !== '' ? (string)$b['title'] : 'Aviso do AcheGrupo') . '" loading="' . ($i === 0 ? 'eager' : 'lazy') . '" decoding="async">';
+        $link = trim((string)($b['link_url'] ?? ''));
+        $slides .= $link !== ''
+            ? '<a class="bc-slide" href="' . e($link) . '" target="_blank" rel="noopener sponsored">' . $img . '</a>'
+            : '<span class="bc-slide">' . $img . '</span>';
+        if (count($rows) > 1) $dots .= '<button type="button" class="bc-dot' . ($i === 0 ? ' on' : '') . '" data-i="' . $i . '" aria-label="Banner ' . ($i + 1) . '"></button>';
+    }
+    $h = '<section class="banner-carousel" aria-label="Avisos e anúncios"><div class="bc-track" id="bcTrack">' . $slides . '</div>';
+    if (count($rows) > 1) {
+        $h .= '<div class="bc-dots" id="bcDots">' . $dots . '</div>'
+            . '<script>(function(){var t=document.getElementById("bcTrack"),d=document.getElementById("bcDots");if(!t)return;var n=t.children.length,idx=0,lastTouch=0;'
+            . 'function go(i){idx=(i+n)%n;t.scrollTo({left:t.clientWidth*idx,behavior:"smooth"});paint();}'
+            . 'function paint(){if(!d)return;for(var j=0;j<d.children.length;j++)d.children[j].classList.toggle("on",j===idx);}'
+            . 't.addEventListener("scroll",function(){var i=Math.round(t.scrollLeft/Math.max(1,t.clientWidth));if(i!==idx){idx=i;paint();}},{passive:true});'
+            . 't.addEventListener("pointerdown",function(){lastTouch=Date.now();},{passive:true});'
+            . 't.addEventListener("touchstart",function(){lastTouch=Date.now();},{passive:true});'
+            . 'if(d){for(var k=0;k<d.children.length;k++)(function(k){d.children[k].addEventListener("click",function(){lastTouch=Date.now();go(k);});})(k);}'
+            . 'setInterval(function(){if(document.hidden)return;if(Date.now()-lastTouch<8000)return;go(idx+1);},5000);})();</script>';
+    }
+    return $h . '</section>';
+}
+
 // Planos de destaque ATIVOS, no formato [dias => preco] usado no site todo.
 function plans(): array {
     $out = [];
