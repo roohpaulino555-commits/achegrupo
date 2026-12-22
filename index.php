@@ -330,7 +330,7 @@ if ($p === 'cadastrar-grupo') {
         if (!$meta['ok']) {
             $msg = '<p class="err">' . e($meta['error']) . '</p>';
         } else {
-            $_SESSION['reg'] = ['invite_url' => trim($_POST['invite_url']), 'name' => $meta['name'], 'photo_url' => $meta['photo_url'], 'link_status' => $meta['link_status'] ?? 'unknown'];
+            $_SESSION['reg'] = ['invite_url' => $meta['invite_url'], 'name' => $meta['name'], 'photo_url' => $meta['photo_url'], 'link_status' => $meta['link_status'] ?? 'unknown'];
             header('Location: ?p=cadastrar-grupo&step=2'); exit;
         }
     }
@@ -441,7 +441,7 @@ if ($p === 'atualizar-link' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $u = current_user();
     if (!$u) { header('Location: ?p=entrar-conta'); exit; }
     $gid = (int)($_POST['group_id'] ?? 0);
-    $newUrl = trim($_POST['invite_url'] ?? '');
+    $newUrl = normalize_invite_url((string)($_POST['invite_url'] ?? ''));
     $st = db()->prepare("SELECT * FROM groups_whats WHERE id=? AND user_id=?");
     $st->execute([$gid, $u['id']]);
     $g = $st->fetch(PDO::FETCH_ASSOC);
