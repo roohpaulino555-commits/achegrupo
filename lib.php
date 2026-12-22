@@ -462,6 +462,90 @@ function setting_set(string $key, string $value): void {
         : "INSERT INTO site_settings (skey, svalue) VALUES (?, ?) ON CONFLICT(skey) DO UPDATE SET svalue = excluded.svalue";
     db()->prepare($sql)->execute([$key, $value]);
 }
+
+// ---------- Pedido nº 34: senha do ADMIN criada pelo proprio dono ----------
+// No PRIMEIRO acesso a ?p=admin, o site pede pro dono criar a senha dele ali
+// mesmo, direto na pagina (a senha NUNCA passa pelo chat nem por terceiros).
+// A senha fica guardada SO como hash forte (password_hash) na tabela
+// site_settings (chave admin_pass_hash) — nunca em texto puro e nenhuma
+// senha padrao fraca existe no codigo. Sem a senha, ninguem abre o admin.
+// Protecoes: bloqueio temporario de 15 min apos 5 tentativas erradas
+// seguidas, sessao do admin com prazo de 2h e token CSRF nos formularios.
+// Redefinicao SO pelo e-mail do dono (admin_email do config): o site gera
+// um token de uso unico (guardado como hash, validade de 1h) e manda o link
+// pra esse e-mail; sem o token recebido no e-mail, nao redefine.
+function admin_email(): string {
+    $e = trim((string)(cfg()['admin_email'] ?? ''));
+    return $e !== '' ? $e : 'roohpaulino555@gmail.com';
+}
+function admin_pass_hash(): string {
+    return (string)(setting_get('admin_pass_hash') ?? '');
+}
+function admin_password_error(string $pw, string $confirm): string {
+    if (strlen($pw) < 10) return 'A senha precisa ter pelo menos 10 caracteres.';
+    if (!preg_match('/[A-Za-z]/', $pw) || !preg_match('/[0-9]/', $pw)) return 'Use letras e números na senha, pra ela ficar forte.';
+    if ($pw !== $confirm) return 'A confirmação não bate com a senha. Digite a mesma senha nos dois campos.';
+    return '';
+}
+function admin_locked_until(): int {
+    return (int)(setting_get('admin_locked_until') ?? 0);
+}
+function admin_is_locked(): bool {
+    return admin_locked_until() > time();
+}
+function admin_register_fail(): void {
+    if (admin_is_locked()) return;
+    $n = (int)(setting_get('admin_fail_count') ?? 0) + 1;
+    if ($n >= 5) {
+        setting_set('admin_locked_until', (string)(time() + 15 * 60));
+        setting_set('admin_fail_count', '0');
+    } else {
+        setting_set('admin_fail_count', (string)$n);
+    }
+}
+function admin_clear_fails(): void {
+    setting_set('admin_fail_count', '0');
+    setting_set('admin_locked_until', '0');
+}
+function admin_session_ok(): bool {
+    if (empty($_SESSION['admin_ok']) || empty($_SESSION['admin_at'])) return false;
+    if (time() - (int)$_SESSION['admin_at'] > 2 * 3600) {
+        unset($_SESSION['admin_ok'], $_SESSION['admin_at']);
+        return false;
+    }
+    return true;
+}
+function admin_session_start(): void {
+    session_regenerate_id(true);
+    $_SESSION['admin_ok'] = true;
+    $_SESSION['admin_at'] = time();
+}
+function admin_session_end(): void {
+    unset($_SESSION['admin_ok'], $_SESSION['admin_at']);
+}
+function admin_csrf_token(): string {
+    if (empty($_SESSION['admin_csrf'])) $_SESSION['admin_csrf'] = bin2hex(random_bytes(32));
+    return (string)$_SESSION['admin_csrf'];
+}
+function admin_csrf_ok(): bool {
+    return !empty($_POST['admin_csrf']) && !empty($_SESSION['admin_csrf'])
+        && hash_equals((string)$_SESSION['admin_csrf'], (string)$_POST['admin_csrf']);
+}
+function admin_create_reset_token(): string {
+    $raw = bin2hex(random_bytes(32));
+    setting_set('admin_reset_token_hash', hash('sha256', $raw));
+    setting_set('admin_reset_expires', (string)(time() + 3600));
+    return $raw;
+}
+function admin_reset_token_valid(string $raw): bool {
+    $h = (string)(setting_get('admin_reset_token_hash') ?? '');
+    $exp = (int)(setting_get('admin_reset_expires') ?? 0);
+    return $h !== '' && $exp > time() && hash_equals($h, hash('sha256', $raw));
+}
+function admin_clear_reset_token(): void {
+    setting_set('admin_reset_token_hash', '');
+    setting_set('admin_reset_expires', '0');
+}
 // Configuracao completa (inclusive planos desativados, pro admin editar).
 // Chaves: plan1/plan2/plan3 (duracao em DIAS) e express (duracao em HORAS).
 function plans_config(): array {

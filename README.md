@@ -137,6 +137,15 @@ Sem atendimento, sem comprovante, sem ativação manual.
   pessoa. Textos da regra no cadastro, no painel e na mensagem de aprovação.
 - **Admin do dono:** bloqueados pela antifraude, denúncias, destaques
   ativos/vencendo, pagamentos e valores recebidos, visitas e cliques.
+- **Senha do admin (pedido nº 34):** no primeiro acesso a `?p=admin`, o
+  próprio dono cria a senha dele direto na página (nunca pelo chat). A senha
+  fica só como hash forte (`password_hash`) em `site_settings`
+  (`admin_pass_hash`), sem senha padrão; sem ela, ninguém abre o admin.
+  Após 5 tentativas erradas seguidas, o acesso bloqueia por 15 minutos;
+  a sessão do admin é segura (cookie HttpOnly/SameSite) e vale por 2h.
+  Redefinição só pelo e-mail do dono (`admin_email`): link de uso único,
+  válido por 1h, enviado pra esse e-mail. No painel, o dono também troca a
+  senha (com a atual) e encerra o acesso.
 
 ## Instalação na Hostinger (uma única vez)
 1. hPanel → Sites → Criar site com o **domínio gratuito da Hostinger**
@@ -150,7 +159,8 @@ Sem atendimento, sem comprovante, sem ativação manual.
    - `db_*`: dados do MySQL criado (opcional);
    - `mp_access_token`: Access Token de produção do Mercado Pago do dono
      (mercadopago.com.br → Suas integrações → Credenciais);
-   - `admin_email`: e-mail do dono — a conta com esse e-mail vira admin.
+   - `admin_email`: e-mail do dono — é pra ele que vai o link de
+     redefinição da senha do admin (pedido nº 34).
    O `config.php` NÃO vai para o GitHub (está no `.gitignore`).
 5. Cron no hPanel chamando `cron.php` (sugerido: a cada hora) — processa os avisos do dia grátis de 24h (pedido nº 5), a oferta automática de extensão (pedido nº 7), expira
    destaques vencidos e revalida os links de convite (pedido nº 2). Sem cron,
