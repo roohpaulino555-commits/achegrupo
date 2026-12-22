@@ -1051,16 +1051,16 @@ function paid_first_order(string $then): string {
 // impossivel se perder. Quem esta PAGANDO ganha o selo VIP forte sobre a
 // imagem e no corpo do cartao, moldura dourada e botao dourado.
 function group_card(array $g): string {
-    // Pedido nº 6: grupo garimpado aparece marcado como garimpado/gratis.
-    $srcBadge = (($g['source'] ?? '') === 'garimpado') ? '<span class="badge-garimpado">Garimpado · grátis</span>' : '';
-    $photo = $g['photo_url'] ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
+    // Pedido nº 21: a origem garimpada NAO aparece ao publico (so interna, no banco/admin). Grupo garimpado aparece como grupo normal.
+    
+$photo = $g['photo_url'] ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
     $paid = is_highlight($g);
     $imgSrc = !empty($g['banner_url']) ? $g['banner_url'] : $photo;
     $img = '<a class="card-photo" href="' . e(group_url($g)) . '"><img class="card-photo-img" loading="lazy" decoding="async" src="' . e($imgSrc) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '">'
         . ($paid ? '<span class="vip-ribbon">' . icon_svg('star') . ' VIP</span>' : '') . '</a>';
     $badges = '<p class="link-line">' . link_badge($g, false)
         . ($paid ? vip_badge() . '<span class="badge-verified">' . icon_svg('check') . ' Verificado</span>' : '')
-        . $srcBadge . '</p>';
+        . '</p>';
     $stats = '<p class="meta card-stats">' . icon_svg('eye') . ' ' . number_format((int)($g['views'] ?? 0), 0, ',', '.') . ' visualizações · ' . (int)$g['clicks'] . ' cliques</p>';
     return '<article class="card card-v2' . ($paid ? ' card-vip' : '') . '">' . $img
         . '<div class="card-body"><a class="card-main" href="' . e(group_url($g)) . '">'
