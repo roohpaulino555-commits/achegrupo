@@ -8,8 +8,14 @@ expire_highlights();
 
 function layout(string $title, string $body): void {
     $u = current_user();
+    // Pedido nº 3: sininho com o numero de notificacoes nao lidas do anunciante.
+    $bell = '';
+    if ($u) {
+        $n = unread_notifications_count((int)$u['id']);
+        if ($n > 0) $bell = ' <span class="nav-badge">' . $n . '</span>';
+    }
     $auth = $u
-        ? '<a href="?p=painel">Meu painel</a>' . ($u['is_admin'] ? '<a href="?p=admin">Admin</a>' : '') . '<a href="?p=sair">Sair</a>'
+        ? '<a href="?p=painel">Meu painel' . $bell . '</a>' . ($u['is_admin'] ? '<a href="?p=admin">Admin</a>' : '') . '<a href="?p=sair">Sair</a>'
         : '<a href="?p=entrar-conta">Entrar</a><a class="btn-nav" href="?p=cadastrar-grupo">Divulgar meu grupo</a>';
     echo '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">'
         . '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -130,6 +136,9 @@ if ($p === 'link-voto' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             db()->prepare("UPDATE groups_whats SET $col = $col + 1 WHERE id=?")->execute([$gid]);
             $g[$col] = (int)($g[$col] ?? 0) + 1;
             if ($vote === 'broken') {
+                // Pedido nº 3: visitante marcou "o link nao funcionou" => o
+                // anunciante e notificado NA HORA (aviso no painel + e-mail).
+                notify_owner_link_broken($g, 'visitante');
                 // Aviso da comunidade dispara revalidacao imediata; com 3+ avisos
                 // distintos e sem prova contraria, o selo cai na hora.
                 $verdict = revalidate_group_link($g, true);
@@ -137,11 +146,7 @@ if ($p === 'link-voto' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     $now = date('Y-m-d H:i:s');
                     db()->prepare("UPDATE groups_whats SET link_status='broken', link_checked_at=?, link_down_since=COALESCE(link_down_since,?), link_reports_ok=0 WHERE id=?")
                         ->execute([$now, $now, $gid]);
-                    $st2 = db()->prepare("SELECT u.email, u.name FROM users u WHERE u.id=?");
-                    $st2->execute([(int)$g['user_id']]);
-                    $owner = $st2->fetch(PDO::FETCH_ASSOC);
-                    if ($owner) notify_email($owner['email'], 'Visitantes avisaram: o link do seu grupo não funcionou',
-                        "Olá, {$owner['name']}!\n\nVisitantes do AcheGrupo avisaram que o link de convite do grupo \"{$g['name']}\" não está funcionando e ele saiu das listas.\nGere um link novo no WhatsApp e atualize sem custo no seu painel: " . (cfg()['site_url'] ?? 'https://achegrupo.store') . "/?p=painel\n");
+                    notify_owner_link_broken($g, 'visitante'); // ja avisado acima: a deduplicacao nao repete o e-mail
                 }
             } else {
                 // Voto "funcionando": revalida; se estava quebrado e a pagina responde
@@ -327,9 +332,26 @@ if ($p === 'atualizar-link' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $newStatus = ($meta['link_status'] ?? 'unknown') === 'ok' ? 'ok' : 'unknown';
     db()->prepare("UPDATE groups_whats SET invite_url=?, link_status=?, link_checked_at=?, link_down_since=NULL, link_reports_broken=0, link_reports_ok=0 WHERE id=?")
         ->execute([$newUrl, $newStatus, date('Y-m-d H:i:s'), $gid]);
+    // Pedido nº 3: link novo aceito (quebrado e rejeitado antes, entao o grupo
+    // esta de volta) => a notificacao de link quebrado recebe baixa sozinha.
+    // Se a revalidacao futura achar o link novo caido, notifica de novo.
+    resolve_link_notifications($gid);
     $_SESSION['painel_flash'] = $newStatus === 'ok'
         ? 'Link atualizado e verificado: seu grupo voltou pras listas com o selo “Link funcionando”.'
         : 'Link atualizado. A verificação completa roda automaticamente em seguida.';
+    header('Location: ?p=painel'); exit;
+}
+
+// Pedido nº 3: anunciante marca notificacao(oes) como lida(s) no painel.
+if ($p === 'notif-ler' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $u = current_user();
+    if (!$u) { header('Location: ?p=entrar-conta'); exit; }
+    $nid = (int)($_POST['id'] ?? 0);
+    if ($nid > 0) {
+        db()->prepare("UPDATE notifications SET is_read=1 WHERE id=? AND user_id=?")->execute([$nid, $u['id']]);
+    } else {
+        db()->prepare("UPDATE notifications SET is_read=1 WHERE user_id=?")->execute([$u['id']]);
+    }
     header('Location: ?p=painel'); exit;
 }
 
@@ -341,9 +363,30 @@ if ($p === 'painel') {
     $st = db()->prepare("SELECT * FROM groups_whats WHERE user_id=? ORDER BY created_at DESC");
     $st->execute([$u['id']]);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
-    $h = '<section class="box"><h1>Meus grupos</h1>';
+    $h = '<section class="box"><h1>Meu painel</h1><p class="meta">Gerencie seus grupos: links, cliques, status do link e plano/vencimento.</p>';
     if (!empty($_SESSION['painel_flash'])) { $h .= '<p class="ok">' . e($_SESSION['painel_flash']) . '</p>'; unset($_SESSION['painel_flash']); }
     if (!empty($_SESSION['painel_err'])) { $h .= '<p class="err">' . e($_SESSION['painel_err']) . '</p>'; unset($_SESSION['painel_err']); }
+    // Pedido nº 3: central de notificacoes do anunciante (link quebrado etc.).
+    $notifs = user_notifications((int)$u['id'], 20);
+    $unread = unread_notifications_count((int)$u['id']);
+    $h .= '<div class="notif-box"><h2>🔔 Notificações' . ($unread ? ' <span class="nav-badge">' . $unread . ' não lida(s)</span>' : '') . '</h2>';
+    if (!$notifs) {
+        $h .= '<p class="meta">Nenhuma notificação. Se o link de algum grupo cair, você é avisado aqui e por e-mail na hora.</p>';
+    } else {
+        if ($unread) $h .= '<form method="post" action="?p=notif-ler"><button class="btn-ghost" type="submit">Marcar todas como lidas</button></form>';
+        foreach ($notifs as $n) {
+            $state = $n['resolved_at'] ? '<span class="badge-link badge-link-ok">Resolvida em ' . e(date('d/m/Y H:i', strtotime($n['resolved_at']))) . '</span>'
+                : ((int)$n['is_read'] ? '<span class="badge-link badge-link-unknown">Lida</span>' : '<span class="badge-link badge-link-broken">Não lida</span>');
+            $h .= '<div class="notif' . ($n['resolved_at'] ? ' notif-done' : '') . '"><p><strong>' . e($n['title']) . '</strong> ' . $state . '</p>'
+                . '<p>' . e($n['body']) . '</p>'
+                . '<p class="meta">' . e(date('d/m/Y H:i', strtotime($n['created_at']))) . ($n['group_name'] ? ' · Grupo: ' . e($n['group_name']) : '')
+                . ' · <a href="?p=grupo&id=' . (int)$n['group_id'] . '">Ver o grupo</a></p>'
+                . (!$n['resolved_at'] ? '<p class="meta">Gere um link de convite novo no WhatsApp e use o formulário “Atualizar link” do grupo, aqui embaixo — sem custo. Ao validar o link novo, este aviso é resolvido sozinho.</p>' : '')
+                . ((!$n['resolved_at'] && !(int)$n['is_read']) ? '<form method="post" action="?p=notif-ler"><input type="hidden" name="id" value="' . (int)$n['id'] . '"><button class="btn-ghost" type="submit">Marcar como lida</button></form>' : '')
+                . '</div>';
+        }
+    }
+    $h .= '</div><h2>Meus grupos</h2>';
     // Pedido nº 2 (item 4): alerta quando o link de algum grupo caiu.
     $down = array_filter($rows, fn($g) => ($g['link_status'] ?? '') === 'broken');
     if ($down) {
@@ -353,11 +396,16 @@ if ($p === 'painel') {
     }
     if (!$rows) $h .= '<p>Você ainda não cadastrou grupos. <a href="?p=cadastrar-grupo">Cadastrar agora</a>.</p>';
     foreach ($rows as $g) {
-        $h .= '<div class="row"><div><strong>' . e($g['name']) . '</strong><br><span class="meta">' . e($g['category'])
-            . ' · ' . (int)$g['clicks'] . ' cliques · ' . e($g['status'])
+        $planLine = is_highlight($g)
+            ? 'Plano: ★ Destaque ativo · Vencimento: ' . e(date('d/m/Y H:i', strtotime($g['highlight_until'])))
+            : (!empty($g['highlight_until']) ? 'Plano: Grátis · Destaque vencido em ' . e(date('d/m/Y H:i', strtotime($g['highlight_until']))) : 'Plano: Grátis · sem destaque ativo');
+        $downSince = (($g['link_status'] ?? '') === 'broken' && !empty($g['link_down_since'])) ? ' · caiu em ' . e(date('d/m/Y H:i', strtotime($g['link_down_since']))) : '';
+        $h .= '<div class="row" id="grupo-' . (int)$g['id'] . '"><div><strong>' . e($g['name']) . '</strong><br><span class="meta">' . e($g['category'])
+            . ' · Cliques: ' . (int)$g['clicks'] . ' · ' . e($g['status'])
             . ($g['status'] === 'blocked' ? ' — ' . e($g['block_reason']) : '')
-            . (is_highlight($g) ? ' · ★ Destaque até ' . e(date('d/m/Y H:i', strtotime($g['highlight_until']))) : ' · sem destaque ativo')
-            . '</span><br>' . link_badge($g, true)
+            . '<br>' . $planLine
+            . ((int)($g['link_reports_broken'] ?? 0) > 0 ? '<br>Avisos de visitantes de que o link não funcionou: ' . (int)$g['link_reports_broken'] : '')
+            . '</span><br>Status do link: ' . link_badge($g, true) . $downSince
             . (($g['link_status'] ?? '') === 'broken' && $g['status'] === 'approved'
                 ? '<form method="post" action="?p=atualizar-link" class="update-link"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input name="invite_url" required placeholder="Novo link https://chat.whatsapp.com/..."><button class="btn-sm btn">Atualizar link (sem custo)</button></form>'
                 : '')

@@ -27,6 +27,18 @@ Sem atendimento, sem comprovante, sem ativação manual.
   listas até o dono atualizar o link pelo painel (sem custo, com validação na
   hora e selo voltando sozinho). O painel mostra alerta destacado quando algum
   link do cliente cai e avisa o dono por e-mail na transição.
+- **Painel do anunciante + notificação de link quebrado (pedido nº 3):** quem
+  divulga tem conta e painel próprios com a lista dos grupos dele, cliques de
+  cada um, status do link e plano/vencimento, além de uma central de
+  **notificações** (sininho com contador de não lidas no menu). Quando um
+  visitante marca "O link não funcionou" **ou** a revalidação automática
+  detecta o link caído, o sistema notifica o anunciante **na hora**: grava o
+  aviso no painel (tabela `notifications`) e envia e-mail pro cadastro dele
+  pedindo um link de convite novo no WhatsApp e a atualização pelo painel.
+  Enquanto o aviso estiver aberto não repete (sem spam); ao atualizar o link
+  (validado na hora) ou a revalidação confirmar que voltou, o aviso é
+  resolvido sozinho e o selo volta pra "Link funcionando". No painel dá pra
+  marcar notificações como lidas (uma ou todas).
 - **Admin do dono:** bloqueados pela antifraude, denúncias, destaques
   ativos/vencendo, pagamentos e valores recebidos, visitas e cliques.
 

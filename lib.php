@@ -60,6 +60,13 @@ function db(): PDO {
         id $ai, group_id INTEGER NOT NULL, vote TEXT NOT NULL,
         voter_hash TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+    // Migracao pedido nº 3: notificacoes do anunciante (painel + e-mail) de link quebrado.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS notifications (
+        id $ai, user_id INTEGER NOT NULL, group_id INTEGER NOT NULL,
+        type TEXT NOT NULL DEFAULT 'link_broken', source TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL, body TEXT NOT NULL,
+        is_read INTEGER NOT NULL DEFAULT 0, resolved_at TEXT DEFAULT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
     return $pdo;
 }
 
@@ -139,8 +146,66 @@ function fetch_invite_meta(string $url): array {
         'link_status' => $probe['verdict'] === 'ok' ? 'ok' : 'unknown'];
 }
 
+// Pedido nº 3: NOTIFICA o anunciante na hora em que o link quebra —
+// aviso persistente dentro do painel (tabela notifications) + e-mail pro
+// cadastro dele, pedindo um link de convite novo no WhatsApp e a atualizacao
+// no painel. Anti-spam: enquanto houver uma notificacao de link quebrado
+// ABERTA (nao resolvida) pra este grupo, nao cria outra nem reenvia e-mail;
+// quando o link volta a funcionar, a notificacao e resolvida sozinha e um
+// problema novo volta a notificar normalmente.
+// $source: 'visitante' (alguem marcou "o link nao funcionou") ou
+// 'revalidacao' (a checagem automatica detectou o link caido).
+// Retorna true se criou notificacao nova (e enviou o e-mail) nesta chamada.
+function notify_owner_link_broken(array $g, string $source): bool {
+    $gid = (int)$g['id'];
+    $open = db()->prepare("SELECT id FROM notifications WHERE group_id=? AND type='link_broken' AND resolved_at IS NULL LIMIT 1");
+    $open->execute([$gid]);
+    if ($open->fetch()) return false; // ja avisado e ainda nao resolvido: nao repete
+    $st = db()->prepare("SELECT u.id, u.email, u.name FROM users u JOIN groups_whats gw ON gw.user_id=u.id WHERE gw.id=?");
+    $st->execute([$gid]);
+    $owner = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$owner) return false;
+    $panelUrl = (cfg()['site_url'] ?? 'https://achegrupo.store') . '/?p=painel';
+    if ($source === 'visitante') {
+        $title = 'Um visitante avisou: o link do seu grupo não funcionou';
+        $body = "Um visitante do AcheGrupo marcou \"o link não funcionou\" no grupo \"{$g['name']}\". "
+            . 'Confira o link de convite: se ele não estiver funcionando, gere um link de convite novo no WhatsApp e atualize sem custo no seu painel — o selo volta pra "Link funcionando" sozinho depois da validação.';
+    } else {
+        $title = 'O link do seu grupo caiu no AcheGrupo';
+        $body = "Detectamos que o link de convite do grupo \"{$g['name']}\" não está funcionando (revogado, expirado ou grupo lotado) e o grupo saiu das listas do AcheGrupo. "
+            . 'Gere um link de convite novo no WhatsApp e atualize sem custo no seu painel — o selo volta pra "Link funcionando" sozinho depois da validação.';
+    }
+    db()->prepare("INSERT INTO notifications (user_id, group_id, type, source, title, body) VALUES (?,?, 'link_broken', ?, ?, ?)")
+        ->execute([(int)$owner['id'], $gid, $source, $title, $body]);
+    notify_email($owner['email'], $title,
+        "Olá, {$owner['name']}!\n\n{$body}\n\nAtualize aqui: {$panelUrl}\n");
+    return true;
+}
+
+// Pedido nº 3: o link voltou a funcionar (revalidacao OK ou dono atualizou o
+// link pelo painel): da baixa sozinho nas notificacoes abertas do grupo.
+function resolve_link_notifications(int $groupId): void {
+    db()->prepare("UPDATE notifications SET resolved_at=?, is_read=1 WHERE group_id=? AND type='link_broken' AND resolved_at IS NULL")
+        ->execute([date('Y-m-d H:i:s'), $groupId]);
+}
+
+function unread_notifications_count(int $userId): int {
+    try {
+        $st = db()->prepare("SELECT COUNT(*) FROM notifications WHERE user_id=? AND is_read=0 AND resolved_at IS NULL");
+        $st->execute([$userId]);
+        return (int)$st->fetchColumn();
+    } catch (Throwable $e) { return 0; }
+}
+
+function user_notifications(int $userId, int $limit = 20): array {
+    $st = db()->prepare("SELECT n.*, g.name AS group_name FROM notifications n LEFT JOIN groups_whats g ON g.id=n.group_id WHERE n.user_id=? ORDER BY (n.resolved_at IS NULL) DESC, n.is_read ASC, n.created_at DESC LIMIT " . (int)$limit);
+    $st->execute([$userId]);
+    return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+
 // Pedido nº 2: revalida UM grupo agora e grava o resultado.
-// Transicao pra quebrado zera os votos "ok", marca desde quando caiu e avisa o dono por e-mail.
+// Transicao pra quebrado zera os votos "ok", marca desde quando caiu e
+// notifica o anunciante (pedido nº 3: painel + e-mail, uma vez por queda).
 function revalidate_group_link(array $g, bool $notifyOwner = true): string {
     $probe = probe_invite(trim($g['invite_url']));
     $verdict = $probe['verdict'];
@@ -151,20 +216,14 @@ function revalidate_group_link(array $g, bool $notifyOwner = true): string {
         return 'unknown';
     }
     if ($verdict === 'broken') {
-        $wasBroken = (($g['link_status'] ?? '') === 'broken');
         db()->prepare("UPDATE groups_whats SET link_status='broken', link_checked_at=?, link_down_since=COALESCE(link_down_since,?), link_reports_ok=0 WHERE id=?")
             ->execute([$now, $now, (int)$g['id']]);
-        if (!$wasBroken && $notifyOwner) {
-            $st = db()->prepare("SELECT u.email, u.name FROM users u JOIN groups_whats gw ON gw.user_id=u.id WHERE gw.id=?");
-            $st->execute([(int)$g['id']]);
-            $owner = $st->fetch(PDO::FETCH_ASSOC);
-            if ($owner) notify_email($owner['email'], 'O link do seu grupo caiu no AcheGrupo',
-                "Olá, {$owner['name']}!\n\nO link de convite do grupo \"{$g['name']}\" não está funcionando (revogado, expirado ou grupo lotado) e o grupo saiu das listas do AcheGrupo.\nGere um link de convite novo no WhatsApp e atualize sem custo no seu painel: " . (cfg()['site_url'] ?? 'https://achegrupo.store') . "/?p=painel\n");
-        }
+        if ($notifyOwner) notify_owner_link_broken($g, 'revalidacao');
         return 'broken';
     }
     db()->prepare("UPDATE groups_whats SET link_status='ok', link_checked_at=?, link_down_since=NULL, link_reports_broken=0 WHERE id=?")
         ->execute([$now, (int)$g['id']]);
+    resolve_link_notifications((int)$g['id']); // pedido nº 3: selo voltou, baixa a notificacao sozinha
     return 'ok';
 }
 
