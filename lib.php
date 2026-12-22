@@ -1210,6 +1210,16 @@ function notify_owner_group_status(array $g, string $status, string $reason = ''
 function vip_badge(bool $large = false): string {
     return '<span class="badge-vip' . ($large ? ' badge-vip-lg' : '') . '">' . icon_svg('star') . ' VIP</span>';
 }
+
+// Pedido nº 30: tag NOVO nas primeiras 24 horas do grupo no ar (grátis ou pago).
+function is_new_group(array $g): bool {
+    if (empty($g['created_at'])) return false;
+    $t = strtotime((string)$g['created_at']);
+    return $t !== false && $t <= time() && (time() - $t) < 86400;
+}
+function new_badge(): string {
+    return '<span class="badge-new">NOVO</span>';
+}
 // Pedido nº 4: ordenacao padrao das listas — quem PAGA vem sempre primeiro.
 // Usar como prefixo de ORDER BY em busca, categoria, Em Alta, Recentes e relacionados.
 function paid_first_order(string $then): string {
@@ -1231,11 +1241,14 @@ function group_card(array $g): string {
     
 $photo = $g['photo_url'] ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
     $paid = is_highlight($g);
+    $isNew = is_new_group($g);
     $imgSrc = !empty($g['banner_url']) ? $g['banner_url'] : $photo;
     $img = '<a class="card-photo" href="' . e(group_url($g)) . '"><img class="card-photo-img" loading="lazy" decoding="async" src="' . e($imgSrc) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '">'
-        . ($paid ? '<span class="vip-ribbon">' . icon_svg('star') . ' VIP</span>' : '') . '</a>';
+        . ($paid ? '<span class="vip-ribbon">' . icon_svg('star') . ' VIP</span>' : '')
+        . ($isNew ? '<span class="new-ribbon">NOVO</span>' : '') . '</a>';
     $badges = '<p class="link-line">' . link_badge($g, false)
         . ($paid ? vip_badge() . '<span class="badge-verified">' . icon_svg('check') . ' Verificado</span>' : '')
+        . ($isNew ? new_badge() : '')
         . '</p>';
     $stats = '<p class="meta card-stats">' . icon_svg('eye') . ' ' . number_format((int)($g['views'] ?? 0), 0, ',', '.') . ' visualizações · ' . (int)$g['clicks'] . ' cliques</p>';
     return '<article class="card card-v2' . ($paid ? ' card-vip' : '') . '">' . $img
