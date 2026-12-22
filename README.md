@@ -39,6 +39,16 @@ Sem atendimento, sem comprovante, sem ativação manual.
   (validado na hora) ou a revalidação confirmar que voltou, o aviso é
   resolvido sozinho e o selo volta pra "Link funcionando". No painel dá pra
   marcar notificações como lidas (uma ou todas).
+- **Visibilidade grátis x pago (pedido nº 4):** GRÁTIS entra só na lista da
+  categoria e nos Recentes, com cartão simples, depois dos pagos na busca e na
+  categoria, sem selo e com estatísticas básicas no painel. PAGO (Destaque):
+  faixa de Destaques na home, topo da categoria e da busca, selo dourado de
+  Destaque + selo de Verificado, cartão maior mostrando o banner na lista,
+  prioridade no Em Alta, presença nos "Grupos relacionados" das páginas de
+  outros grupos (pagos primeiro), estatísticas completas no painel e
+  prioridade na revalidação de link (a cada 6h, contra 24h do grátis). A home
+  e as primeiras posições são sempre de quem paga (`paid_first_order()` e
+  `group_card()`/`panel_stats_html()` em `lib.php`).
 - **Admin do dono:** bloqueados pela antifraude, denúncias, destaques
   ativos/vencendo, pagamentos e valores recebidos, visitas e cliques.
 

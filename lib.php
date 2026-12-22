@@ -227,8 +227,8 @@ function revalidate_group_link(array $g, bool $notifyOwner = true): string {
     return 'ok';
 }
 
-// Pedido nº 2: revalidacao periodica automatica.
-// Grupos em destaque sao revalidados a cada 6h; os demais, a cada 24h.
+// Pedido nº 2 + nº 4: revalidacao periodica automatica com PRIORIDADE pra quem paga.
+// Grupos em destaque sao revalidados a cada 6h e vem primeiro na fila; os gratis, a cada 24h.
 // Roda no cron (todos os vencidos) e, limitada, durante visitas normais do site.
 function revalidate_due_links(int $limit = 100): int {
     $now = time();
@@ -415,13 +415,57 @@ function current_user(): ?array {
 function is_highlight(array $g): bool {
     return !empty($g['highlight_until']) && strtotime($g['highlight_until']) > time();
 }
+// Pedido nº 4: ordenacao padrao das listas — quem PAGA vem sempre primeiro.
+// Usar como prefixo de ORDER BY em busca, categoria, Em Alta, Recentes e relacionados.
+function paid_first_order(string $then): string {
+    $now = date('Y-m-d H:i:s');
+    return "(highlight_until IS NOT NULL AND highlight_until > '$now') DESC, $then";
+}
+
+// Pedido nº 4: cartao DIFERENTE por plano.
+// PAGO (destaque ativo): cartao MAIOR, mostrando o banner na lista, com selo
+// dourado de Destaque + selo de Verificado.
+// GRATIS: cartao simples/compacto, sem banner na lista e sem nenhum selo.
 function group_card(array $g): string {
     $photo = $g['photo_url'] ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
-    $gold = is_highlight($g) ? '<span class="badge-gold">★ Destaque</span>' : '';
+    if (is_highlight($g)) {
+        $banner = !empty($g['banner_url'])
+            ? '<a href="?p=grupo&id=' . (int)$g['id'] . '"><img class="card-banner" src="' . e($g['banner_url']) . '" alt="Banner do grupo"></a>' : '';
+        return '<article class="card card-paid">' . $banner
+            . '<div class="card-paid-body"><a class="card-main" href="?p=grupo&id=' . (int)$g['id'] . '">'
+            . '<img class="avatar avatar-lg" src="' . e($photo) . '" alt="">'
+            . '<div class="card-info"><h3>' . e($g['name']) . '</h3>'
+            . '<p class="meta">' . e($g['category']) . ' · ' . (int)$g['clicks'] . ' cliques</p>'
+            . '<p class="link-line">' . link_badge($g, false)
+            . '<span class="badge-gold">★ Destaque</span><span class="badge-verified">✓ Verificado</span></p></div></a>'
+            . '<a class="btn-join" href="?p=entrar&id=' . (int)$g['id'] . '" rel="nofollow">Entrar</a></div></article>';
+    }
     return '<article class="card"><a class="card-main" href="?p=grupo&id=' . (int)$g['id'] . '">'
         . '<img class="avatar" src="' . e($photo) . '" alt="">'
         . '<div class="card-info"><h3>' . e($g['name']) . '</h3>'
         . '<p class="meta">' . e($g['category']) . ' · ' . (int)$g['clicks'] . ' cliques</p>'
-        . '<p class="link-line">' . link_badge($g, false) . $gold . '</p></div></a>'
+        . '<p class="link-line">' . link_badge($g, false) . '</p></div></a>'
         . '<a class="btn-join" href="?p=entrar&id=' . (int)$g['id'] . '" rel="nofollow">Entrar</a></article>';
+}
+
+// Pedido nº 4: estatisticas do painel por plano.
+// GRATIS = basicas (cliques, status do link, plano). PAGO = completas:
+// cliques, votos da comunidade no link, ultima verificacao, publicado em,
+// destaque ate/quando vence e prioridade de revalidacao (6h contra 24h).
+function panel_stats_html(array $g): string {
+    $basic = 'Cliques: ' . (int)$g['clicks'];
+    if (!is_highlight($g)) {
+        return '<span class="meta">' . $basic . ' · Estatísticas básicas (plano grátis)</span>';
+    }
+    $checked = !empty($g['link_checked_at']) ? date('d/m/Y H:i', strtotime($g['link_checked_at'])) : 'ainda não verificado';
+    $created = !empty($g['created_at']) ? date('d/m/Y', strtotime($g['created_at'])) : '—';
+    $until = date('d/m/Y H:i', strtotime($g['highlight_until']));
+    $daysLeft = max(0, (int)ceil((strtotime($g['highlight_until']) - time()) / 86400));
+    return '<span class="meta stats-full"><strong>Estatísticas completas (Destaque):</strong> '
+        . $basic
+        . ' · Avisos “link não funcionou”: ' . (int)($g['link_reports_broken'] ?? 0)
+        . ' · Confirmações “link funcionando”: ' . (int)($g['link_reports_ok'] ?? 0)
+        . '<br>Publicado em ' . $created . ' · Última verificação do link: ' . $checked
+        . ' · Revalidação prioritária (a cada 6h; grátis é a cada 24h)'
+        . '<br>Destaque até ' . $until . ' (' . $daysLeft . ' dia(s) restante(s))</span>';
 }

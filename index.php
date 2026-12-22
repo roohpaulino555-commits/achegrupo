@@ -64,14 +64,20 @@ if ($p === 'home') {
         return $h . '</div></section>';
     };
     if ($q !== '' || $cat !== '') {
-        $now = date('Y-m-d H:i:s');
-        $rows = fetch_groups($where, $params, "(highlight_until IS NOT NULL AND highlight_until > '$now') DESC, clicks DESC");
+        // Pedido nº 4: na busca e na categoria, pago sempre antes do gratis.
+        $rows = fetch_groups($where, $params, paid_first_order('clicks DESC, created_at DESC'));
         $body = $search . ($rows ? $list('Resultados', $rows) : '<section class="box"><p>Nenhum grupo encontrado aqui ainda. <a href="?p=cadastrar-grupo">Cadastre o seu grátis</a>.</p></section>');
     } else {
+        // Pedido nº 4: home e primeiras posicoes sao de quem paga.
+        // - Destaques: SO pagos (destaque ativo).
+        // - Em alta: pagos primeiro (prioridade), depois gratis por cliques.
+        // - Recentes: pagos primeiro, depois gratis por data — e a unica
+        //   secao da home, alem da categoria, onde o gratis aparece.
+        $now = date('Y-m-d H:i:s');
         $body = $search
-            . $list('★ Destaques', fetch_groups('is_adult=0 AND highlight_until IS NOT NULL', [], 'highlight_until DESC', 12))
-            . $list('Em alta', fetch_groups('is_adult=0', [], 'clicks DESC', 12))
-            . $list('Recentes', fetch_groups('is_adult=0', [], 'created_at DESC', 12));
+            . $list('★ Destaques', fetch_groups("is_adult=0 AND highlight_until IS NOT NULL AND highlight_until > '$now'", [], 'highlight_until DESC', 12))
+            . $list('Em alta', fetch_groups('is_adult=0', [], paid_first_order('clicks DESC'), 12))
+            . $list('Recentes', fetch_groups('is_adult=0', [], paid_first_order('created_at DESC'), 12));
         if (!str_contains($body, 'card')) $body .= '<section class="box"><p>Nenhum grupo publicado ainda. Seja o primeiro: <a href="?p=cadastrar-grupo">cadastre seu grupo grátis</a>.</p></section>';
     }
     layout('Grupos de WhatsApp', $body);
@@ -89,7 +95,7 @@ if ($p === 'grupo') {
     $g = $st->fetch(PDO::FETCH_ASSOC);
     if (!$g) { layout('Não encontrado', '<section class="box"><p>Grupo não encontrado.</p></section>'); exit; }
     if ($g['is_adult'] && empty($_SESSION['adult_ok'])) { header('Location: ?p=home&cat=' . urlencode('Adulto 18+')); exit; }
-    $gold = is_highlight($g) ? '<span class="badge-gold">★ Destaque até ' . e(date('d/m/Y', strtotime($g['highlight_until']))) . '</span>' : '';
+    $gold = is_highlight($g) ? '<span class="badge-gold">★ Destaque até ' . e(date('d/m/Y', strtotime($g['highlight_until']))) . '</span> <span class="badge-verified">✓ Verificado</span>' : '';
     $banner = !empty($g['banner_url']) ? '<img class="banner-top" src="' . e($g['banner_url']) . '" alt="Banner do grupo">' : '';
     $place = trim(($g['city'] ?? '') . (($g['city'] ?? '') && ($g['state'] ?? '') ? '/' : '') . ($g['state'] ?? ''));
     $rulesHtml = '';
@@ -116,6 +122,14 @@ if ($p === 'grupo') {
         . $vote
         . '<form method="post" action="?p=denunciar" class="report"><input type="hidden" name="id" value="' . (int)$g['id'] . '">'
         . '<input name="reason" required placeholder="Motivo da denúncia"><button class="btn-ghost">Denunciar</button></form></section>';
+    // Pedido nº 4: "Grupos relacionados" (mesma categoria) — pagos primeiro,
+    // com cartao maior/banner/selo; gratis so depois dos pagos.
+    $related = fetch_groups('category = ? AND id != ? AND is_adult = ?', [$g['category'], (int)$g['id'], (int)$g['is_adult']], paid_first_order('clicks DESC'), 6);
+    if ($related) {
+        $body .= '<section><h2>Grupos relacionados</h2><div class="grid">';
+        foreach ($related as $rg) $body .= group_card($rg);
+        $body .= '</div></section>';
+    }
     layout($g['name'], $body); exit;
 }
 
@@ -363,7 +377,11 @@ if ($p === 'painel') {
     $st = db()->prepare("SELECT * FROM groups_whats WHERE user_id=? ORDER BY created_at DESC");
     $st->execute([$u['id']]);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
-    $h = '<section class="box"><h1>Meu painel</h1><p class="meta">Gerencie seus grupos: links, cliques, status do link e plano/vencimento.</p>';
+    $h = '<section class="box"><h1>Meu painel</h1><p class="meta">Gerencie seus grupos: links, cliques, status do link e plano/vencimento.</p>'
+        // Pedido nº 4: beneficios claros de quem paga, visiveis no painel.
+        . '<div class="benefits-box"><h2>Grátis x Destaque</h2>'
+        . '<p><strong>Grátis:</strong> entra na categoria e nos Recentes, cartão simples, depois dos pagos na busca e na categoria, sem selo e com estatísticas básicas.</p>'
+        . '<p><strong>★ Destaque (pago):</strong> faixa de Destaques na home, topo da busca e da categoria, selo dourado de Destaque/Verificado, cartão maior com banner, prioridade no Em Alta e nos Grupos relacionados, estatísticas completas e revalidação prioritária do link.</p></div>';
     if (!empty($_SESSION['painel_flash'])) { $h .= '<p class="ok">' . e($_SESSION['painel_flash']) . '</p>'; unset($_SESSION['painel_flash']); }
     if (!empty($_SESSION['painel_err'])) { $h .= '<p class="err">' . e($_SESSION['painel_err']) . '</p>'; unset($_SESSION['painel_err']); }
     // Pedido nº 3: central de notificacoes do anunciante (link quebrado etc.).
@@ -400,11 +418,12 @@ if ($p === 'painel') {
             ? 'Plano: ★ Destaque ativo · Vencimento: ' . e(date('d/m/Y H:i', strtotime($g['highlight_until'])))
             : (!empty($g['highlight_until']) ? 'Plano: Grátis · Destaque vencido em ' . e(date('d/m/Y H:i', strtotime($g['highlight_until']))) : 'Plano: Grátis · sem destaque ativo');
         $downSince = (($g['link_status'] ?? '') === 'broken' && !empty($g['link_down_since'])) ? ' · caiu em ' . e(date('d/m/Y H:i', strtotime($g['link_down_since']))) : '';
-        $h .= '<div class="row" id="grupo-' . (int)$g['id'] . '"><div><strong>' . e($g['name']) . '</strong><br><span class="meta">' . e($g['category'])
-            . ' · Cliques: ' . (int)$g['clicks'] . ' · ' . e($g['status'])
+        $h .= '<div class="row" id="grupo-' . (int)$g['id'] . '"><div><strong>' . e($g['name']) . '</strong>'
+            . (is_highlight($g) ? ' <span class="badge-gold">★ Destaque</span> <span class="badge-verified">✓ Verificado</span>' : '')
+            . '<br><span class="meta">' . e($g['category'])
+            . ' · ' . e($g['status']) . '</span><br>' . panel_stats_html($g) . '<span class="meta">'
             . ($g['status'] === 'blocked' ? ' — ' . e($g['block_reason']) : '')
             . '<br>' . $planLine
-            . ((int)($g['link_reports_broken'] ?? 0) > 0 ? '<br>Avisos de visitantes de que o link não funcionou: ' . (int)$g['link_reports_broken'] : '')
             . '</span><br>Status do link: ' . link_badge($g, true) . $downSince
             . (($g['link_status'] ?? '') === 'broken' && $g['status'] === 'approved'
                 ? '<form method="post" action="?p=atualizar-link" class="update-link"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input name="invite_url" required placeholder="Novo link https://chat.whatsapp.com/..."><button class="btn-sm btn">Atualizar link (sem custo)</button></form>'
