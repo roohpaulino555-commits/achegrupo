@@ -332,3 +332,18 @@ body .card-v3{height:100%!important;min-height:0!important}
 body .card-v3 .card-info-box{flex:1!important}
 body .card-v3 .btn-join-card{margin-top:auto!important}
 body .card-vip-lg{grid-column:auto!important}
+
+/* Pedido nº 63: Perguntas frequentes em CAIXINHAS que expandem ao clicar.
+   Fechada mostra so a pergunta; clicou, abre a resposta; clicou de novo,
+   fecha (details/summary nativo, sem JavaScript). Pagina limpa e curta. */
+.faq-box{border:1px solid var(--line);border-radius:14px;background:#fff;margin:10px 0;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.04)}
+.faq-box[open]{border-color:#bfe8cd;background:#fbfefd}
+.faq-q{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 16px;font-weight:700;font-size:1rem;line-height:1.35;color:var(--ink);-webkit-tap-highlight-color:transparent}
+.faq-q::-webkit-details-marker{display:none}
+.faq-q::marker{content:""}
+.faq-q::after{content:"";flex:none;width:10px;height:10px;border-right:2.5px solid #0a7a42;border-bottom:2.5px solid #0a7a42;transform:rotate(45deg);transition:transform .18s ease;margin-right:4px}
+.faq-box[open] .faq-q::after{transform:rotate(225deg)}
+.faq-q:active{background:#e9fbf0}
+.faq-a{margin:0!important;padding:0 16px 16px;color:#44564c;line-height:1.6;border-top:1px solid #edf0ee;padding-top:12px}
+.faq-more{margin-top:14px!important}
+@media(max-width:560px){.faq-q{padding:14px 14px;font-size:.98rem}.faq-a{padding:0 14px 14px;padding-top:12px}}
