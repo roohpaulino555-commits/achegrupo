@@ -79,3 +79,15 @@ footer{max-width:980px;margin:30px auto;padding:16px;color:var(--muted);font-siz
 .benefits-box h2{margin:0 0 8px;font-size:1.05rem}
 .benefits-box p{margin:6px 0}
 .stats-full{display:block;margin-top:4px}
+/* Pedido nº 5: contagem regressiva do dia gratis */
+.free-countdown{font-weight:700;color:#075E54}
+.free-urgent{color:#b3261e;background:#fdeceb;border-radius:8px;padding:2px 6px;display:inline-block}
+.free-expired{color:#b3261e;background:#fdeceb;border-radius:8px;padding:2px 6px;display:inline-block}
+/* Agente de SEO: textos de valor, guias e FAQ */
+.seo-text{max-width:820px;text-align:left}
+.seo-text h2{margin:18px 0 8px}
+.seo-text h3{margin:14px 0 6px;font-size:1rem}
+.seo-text p{margin:8px 0}
+.seo-text ul{margin:8px 0 8px 18px}
+.seo-text li{margin:5px 0}
+img{max-width:100%}
