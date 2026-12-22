@@ -413,16 +413,23 @@ if ($p === 'termos') {
 // ---------- Conta ----------
 if ($p === 'entrar-conta') {
     $err = '';
+    // Pedido nº 51: quem veio do ?p=admin deslogado volta pro admin depois
+    // de entrar na CONTA — e a tela avisa que sao DUAS senhas diferentes
+    // (a da conta aqui; a do admin na tela seguinte). Era essa confusao,
+    // somada ao redirecionamento silencioso, que fazia a senha do admin
+    // "nao entrar": ela era digitada nesta tela, que e a da conta.
+    $nextAdmin = (($_GET['next'] ?? '') === 'admin' || ($_POST['next'] ?? '') === 'admin');
+    $destAfterLogin = $nextAdmin ? '?p=admin' : '?p=painel';
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (($_POST['mode'] ?? '') === 'register') {
             $hash = password_hash($_POST['password'] ?? '', PASSWORD_DEFAULT);
-            $isAdmin = (cfg()['admin_email'] && mb_strtolower(trim($_POST['email'])) === mb_strtolower(cfg()['admin_email'])) ? 1 : 0;
+            $isAdmin = mb_strtolower(trim($_POST['email'] ?? '')) === mb_strtolower(admin_email()) ? 1 : 0;
             try {
                 db()->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,?)")
                     ->execute([trim($_POST['name']), trim($_POST['email']), $hash, $isAdmin]);
                 session_regenerate_id(true); // pedido nº 35: sessao nova no cadastro
                 $_SESSION['uid'] = (int)db()->lastInsertId();
-                header('Location: ?p=painel'); exit;
+                header('Location: ' . $destAfterLogin); exit;
             } catch (Throwable $e) { $err = 'Este e-mail já tem conta. Faça login.'; }
         } else {
             // Pedido nº 35: trava anti forca-bruta (5 erros = 15 min).
@@ -435,19 +442,20 @@ if ($p === 'entrar-conta') {
                 if ($u && password_verify($_POST['password'] ?? '', $u['pass_hash'])) {
                     login_clear_fails($_POST['email'] ?? '');
                     session_regenerate_id(true); // pedido nº 35: sessao nova no login
-                    $_SESSION['uid'] = (int)$u['id']; header('Location: ?p=painel'); exit;
+                    $_SESSION['uid'] = (int)$u['id']; header('Location: ' . $destAfterLogin); exit;
                 }
                 login_register_fail($_POST['email'] ?? '');
                 $err = 'E-mail ou senha incorretos.';
             }
         }
     }
-    layout('Entrar — AcheGrupo', '<section class="box auth-box"><img class="auth-logo" src="' . e(site_base()) . '/assets/logo-achegrupo-empilhada.webp?v=50" alt="AcheGrupo" width="900" height="587"><h1>Entrar</h1><p class="meta">Entre para divulgar e gerenciar seus grupos.</p>' . ($err ? '<p class="err">' . e($err) . '</p>' : '') . '<form method="post"><label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha<input name="password" type="password" required placeholder="Senha" autocomplete="current-password"></label><button class="btn big">Entrar</button></form>' . '<div class="auth-create"><p><strong>Ainda não tem conta?</strong></p><p class="meta">Crie sua conta grátis para divulgar seu grupo.</p><a class="btn btn-create" href="?p=criar-conta">Criar conta</a></div></section>');
+    $adminNotice = $nextAdmin ? '<p class="ok"><strong>Você está entrando no admin do site.</strong> São duas senhas diferentes: <strong>esta tela pede a senha da sua CONTA</strong> (e-mail e senha do seu cadastro). Depois de entrar, o site pede a <strong>senha do ADMIN</strong> — não digite a senha do admin aqui.</p><p class="meta">Esqueceu a senha do admin? <a href="?p=admin&acao=esqueci">Redefina pelo seu e-mail</a> — o link chega no e-mail do dono e funciona mesmo sem estar logado.</p>' : '';
+    layout('Entrar — AcheGrupo', '<section class="box auth-box"><img class="auth-logo" src="' . e(site_base()) . '/assets/logo-achegrupo-empilhada.webp?v=50" alt="AcheGrupo" width="900" height="587"><h1>Entrar</h1><p class="meta">Entre para divulgar e gerenciar seus grupos.</p>' . $adminNotice . ($err ? '<p class="err">' . e($err) . '</p>' : '') . '<form method="post" action="?p=entrar-conta' . ($nextAdmin ? '&next=admin' : '') . '">' . ($nextAdmin ? '<input type="hidden" name="next" value="admin">' : '') . '<label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha da conta<input name="password" type="password" required placeholder="Senha da conta" autocomplete="current-password"></label><button class="btn big">Entrar</button></form>' . '<div class="auth-create"><p><strong>Ainda não tem conta?</strong></p><p class="meta">Crie sua conta grátis para divulgar seu grupo.</p><a class="btn btn-create" href="?p=criar-conta">Criar conta</a></div></section>');
     exit;
 }
 if ($p === 'sair') { session_destroy(); header('Location: ?p=home'); exit; }
 
-if($p==='criar-conta'){$err='';if($_SERVER['REQUEST_METHOD']==='POST'){$hash=password_hash($_POST['password']??'',PASSWORD_DEFAULT);$isAdmin=(cfg()['admin_email']&&mb_strtolower(trim($_POST['email']??''))===mb_strtolower(cfg()['admin_email']))?1:0;try{db()->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,?)")->execute([trim($_POST['name']??''),trim($_POST['email']??''),$hash,$isAdmin]);session_regenerate_id(true);$_SESSION['uid']=(int)db()->lastInsertId();header('Location: ?p=painel');exit;}catch(Throwable $e){$err='Este e-mail já tem conta. Faça login.';}}layout('Criar conta — AcheGrupo','<section class="box auth-box"><img class="auth-logo" src="' . e(site_base()) . '/assets/logo-achegrupo-empilhada.webp?v=50" alt="AcheGrupo" width="900" height="587"><h1>Criar conta grátis</h1>'.($err?'<p class="err">'.e($err).'</p>':'').'<form method="post"><label>Seu nome<input name="name" required placeholder="Seu nome" autocomplete="name"></label><label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha<input name="password" type="password" required placeholder="Senha" autocomplete="new-password"></label><button class="btn big">Criar conta</button></form><p class="meta auth-alt">Já tem conta? <a href="?p=entrar-conta">Entrar</a></p></section>');exit;}// ---------- Cadastro de grupo em 2 etapas + banner obrigatorio + antifraude ----------
+if($p==='criar-conta'){$err='';if($_SERVER['REQUEST_METHOD']==='POST'){$hash=password_hash($_POST['password']??'',PASSWORD_DEFAULT);$isAdmin=mb_strtolower(trim($_POST['email']??''))===mb_strtolower(admin_email())?1:0;try{db()->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,?)")->execute([trim($_POST['name']??''),trim($_POST['email']??''),$hash,$isAdmin]);session_regenerate_id(true);$_SESSION['uid']=(int)db()->lastInsertId();header('Location: ?p=painel');exit;}catch(Throwable $e){$err='Este e-mail já tem conta. Faça login.';}}layout('Criar conta — AcheGrupo','<section class="box auth-box"><img class="auth-logo" src="' . e(site_base()) . '/assets/logo-achegrupo-empilhada.webp?v=50" alt="AcheGrupo" width="900" height="587"><h1>Criar conta grátis</h1>'.($err?'<p class="err">'.e($err).'</p>':'').'<form method="post"><label>Seu nome<input name="name" required placeholder="Seu nome" autocomplete="name"></label><label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha<input name="password" type="password" required placeholder="Senha" autocomplete="new-password"></label><button class="btn big">Criar conta</button></form><p class="meta auth-alt">Já tem conta? <a href="?p=entrar-conta">Entrar</a></p></section>');exit;}// ---------- Cadastro de grupo em 2 etapas + banner obrigatorio + antifraude ----------
 if ($p === 'cadastrar-grupo') {
     $u = current_user();
     if (!$u) { header('Location: ?p=entrar-conta'); exit; }
@@ -841,68 +849,86 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 // ---------- Admin do dono (pedido nº 34: senha criada pelo dono) ----------
 if ($p === 'admin') {
     $acao = (string)($_GET['acao'] ?? '');
-    // Pedido nº 44 (URGENTE): porta do admin SO pro dono.
-    if ($acao === 'sair') { admin_session_end(); header('Location: ?p=home'); exit; }
-    if (!is_owner_user()) {
-        admin_session_end();
-        if (!current_user()) { header('Location: ?p=entrar-conta'); exit; }
-        http_response_code(403);
-        layout('Acesso negado', '<section class="box auth-box"><h1>Acesso negado</h1><p class="meta">Esta área é só do dono do site.</p><p class="meta"><a href="?p=home">Voltar pra página inicial</a></p></section>'); exit;
-    }
     $hash = admin_pass_hash();
     $csrfField = '<input type="hidden" name="admin_csrf" value="' . e(admin_csrf_token()) . '">';
 
-    // Sair do admin (encerra so a sessao do admin).
-    if ($acao === 'sair') { admin_session_end(); header('Location: ?p=home'); exit; }
-
-    // Redefinir a senha pelo link enviado pro e-mail do dono.
+    // Pedido nº 51 (URGENTE): RECUPERACAO ANTES da porta do dono.
+    // O "esqueci"/"redefinir" ficava DEPOIS da exigencia de estar logado
+    // como dono (nº 44): quem estava trancado pra fora abria o link do
+    // e-mail em outro navegador/aparelho, caia na tela de login da conta
+    // e o token se perdia — a recuperacao nao servia justamente quando
+    // era necessaria. Agora as duas acoes funcionam DESLOGADO: a seguranca
+    // e o token de uso unico (hash no banco, 1h) enviado SO pro e-mail do
+    // dono (admin_email). Sem o token do e-mail, nada muda.
     if ($acao === 'redefinir' && $hash !== '') {
         $token = (string)($_GET['token'] ?? ($_POST['token'] ?? ''));
         if (!admin_reset_token_valid($token)) {
-            layout('Admin', '<section class="box auth-box"><h1>Link inválido ou vencido</h1><p class="meta">Este link de redefinição não vale mais (vale por 1 hora e só pode ser usado uma vez). Peça um novo em "Esqueci minha senha" na tela de acesso ao admin.</p></section>'); exit;
+            layout('Admin', '<section class="box auth-box"><h1>Link inválido ou vencido</h1><p class="meta">Este link de redefinição não vale mais (vale por 1 hora e só pode ser usado uma vez). Peça um novo em "Esqueci minha senha" na tela de acesso ao admin.</p><p class="meta"><a href="?p=admin&acao=esqueci">Pedir um novo link</a></p></section>'); exit;
         }
         $err = '';
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!admin_csrf_ok()) $err = 'Sessão vencida. Recarregue a página e tente de novo.';
             else $err = admin_password_error((string)($_POST['password'] ?? ''), (string)($_POST['password2'] ?? ''));
             if (!$err) {
-                setting_set('admin_pass_hash', password_hash((string)$_POST['password'], PASSWORD_DEFAULT));
-                admin_clear_reset_token();
-                admin_clear_fails();
-                admin_session_start();
-                header('Location: ?p=admin'); exit;
+                $newPw = (string)$_POST['password'];
+                setting_set('admin_pass_hash', password_hash($newPw, PASSWORD_DEFAULT));
+                if (!admin_verify_stored($newPw)) {
+                    $err = 'Não foi possível gravar a nova senha. Tente de novo — nada foi alterado.';
+                } else {
+                    admin_clear_reset_token();
+                    admin_clear_fails(); // libera o bloqueio do admin (nº 51, item 2)
+                    login_clear_fails(admin_email()); // e a trava da conta neste aparelho
+                    admin_login_owner_user(); // o link do e-mail ja provou que e o dono
+                    admin_session_start();
+                    header('Location: ?p=admin'); exit;
+                }
             }
         }
         layout('Admin', '<section class="box auth-box"><h1>Redefinir a senha do admin</h1>'
+            . '<p class="meta">Crie a nova senha do admin. Depois de salvar, você já entra direto no admin.</p>'
             . ($err ? '<p class="err">' . e($err) . '</p>' : '')
             . '<form method="post" action="?p=admin&acao=redefinir">' . $csrfField
             . '<input type="hidden" name="token" value="' . e($token) . '">'
             . '<label>Nova senha<input name="password" type="password" required minlength="10" placeholder="Mínimo 10 caracteres, com letras e números" autocomplete="new-password"></label>'
             . '<label>Repita a nova senha<input name="password2" type="password" required minlength="10" autocomplete="new-password"></label>'
-            . '<button class="btn big">Salvar nova senha</button></form></section>'); exit;
+            . '<button class="btn big">Salvar nova senha e entrar</button></form></section>'); exit;
     }
-
-    // Pedir o link de redefinicao: so sai pro e-mail do dono (admin_email).
     if ($acao === 'esqueci' && $hash !== '') {
-        $sent = false;
-        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $sent = false; $mailFailed = false;
+        if ($_SERVER['REQUEST_METHOD'] === 'POST' && admin_csrf_ok()) {
             $sent = true;
             $emailIn = mb_strtolower(trim((string)($_POST['email'] ?? '')));
-            if (admin_csrf_ok() && $emailIn === mb_strtolower(admin_email())) {
+            if ($emailIn === mb_strtolower(admin_email())) {
                 $raw = admin_create_reset_token();
                 $link = site_base() . '/?p=admin&acao=redefinir&token=' . $raw;
-                notify_email(admin_email(), 'Redefinir a senha do admin — AcheGrupo',
+                $mailFailed = !notify_email(admin_email(), 'Redefinir a senha do admin — AcheGrupo',
                     "Olá!\n\nPediu pra redefinir a senha do admin do AcheGrupo? Abra o link abaixo (vale por 1 hora e só pode ser usado uma vez):\n\n{$link}\n\nSe não foi você, ignore este e-mail: sem esse link, ninguém redefine a senha.\n");
             }
         }
         layout('Admin', '<section class="box auth-box"><h1>Esqueci a senha do admin</h1>'
-            . ($sent ? '<p class="ok">Se o e-mail for o do dono do site, o link de redefinição foi enviado pra ele agora. Confira a caixa de entrada (e o spam) de ' . e(admin_email()) . '.</p>' : '')
-            . '<p class="meta">A redefinição só é enviada pro e-mail do dono do site. Sem o link recebido nesse e-mail, não tem como redefinir.</p>'
+            . ($mailFailed ? '<p class="err">O site não conseguiu enviar o e-mail agora. Tente de novo em alguns minutos.</p>' : '')
+            . ($sent && !$mailFailed ? '<p class="ok">Se o e-mail for o do dono do site, o link de redefinição foi enviado pra ele agora. Confira a caixa de entrada (e o spam) de ' . e(admin_email()) . '. O link vale por 1 hora e funciona mesmo sem estar logado.</p>' : '')
+            . '<p class="meta">A redefinição só é enviada pro e-mail do dono do site. Sem o link recebido nesse e-mail, não tem como redefinir — e a senha nunca é mostrada pra ninguém.</p>'
             . '<form method="post" action="?p=admin&acao=esqueci">' . $csrfField
             . '<label>E-mail do dono<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label>'
             . '<button class="btn big">Enviar link de redefinição</button></form>'
             . '<p class="meta auth-alt"><a href="?p=admin">Voltar pro acesso ao admin</a></p></section>'); exit;
     }
+
+    // Pedido nº 44 (URGENTE): porta do admin SO pro dono.
+    if ($acao === 'sair') { admin_session_end(); header('Location: ?p=home'); exit; }
+    if (!is_owner_user()) {
+        admin_session_end();
+        // Pedido nº 51: deslogado vai pro login da CONTA com o aviso das
+        // duas senhas e volta pro admin depois (antes ia seco pra tela de
+        // entrar, sem explicar nada).
+        if (!current_user()) { header('Location: ?p=entrar-conta&next=admin'); exit; }
+        http_response_code(403);
+        layout('Acesso negado', '<section class="box auth-box"><h1>Acesso negado</h1><p class="meta">Esta área é só do dono do site. Você está logado com outro e-mail (' . e((string)(current_user()['email'] ?? '')) . '); o admin só abre pra conta do dono (' . e(admin_email()) . ').</p><p class="meta"><a href="?p=home">Voltar pra página inicial</a></p></section>'); exit;
+    }
+
+    // Sair do admin (encerra so a sessao do admin).
+    if ($acao === 'sair') { admin_session_end(); header('Location: ?p=home'); exit; }
 
     // PRIMEIRO ACESSO: ainda nao existe senha — o dono cria a dele aqui.
     if ($hash === '') {
@@ -911,10 +937,17 @@ if ($p === 'admin') {
             if (!admin_csrf_ok()) $err = 'Sessão vencida. Recarregue a página e tente de novo.';
             else $err = admin_password_error((string)($_POST['password'] ?? ''), (string)($_POST['password2'] ?? ''));
             if (!$err) {
-                setting_set('admin_pass_hash', password_hash((string)$_POST['password'], PASSWORD_DEFAULT));
-                admin_clear_fails();
-                admin_session_start();
-                header('Location: ?p=admin'); exit;
+                $newPw = (string)$_POST['password'];
+                setting_set('admin_pass_hash', password_hash($newPw, PASSWORD_DEFAULT));
+                // Pedido nº 51: so entra se a senha gravada no banco conferir
+                // com a digitada (ida e volta) — nada de "criou mas nao entra".
+                if (!admin_verify_stored($newPw)) {
+                    $err = 'Não foi possível gravar a senha. Tente de novo — nada foi alterado.';
+                } else {
+                    admin_clear_fails();
+                    admin_session_start();
+                    header('Location: ?p=admin'); exit;
+                }
             }
         }
         layout('Admin', '<section class="box auth-box"><h1>Criar a senha do admin</h1>'
@@ -946,7 +979,7 @@ if ($p === 'admin') {
                 $err = 'Senha incorreta. Confira e tente de novo.';
             }
         }
-        layout('Admin', '<section class="box auth-box"><h1>Admin — AcheGrupo</h1><p class="meta">Área restrita ao dono do site. Digite a senha do admin pra entrar.</p>'
+        layout('Admin', '<section class="box auth-box"><h1>Admin — AcheGrupo</h1><p class="meta">Área restrita ao dono do site. Digite a <strong>senha do ADMIN</strong> pra entrar — é a senha que você criou pro painel (nº 34), diferente da senha da sua conta.</p>'
             . ($err ? '<p class="err">' . e($err) . '</p>' : '')
             . '<form method="post" action="?p=admin">' . $csrfField
             . '<label>Senha do admin<input name="password" type="password" required placeholder="Senha" autocomplete="current-password"></label>'
@@ -965,8 +998,11 @@ if ($p === 'admin') {
             $perr = admin_password_error((string)($_POST['password'] ?? ''), (string)($_POST['password2'] ?? ''));
             if ($perr) $passMsg = '<p class="err">' . e($perr) . ' Nada foi alterado.</p>';
             else {
-                setting_set('admin_pass_hash', password_hash((string)$_POST['password'], PASSWORD_DEFAULT));
-                $passMsg = '<p class="ok">Senha do admin alterada! Use a nova senha no próximo acesso.</p>';
+                $newPw = (string)$_POST['password'];
+                setting_set('admin_pass_hash', password_hash($newPw, PASSWORD_DEFAULT));
+                $passMsg = admin_verify_stored($newPw)
+                    ? '<p class="ok">Senha do admin alterada e conferida! Use a nova senha no próximo acesso.</p>'
+                    : '<p class="err">Não foi possível gravar a nova senha. Tente de novo.</p>';
             }
         }
     }

@@ -498,11 +498,12 @@ function process_image_upload(array $file, string $kind): array {
     return ['ok' => true, 'path' => 'uploads/' . $name];
 }
 
-function notify_email(string $to, string $subject, string $body): void {
-    if (!$to || !filter_var($to, FILTER_VALIDATE_EMAIL)) return;
-    @mail($to, $subject, $body, "From: no-reply@achegrupo.store\r\nContent-Type: text/plain; charset=UTF-8");
+function notify_email(string $to, string $subject, string $body): bool {
+    if (!$to || !filter_var($to, FILTER_VALIDATE_EMAIL)) return false;
+    $ok = @mail($to, $subject, $body, "From: no-reply@achegrupo.store\r\nContent-Type: text/plain; charset=UTF-8");
     $dir = __DIR__ . '/data'; if (!is_dir($dir)) mkdir($dir, 0775, true);
     @file_put_contents($dir . '/mail.log', date('c') . " TO:$to SUBJECT:$subject\n", FILE_APPEND);
+    return (bool)$ok;
 }
 
 function categories(): array {
@@ -655,6 +656,25 @@ function admin_register_fail(): void {
 function admin_clear_fails(): void {
     setting_set('admin_fail_count', '0');
     setting_set('admin_locked_until', '0');
+}
+// Pedido nº 51: confere a senha contra o hash LIDO DE NOVO do banco (ida e
+// volta completa). Se a gravacao falhar/truncar, a criacao/redefinicao NAO
+// finge sucesso: quem chamou mostra erro em vez de trancar o dono pra fora.
+function admin_verify_stored(string $pw): bool {
+    $h = admin_pass_hash();
+    return $h !== '' && password_verify($pw, $h);
+}
+// Pedido nº 51: depois de um reset valido pelo e-mail do dono, o link ja
+// provou que e o dono — entao o site ja deixa a CONTA dele logada (a mesma
+// do e-mail admin), pra ele cair direto na tela da senha do admin sem
+// depender do login da conta (que pode estar travado pela trava da conta).
+function admin_login_owner_user(): void {
+    try {
+        $st = db()->prepare("SELECT id FROM users WHERE LOWER(email) = LOWER(?)");
+        $st->execute([admin_email()]);
+        $id = $st->fetchColumn();
+        if ($id !== false) $_SESSION['uid'] = (int)$id;
+    } catch (Throwable $e) { /* sem conta ligada, o reset da senha do admin continua valendo */ }
 }
 function admin_session_ok(): bool {
     if (!is_owner_user()) return false;
