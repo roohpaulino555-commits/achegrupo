@@ -379,7 +379,7 @@ function guides(): array {
 function faq_home(): array {
  return [
   ['Como entrar em um grupo de WhatsApp pelo AcheGrupo?','Encontre o grupo pela busca ou pela categoria, toque em Entrar e confirme na tela do WhatsApp. O botão usa o link oficial de convite (chat.whatsapp.com) de cada grupo.'],
-  ['Divulgar meu grupo é grátis?','Sim. O cadastro é grátis e, aprovado na análise antifraude, o grupo fica no ar por 1 dia (24 horas). Para continuar no ar e aparecer em destaque, há planos de 7, 20 e 30 dias pagos pelo Mercado Pago, com ativação automática.'],
+  ['Divulgar meu grupo é grátis?','Sim. O cadastro é grátis e, aprovado na análise antifraude, o grupo fica no ar por 1 dia (24 horas). Para continuar no ar e aparecer em destaque, há planos de 7, 20 e 30 dias pagos pelo Mercado Pago, com ativação automática. E há a prorrogação expressa: +24 horas por R$ 2,90, a opção mais barata e rápida quando o prazo está acabando.'],
   ['Como sei se o link do grupo está funcionando?','Cada grupo mostra o selo Link funcionando com a data da última verificação. O site revalida os links periodicamente e a comunidade pode avisar na página do grupo quando um link falha.'],
   ['Quais grupos não são aceitos?','Grupos de casa de aposta são bloqueados, assim como golpe e spam. Conteúdo adulto só é aceito na área separada Adulto 18+, com confirmação de maioridade.'],
  ];
@@ -387,6 +387,28 @@ function faq_home(): array {
 
 function plans(): array {
     return [7 => 9.90, 20 => 19.90, 30 => 29.90];
+}
+
+// ---------- Pedido nº 8: prorrogacao expressa de +24 horas por R$ 2,90 ----------
+// Opcao mais barata e rapida, ao lado dos planos de 7/20/30 dias, oferecida
+// quando o prazo (gratis ou pago) esta acabando. NAO e um plano de destaque:
+// ela PRORROGA o prazo que o grupo ja tem — quem esta no dia gratis ganha
+// +24h de visibilidade gratis (free_expires_at); quem esta num plano pago
+// ganha +24h no vencimento do plano (highlight_until). Pagamento pelo
+// Mercado Pago, ativacao automatica pelo webhook (confirm_payment).
+// Nos pagamentos, a prorrogacao expressa e gravada com plan_days = 1
+// (os planos de verdade sao 7/20/30, entao nao ha ambiguidade).
+// Preco definido pelo dono em 2026-12-21; ele pode ajustar aqui.
+function express_days(): int { return 1; }
+function express_price(): float { return 2.90; }
+function is_express_days(int $days): bool { return $days === express_days(); }
+function express_label(): string {
+    return '⚡ Prorrogação expressa: +24 horas — R$ ' . number_format(express_price(), 2, ',', '.');
+}
+// Preco de qualquer opcao de checkout: dias de plano OU a prorrogacao expressa.
+function checkout_price(int $days): ?float {
+    if (is_express_days($days)) return express_price();
+    return plans()[$days] ?? null;
 }
 
 function bump(string $kind): void {
@@ -458,14 +480,14 @@ function process_free_expiry(int $limit = 100): int {
         if ($exp === null) continue;
         if ($exp > time() && ($exp - time()) <= 6 * 3600 && empty($g['free_warned_at'])) {
             if (notify_owner_free($g, 'free_expiring', 'Seu dia grátis no AcheGrupo está acabando',
-                'O dia grátis do grupo "' . $g['name'] . '" acaba em breve: ' . free_countdown_text($g) . ' (sai do ar em ' . date('d/m/Y H:i', $exp) . '). Depois disso ele some do site sozinho. Pra manter o grupo no ar, pague um plano de destaque (7, 20 ou 30 dias) pelo Mercado Pago no seu painel — a ativação é automática.')) {
+                'O dia grátis do grupo "' . $g['name'] . '" acaba em breve: ' . free_countdown_text($g) . ' (sai do ar em ' . date('d/m/Y H:i', $exp) . '). Depois disso ele some do site sozinho. Quer ficar mais tempo? A opção mais barata e rápida é a prorrogação expressa: +24 horas por R$ 2,90. Ou pague um plano de destaque (7, 20 ou 30 dias). Tudo pelo Mercado Pago no seu painel — a ativação é automática.')) {
                 db()->prepare("UPDATE groups_whats SET free_warned_at=? WHERE id=?")->execute([$now, (int)$g['id']]);
                 $n++;
             }
         }
         if ($exp <= time() && empty($g['free_expired_notified_at'])) {
             if (notify_owner_free($g, 'free_expired', 'Seu grupo saiu do ar no AcheGrupo',
-                'O dia grátis do grupo "' . $g['name'] . '" acabou em ' . date('d/m/Y H:i', $exp) . ' e ele saiu do ar (não aparece mais nas listas, na busca nem na página do grupo). Pra voltar e ficar no ar por mais dias, pague um plano de destaque (7, 20 ou 30 dias) pelo Mercado Pago no seu painel — a ativação é automática.')) {
+                'O dia grátis do grupo "' . $g['name'] . '" acabou em ' . date('d/m/Y H:i', $exp) . ' e ele saiu do ar (não aparece mais nas listas, na busca nem na página do grupo). Pra voltar já, use a prorrogação expressa: +24 horas por R$ 2,90, a opção mais barata e rápida. Ou pague um plano de destaque (7, 20 ou 30 dias). Tudo pelo Mercado Pago no seu painel — a ativação é automática.')) {
                 db()->prepare("UPDATE groups_whats SET free_expired_notified_at=? WHERE id=?")->execute([$now, (int)$g['id']]);
                 $n++;
             }
@@ -547,13 +569,39 @@ function confirm_payment(int $paymentRowId, string $mpPaymentId): void {
     if (!$row || $row['status'] === 'approved') return; // idempotente
     db()->prepare("UPDATE payments SET status='approved', mp_payment_id=?, paid_at=? WHERE id=?")
         ->execute([$mpPaymentId, date('Y-m-d H:i:s'), $paymentRowId]);
-    $days = (int)$row['plan_days'];
-    $st2 = db()->prepare("SELECT highlight_until FROM groups_whats WHERE id = ?");
-    $st2->execute([$row['group_id']]);
-    $cur = $st2->fetchColumn();
+    activate_paid_period((int)$row['group_id'], (int)$row['plan_days']);
+}
+
+// Aplica um pagamento aprovado ao prazo do grupo (separado do webhook pra
+// poder ser testado e reusado). Planos (7/20/30 dias): destaque ate
+// highlight_until, somando ao vencimento atual se ainda estiver ativo.
+// Prorrogacao expressa (pedido nº 8, plan_days = 1): +24h no prazo ATIVO —
+// se o grupo esta pago, soma no highlight_until; se esta no gratis (ou ja
+// saiu do ar), soma no free_expires_at a partir do maior entre o vencimento
+// gratis e agora, e limpa os avisos de vencimento do gratis pra poderem
+// disparar de novo no novo prazo. Sem virar destaque: so ganha tempo no ar.
+function activate_paid_period(int $groupId, int $days): void {
+    $st2 = db()->prepare("SELECT * FROM groups_whats WHERE id = ?");
+    $st2->execute([$groupId]);
+    $g = $st2->fetch(PDO::FETCH_ASSOC);
+    if (!$g) return;
+    if (is_express_days($days)) {
+        if (is_highlight($g)) {
+            $until = date('Y-m-d H:i:s', strtotime($g['highlight_until']) + 86400);
+            db()->prepare("UPDATE groups_whats SET highlight_until = ? WHERE id = ?")->execute([$until, $groupId]);
+            return;
+        }
+        $freeExp = free_expires_ts($g);
+        $base = ($freeExp !== null && $freeExp > time()) ? $freeExp : time();
+        $until = date('Y-m-d H:i:s', $base + 86400);
+        db()->prepare("UPDATE groups_whats SET free_expires_at = ?, free_warned_at = NULL, free_expired_notified_at = NULL WHERE id = ?")
+            ->execute([$until, $groupId]);
+        return;
+    }
+    $cur = $g['highlight_until'] ?? null;
     $base = ($cur && strtotime($cur) > time()) ? strtotime($cur) : time(); // renovacao soma ao vencimento atual
     $until = date('Y-m-d H:i:s', $base + $days * 86400);
-    db()->prepare("UPDATE groups_whats SET highlight_until = ? WHERE id = ?")->execute([$until, $row['group_id']]);
+    db()->prepare("UPDATE groups_whats SET highlight_until = ? WHERE id = ?")->execute([$until, $groupId]);
 }
 
 // ---------- Pedido nº 6: grupos garimpados (divulgacao gratuita) ----------

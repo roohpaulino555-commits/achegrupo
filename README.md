@@ -74,6 +74,16 @@ Sem atendimento, sem comprovante, sem ativação manual.
   forma oficial `chat.whatsapp.com/<código>` e o status do link é verificado
   na hora do cadastro. Como todo grátis (pedido nº 5), ficam no ar por 24h;
   permanência longa é de quem paga. Sem apostas, rifas, adulto ou renda fácil.
+- **Prorrogação expressa (pedido nº 8):** quando o prazo (grátis ou pago)
+  está acabando, o painel mostra a oferta "Quer que seu grupo fique mais
+  tempo?" com os cliques do grupo e a opção mais barata e rápida ao lado dos
+  planos de 7/20/30 dias: **+24 horas por R$ 2,90** (`express_price()` em
+  `lib.php`; nos pagamentos, `plan_days = 1`). Não é destaque: ela prorroga o
+  prazo ativo — soma +24h no `free_expires_at` de quem está no dia grátis
+  (ou já saiu do ar) e +24h no `highlight_until` de quem está num plano
+  pago (`activate_paid_period()`). Checkout do Mercado Pago com ativação
+  automática pelo webhook, igual aos planos; os avisos de dia grátis
+  acabando/saindo do ar também citam a prorrogação expressa.
 - **Admin do dono:** bloqueados pela antifraude, denúncias, destaques
   ativos/vencendo, pagamentos e valores recebidos, visitas e cliques.
 
