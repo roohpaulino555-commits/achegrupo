@@ -927,7 +927,7 @@ if ($p === 'admin') {
         $cfgIn['express']['active'] = isset($_POST['express_active']) ? 1 : 0;
         if (!$errs) {
             save_plans_config($cfgIn);
-            header('Location: ?p=admin&planos=ok');
+            header('Location: ?p=admin&aba=planos&planos=ok');
             exit;
         }
         $planMsg = '<p class="err">' . e(implode(' ', $errs)) . ' Nada foi salvo.</p>';
@@ -951,7 +951,7 @@ if ($p === 'admin') {
                     else { $ord = (int)(db()->query("SELECT COALESCE(MAX(sort_order),0) FROM home_banners")->fetchColumn() ?? 0) + 10; }
                     db()->prepare("INSERT INTO home_banners (image_url, link_url, title, sort_order, is_active) VALUES (?,?,?,?,?)")
                         ->execute([$up['path'], $link, mb_substr(trim((string)($_POST['banner_title'] ?? '')), 0, 120), $ord, isset($_POST['banner_active']) ? 1 : 0]);
-                    header('Location: ?p=admin&banners=ok'); exit;
+                    header('Location: ?p=admin&aba=banners&banners=ok'); exit;
                 }
             }
         } elseif (isset($_POST['banner_edit'])) {
@@ -973,7 +973,7 @@ if ($p === 'admin') {
                     $ord = ($ordIn !== '' && is_numeric($ordIn)) ? (int)$ordIn : (int)$brow['sort_order'];
                     db()->prepare("UPDATE home_banners SET image_url=?, link_url=?, title=?, sort_order=?, is_active=? WHERE id=?")
                         ->execute([$imgPath, $link, mb_substr(trim((string)($_POST['banner_title'] ?? '')), 0, 120), $ord, isset($_POST['banner_active']) ? 1 : 0, $bid]);
-                    header('Location: ?p=admin&banners=ok'); exit;
+                    header('Location: ?p=admin&aba=banners&banners=ok'); exit;
                 }
             }
         } elseif (isset($_POST['banner_delete'])) {
@@ -984,7 +984,7 @@ if ($p === 'admin') {
                 db()->prepare("DELETE FROM home_banners WHERE id=?")->execute([$bid]);
                 banner_delete_file((string)$brow['image_url']);
             }
-            header('Location: ?p=admin&banners=ok'); exit;
+            header('Location: ?p=admin&aba=banners&banners=ok'); exit;
         } elseif (isset($_POST['banner_move'])) {
             $bid = (int)($_POST['banner_id'] ?? 0);
             $dir = (($_POST['banner_move'] ?? '') === 'up') ? -1 : 1;
@@ -999,93 +999,184 @@ if ($p === 'admin') {
                     foreach ($allB as $i => $b) $upd->execute([($i + 1) * 10, (int)$b['id']]);
                 }
             }
-            header('Location: ?p=admin&banners=ok'); exit;
+            header('Location: ?p=admin&aba=banners&banners=ok'); exit;
         }
     }
     if (($_GET['banners'] ?? '') === 'ok') $bannerMsg = '<p class="ok">Banners salvos! A página inicial já está mostrando a mudança.</p>';
     if (($_GET['planos'] ?? '') === 'ok') $planMsg = '<p class="ok">Planos salvos! O site inteiro (páginas, painel do anunciante, ofertas e checkout do Mercado Pago) já está usando os valores novos.</p>';
+    // ===== Pedido nº 45: AREA ADMINISTRATIVA COMPLETA, em ABAS =====
+    $abaAdmin = (string)($_GET['aba'] ?? 'visao');
+    if (!in_array($abaAdmin, ['visao','analises','clientes','grupos','planos','banners','denuncias'], true)) $abaAdmin = 'visao';
+    $nowStr = date('Y-m-d H:i:s');
     $blocked = db()->query("SELECT * FROM groups_whats WHERE status='blocked' ORDER BY created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
+    $pendingGroups = db()->query("SELECT * FROM groups_whats WHERE status='pending' ORDER BY created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
     $reports = db()->query("SELECT r.*, g.name FROM reports r JOIN groups_whats g ON g.id=r.group_id ORDER BY r.created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
     $pays = db()->query("SELECT p.*, g.name FROM payments p JOIN groups_whats g ON g.id=p.group_id ORDER BY p.created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
     $stA = db()->prepare("SELECT * FROM groups_whats WHERE highlight_until IS NOT NULL AND highlight_until > ? ORDER BY highlight_until");
-    $stA->execute([date('Y-m-d H:i:s')]);
+    $stA->execute([$nowStr]);
     $active = $stA->fetchAll(PDO::FETCH_ASSOC);
     $totals = db()->query("SELECT kind, SUM(total) t FROM analytics GROUP BY kind")->fetchAll(PDO::FETCH_KEY_PAIR);
-    $revenue = db()->query("SELECT COALESCE(SUM(amount),0) FROM payments WHERE status='approved'")->fetchColumn();
-    $h = '<section class="box"><h1>Admin — AcheGrupo</h1>'
-        . '<p class="meta">Visitas: ' . (int)($totals['visit'] ?? 0) . ' · Cliques em Entrar: ' . (int)($totals['click'] ?? 0)
-        . ' · Recebido pelo Mercado Pago: R$ ' . number_format((float)$revenue, 2, ',', '.') . '</p>'
-        . $planMsg . $passMsg
-        // Pedido nº 34: seguranca da senha do admin (trocar + encerrar acesso).
-        . '<p class="meta"><a href="?p=admin&acao=sair">Encerrar acesso ao admin</a></p>'
-        . '<details><summary><strong>Trocar a senha do admin</strong></summary>'
-        . '<form method="post" action="?p=admin">' . $csrfField
-        . '<label>Senha atual<input name="current_password" type="password" required autocomplete="current-password"></label>'
-        . '<label>Nova senha<input name="password" type="password" required minlength="10" placeholder="Mínimo 10 caracteres, com letras e números" autocomplete="new-password"></label>'
-        . '<label>Repita a nova senha<input name="password2" type="password" required minlength="10" autocomplete="new-password"></label>'
-        . '<p><button class="btn" type="submit" name="change_admin_pass" value="1">Trocar senha</button></p></form></details>';
-    // Pedido nº 25: formulario dos planos configuraveis.
-    $pcfg = plans_config();
-    $planRows = '';
-    foreach (['plan1', 'plan2', 'plan3'] as $i => $k) {
-        $planRows .= '<p><strong>Plano ' . ($i + 1) . '</strong><br>'
-            . '<label>Duração (dias) <input type="number" name="' . $k . '_days" min="2" max="365" required value="' . (int)$pcfg[$k]['days'] . '"></label> '
-            . '<label>Preço (R$) <input type="text" name="' . $k . '_price" required value="' . number_format((float)$pcfg[$k]['price'], 2, ',', '.') . '"></label> '
-            . '<label><input type="checkbox" name="' . $k . '_active" value="1"' . (!empty($pcfg[$k]['active']) ? ' checked' : '') . '> Ativo (aparece e vende)</label></p>';
-    }
-    $planRows .= '<p><strong>Prorrogação expressa</strong><br>'
-        . '<label>Duração (horas) <input type="number" name="express_hours" min="1" max="720" required value="' . (int)$pcfg['express']['hours'] . '"></label> '
-        . '<label>Preço (R$) <input type="text" name="express_price" required value="' . number_format((float)$pcfg['express']['price'], 2, ',', '.') . '"></label> '
-        . '<label><input type="checkbox" name="express_active" value="1"' . (!empty($pcfg['express']['active']) ? ' checked' : '') . '> Ativa (aparece e vende)</label></p>';
-    $h .= '<h2>Planos de destaque (configuráveis)</h2>'
-        . '<p class="meta">Altere preço e duração de cada plano e ative/desative quando quiser. Salvou aqui, o site inteiro usa os valores novos na hora: páginas de planos, oferta de extensão, painel do anunciante e checkout do Mercado Pago. Sem preço fixo no código.</p>'
-        . '<form method="post" action="?p=admin">' . $planRows
-        . '<p><button class="btn" type="submit" name="save_plans" value="1">Salvar planos</button></p></form>';
-    // Pedido nº 32: gestao dos banners do carrossel da inicial.
-    $h .= '<h2>Banners da página inicial (carrossel)</h2>'
-        . '<p class="meta">Os banners aparecem num carrossel retangular (largo e baixo) embaixo das categorias da página inicial, antes dos grupos. Ele passa sozinho e a pessoa também passa com o dedo. Use pros seus avisos e anúncios: o link é opcional (só preencher quando o banner for um anúncio). Salvou aqui, muda na inicial na hora.</p>'
-        . $bannerMsg
-        . '<form method="post" action="?p=admin" enctype="multipart/form-data">' . $csrfField
-        . '<label>Imagem do banner (retangular, larga e baixa; recortada automaticamente em 1200×400)<input type="file" name="banner_image" accept="image/jpeg,image/png,image/webp" required></label>'
-        . '<label>Título do banner (opcional)<input name="banner_title" maxlength="120" placeholder="Ex.: Aviso importante"></label>'
-        . '<label>Link ao tocar no banner (opcional, só pra anúncio)<input name="banner_link" type="url" placeholder="https://..."></label>'
-        . '<label>Ordem (opcional; menor aparece primeiro)<input name="banner_order" type="number" step="1" placeholder="Vazio = depois dos atuais"></label>'
-        . '<label><input type="checkbox" name="banner_active" value="1" checked> Ativo (aparece na inicial)</label>'
-        . '<p><button class="btn" type="submit" name="banner_add" value="1">Adicionar banner</button></p></form>';
-    $allBanners = home_banners(false);
-    if (!$allBanners) $h .= '<p class="meta">Nenhum banner cadastrado ainda. Sem banner, o carrossel não aparece na inicial.</p>';
-    foreach ($allBanners as $b) {
-        $bid = (int)$b['id'];
-        $h .= '<div class="banner-admin-item"><img class="banner-admin-thumb" src="' . e(site_base() . '/' . ltrim((string)$b['image_url'], '/')) . '" alt="' . e((string)$b['title']) . '">'
-            . '<p class="meta">Banner #' . $bid . ' · Ordem: ' . (int)$b['sort_order'] . ' · ' . (!empty($b['is_active']) ? 'Ativo' : 'Desativado (não aparece)') . ((string)$b['link_url'] !== '' ? ' · Link: ' . e((string)$b['link_url']) : ' · Sem link') . '</p>'
-            . '<form method="post" action="?p=admin" enctype="multipart/form-data">' . $csrfField
-            . '<input type="hidden" name="banner_id" value="' . $bid . '">'
-            . '<label>Trocar a imagem (opcional; sem escolher, mantém a atual)<input type="file" name="banner_image" accept="image/jpeg,image/png,image/webp"></label>'
-            . '<label>Título do banner<input name="banner_title" maxlength="120" value="' . e((string)$b['title']) . '"></label>'
-            . '<label>Link ao tocar (opcional)<input name="banner_link" type="url" value="' . e((string)$b['link_url']) . '" placeholder="https://..."></label>'
-            . '<label>Ordem<input name="banner_order" type="number" step="1" value="' . (int)$b['sort_order'] . '"></label>'
-            . '<label><input type="checkbox" name="banner_active" value="1"' . (!empty($b['is_active']) ? ' checked' : '') . '> Ativo (aparece na inicial)</label>'
-            . '<p><button class="btn" type="submit" name="banner_edit" value="1">Salvar alterações</button></p></form>'
+    $revenue = (float)db()->query("SELECT COALESCE(SUM(amount),0) FROM payments WHERE status='approved'")->fetchColumn();
+    $totalGroups = (int)db()->query("SELECT COUNT(*) FROM groups_whats")->fetchColumn();
+    $totalClients = (int)db()->query("SELECT COUNT(*) FROM users")->fetchColumn();
+    $groupClicks = (int)db()->query("SELECT COALESCE(SUM(clicks),0) FROM groups_whats")->fetchColumn();
+    $groupViews = (int)db()->query("SELECT COALESCE(SUM(views),0) FROM groups_whats")->fetchColumn();
+    $groupImpressions = 0;
+    try { $groupImpressions = (int)db()->query("SELECT COALESCE(SUM(impressions),0) FROM groups_whats")->fetchColumn(); } catch (Throwable $e) {}
+    $allApproved = db()->query("SELECT * FROM groups_whats WHERE status='approved' ORDER BY created_at DESC")->fetchAll(PDO::FETCH_ASSOC);
+    $onAir = 0; foreach ($allApproved as $gg) { if (!is_expired_group($gg)) $onAir++; }
+    // Plano atual de um grupo (pro Clientes e pros Grupos): destaque pago,
+    // garimpado fixo, gratis 24h ou vencido/sem plano.
+    $planLabel = function (array $g) use ($nowStr): array {
+        if (!empty($g['highlight_until']) && strtotime((string)$g['highlight_until']) > time()) {
+            $stP = db()->prepare("SELECT plan_days, plan_hours FROM payments WHERE group_id=? AND status='approved' ORDER BY id DESC LIMIT 1");
+            $stP->execute([(int)$g['id']]); $pay = $stP->fetch(PDO::FETCH_ASSOC);
+            $lbl = 'Destaque pago';
+            if ($pay) $lbl = is_express_days((int)$pay['plan_days']) ? ('Expressa +' . (int)($pay['plan_hours'] ?? express_hours()) . 'h') : ((int)$pay['plan_days'] . ' dias');
+            return [$lbl, 'Até ' . date('d/m/Y H:i', strtotime((string)$g['highlight_until']))];
+        }
+        if (($g['source'] ?? '') === 'garimpado') return ['Garimpado (fixo)', 'Sem vencimento'];
+        $fe = free_expires_ts($g);
+        if ($fe && $fe > time()) return ['Grátis 24h', 'Até ' . date('d/m/Y H:i', $fe)];
+        return ['Sem plano ativo', $fe ? ('Venceu ' . date('d/m/Y H:i', $fe)) : '—'];
+    };
+    $adminTabs = [['visao','Visão geral'],['analises','Análises'],['clientes','Clientes'],['grupos','Grupos'],['planos','Planos'],['banners','Banners'],['denuncias','Denúncias' . ($reports ? ' (' . count($reports) . ')' : '')]];
+    $tabsHtml = '<nav class="panel-tabs admin-tabs">';
+    foreach ($adminTabs as $t) $tabsHtml .= '<a href="?p=admin&aba=' . $t[0] . '"' . ($abaAdmin === $t[0] ? ' class="on"' : '') . '>' . e($t[1]) . '</a>';
+    $tabsHtml .= '</nav>';
+    $h = '<section class="box"><style>.admin-tabs{position:sticky;top:0;background:#fff;padding:8px 0;z-index:5}.admin-table{width:100%;border-collapse:collapse;font-size:.9rem}.admin-table th,.admin-table td{padding:8px 6px;border-bottom:1px solid #edf0ee;text-align:left;vertical-align:top}.admin-wrap{overflow-x:auto;max-width:100%}.client-card{border:1px solid #e2e8e5;border-radius:14px;padding:14px;margin:12px 0}.client-card h3{margin:0 0 4px}</style>'
+        . '<h1>Admin — AcheGrupo</h1>'
+        . '<p class="meta">Área do dono: tudo do site organizado nas abas abaixo. <a href="?p=admin&acao=sair">Encerrar acesso ao admin</a></p>'
+        . $tabsHtml . $planMsg . $passMsg;
+    if ($abaAdmin === 'visao') {
+        $h .= '<h2>Visão geral</h2><div class="stat-cards">'
+            . '<div class="stat-card"><strong>' . $onAir . '</strong><span>Grupos no ar</span></div>'
+            . '<div class="stat-card"><strong>' . $totalGroups . '</strong><span>Grupos no total</span></div>'
+            . '<div class="stat-card"><strong>' . $totalClients . '</strong><span>Clientes cadastrados</span></div>'
+            . '<div class="stat-card"><strong>' . (int)($totals['visit'] ?? 0) . '</strong><span>Visitas</span></div>'
+            . '<div class="stat-card"><strong>' . (int)($totals['click'] ?? 0) . '</strong><span>Cliques em Entrar</span></div>'
+            . '<div class="stat-card"><strong>' . count($active) . '</strong><span>Destaques ativos</span></div>'
+            . '<div class="stat-card"><strong>R$ ' . number_format($revenue, 2, ',', '.') . '</strong><span>Recebido (Mercado Pago)</span></div>'
+            . '<div class="stat-card"><strong>' . count($blocked) . '</strong><span>Bloqueados antifraude</span></div>'
+            . '<div class="stat-card"><strong>' . count($reports) . '</strong><span>Denúncias recebidas</span></div></div>'
+            . '<h2>Destaques ativos / vencendo</h2>';
+        foreach ($active as $g) $h .= '<p>' . e($g['name']) . ' — até ' . e(date('d/m/Y H:i', strtotime($g['highlight_until']))) . '</p>';
+        if (!$active) $h .= '<p class="meta">Nenhum destaque ativo.</p>';
+        $h .= '<h2>Últimos pagamentos</h2>';
+        foreach (array_slice($pays, 0, 10) as $pay) $h .= '<p>#' . (int)$pay['id'] . ' ' . e($pay['name']) . ' — ' . (is_express_days((int)$pay['plan_days']) ? 'Prorrogação expressa +' . (int)($pay['plan_hours'] ?? express_hours()) . 'h' : (int)$pay['plan_days'] . ' dias') . ' · R$ ' . number_format((float)$pay['amount'], 2, ',', '.') . ' · ' . e($pay['status']) . '</p>';
+        if (!$pays) $h .= '<p class="meta">Nenhum pagamento ainda.</p>';
+        $h .= '<details><summary><strong>Trocar a senha do admin</strong></summary>'
             . '<form method="post" action="?p=admin">' . $csrfField
-            . '<input type="hidden" name="banner_id" value="' . $bid . '">'
-            . '<button class="btn-ghost" type="submit" name="banner_move" value="up">↑ Subir na ordem</button> '
-            . '<button class="btn-ghost" type="submit" name="banner_move" value="down">↓ Descer na ordem</button></form>'
-            . '<form method="post" action="?p=admin" onsubmit="return confirm(\'Apagar este banner? Ele some da página inicial na hora.\')">' . $csrfField
-            . '<input type="hidden" name="banner_id" value="' . $bid . '">'
-            . '<p><button class="btn-ghost" type="submit" name="banner_delete" value="1">Apagar banner</button></p></form></div>';
+            . '<label>Senha atual<input name="current_password" type="password" required autocomplete="current-password"></label>'
+            . '<label>Nova senha<input name="password" type="password" required minlength="10" placeholder="Mínimo 10 caracteres, com letras e números" autocomplete="new-password"></label>'
+            . '<label>Repita a nova senha<input name="password2" type="password" required minlength="10" autocomplete="new-password"></label>'
+            . '<p><button class="btn" type="submit" name="change_admin_pass" value="1">Trocar senha</button></p></form></details>';
+    } elseif ($abaAdmin === 'analises') {
+        $daily = db()->query("SELECT day, kind, total FROM analytics ORDER BY day DESC LIMIT 60")->fetchAll(PDO::FETCH_ASSOC);
+        $byDay = []; foreach ($daily as $d) $byDay[$d['day']][$d['kind']] = (int)$d['total'];
+        $topViews = db()->query("SELECT name, views, clicks, impressions FROM groups_whats ORDER BY views DESC, clicks DESC LIMIT 10")->fetchAll(PDO::FETCH_ASSOC);
+        $topClicks = db()->query("SELECT name, views, clicks, impressions FROM groups_whats ORDER BY clicks DESC, views DESC LIMIT 10")->fetchAll(PDO::FETCH_ASSOC);
+        $conv = ((int)($totals['visit'] ?? 0) > 0) ? number_format(100 * (int)($totals['click'] ?? 0) / max(1, (int)$totals['visit']), 1, ',', '.') . '%' : '—';
+        $h .= '<h2>Análises</h2><div class="stat-cards">'
+            . '<div class="stat-card"><strong>' . (int)($totals['visit'] ?? 0) . '</strong><span>Visitas ao site</span></div>'
+            . '<div class="stat-card"><strong>' . (int)($totals['click'] ?? 0) . '</strong><span>Cliques em Entrar</span></div>'
+            . '<div class="stat-card"><strong>' . $groupViews . '</strong><span>Visualizações de grupos</span></div>'
+            . '<div class="stat-card"><strong>' . $groupImpressions . '</strong><span>Impressões de cartões</span></div>'
+            . '<div class="stat-card"><strong>' . $groupClicks . '</strong><span>Cliques somados dos grupos</span></div>'
+            . '<div class="stat-card"><strong>' . $conv . '</strong><span>Cliques / visitas</span></div></div>'
+            . '<h2>Visitas e cliques por dia (últimos dias)</h2><div class="admin-wrap"><table class="admin-table"><tr><th>Dia</th><th>Visitas</th><th>Cliques</th></tr>';
+        foreach ($byDay as $day => $kinds) $h .= '<tr><td>' . e(date('d/m/Y', strtotime((string)$day))) . '</td><td>' . (int)($kinds['visit'] ?? 0) . '</td><td>' . (int)($kinds['click'] ?? 0) . '</td></tr>';
+        if (!$byDay) $h .= '<tr><td colspan="3">Nenhum dado de visitas/cliques ainda.</td></tr>';
+        $h .= '</table></div><h2>Grupos mais vistos</h2><div class="admin-wrap"><table class="admin-table"><tr><th>Grupo</th><th>Vistas</th><th>Cliques</th><th>Impressões</th></tr>';
+        foreach ($topViews as $g) $h .= '<tr><td>' . e($g['name']) . '</td><td>' . (int)$g['views'] . '</td><td>' . (int)$g['clicks'] . '</td><td>' . (int)($g['impressions'] ?? 0) . '</td></tr>';
+        if (!$topViews) $h .= '<tr><td colspan="4">Nenhum grupo ainda.</td></tr>';
+        $h .= '</table></div><h2>Grupos mais clicados</h2><div class="admin-wrap"><table class="admin-table"><tr><th>Grupo</th><th>Cliques</th><th>Vistas</th><th>Impressões</th></tr>';
+        foreach ($topClicks as $g) $h .= '<tr><td>' . e($g['name']) . '</td><td>' . (int)$g['clicks'] . '</td><td>' . (int)$g['views'] . '</td><td>' . (int)($g['impressions'] ?? 0) . '</td></tr>';
+        if (!$topClicks) $h .= '<tr><td colspan="4">Nenhum grupo ainda.</td></tr>';
+        $h .= '</table></div><p class="meta">Desempenho financeiro: recebido pelo Mercado Pago R$ ' . number_format($revenue, 2, ',', '.') . ' (pagamentos aprovados). Detalhes na aba Planos e na Visão geral.</p>';
+    } elseif ($abaAdmin === 'clientes') {
+        $clients = db()->query("SELECT * FROM users ORDER BY created_at DESC LIMIT 300")->fetchAll(PDO::FETCH_ASSOC);
+        $h .= '<h2>Clientes</h2><p class="meta">' . count($clients) . ' conta(s) cadastrada(s). Em cada cliente: os grupos dele e o plano de cada grupo (grátis, destaque de 7/20/30 dias ou expressa, com vencimento).</p>';
+        if (!$clients) $h .= '<p class="meta">Nenhum cliente cadastrado ainda.</p>';
+        foreach ($clients as $c) {
+            $stC = db()->prepare("SELECT * FROM groups_whats WHERE user_id=? ORDER BY created_at DESC");
+            $stC->execute([(int)$c['id']]); $cGroups = $stC->fetchAll(PDO::FETCH_ASSOC);
+            $cClicks = 0; foreach ($cGroups as $cg) $cClicks += (int)$cg['clicks'];
+            $h .= '<div class="client-card"><h3>' . e((string)$c['name']) . '</h3>'
+                . '<p class="meta">' . e((string)$c['email']) . ' · Cadastro: ' . e(date('d/m/Y H:i', strtotime((string)$c['created_at']))) . ' · ' . count($cGroups) . ' grupo(s) · ' . $cClicks . ' clique(s)</p>';
+            if (!$cGroups) $h .= '<p class="meta">Nenhum grupo cadastrado.</p>';
+            foreach ($cGroups as $cg) { [$pl, $pv] = $planLabel($cg); $h .= '<p><strong>' . e($cg['name']) . '</strong> · ' . e($cg['category']) . ' · Status: ' . e($cg['status']) . ' · Plano: <strong>' . e($pl) . '</strong> · ' . e($pv) . ' · ' . (int)$cg['clicks'] . ' cliques</p>'; }
+            $h .= '</div>';
+        }
+    } elseif ($abaAdmin === 'grupos') {
+        $allGroups = db()->query("SELECT g.*, u.name AS owner_name, u.email AS owner_email FROM groups_whats g LEFT JOIN users u ON u.id=g.user_id ORDER BY g.created_at DESC LIMIT 300")->fetchAll(PDO::FETCH_ASSOC);
+        $h .= '<h2>Grupos</h2><p class="meta">Todos os grupos do site, com dono, status, plano e vencimento.</p><div class="admin-wrap"><table class="admin-table"><tr><th>Grupo</th><th>Dono</th><th>Categoria</th><th>Status</th><th>Plano</th><th>Vencimento</th><th>Cliques/Vistas</th><th>Link</th></tr>';
+        foreach ($allGroups as $g) { [$pl, $pv] = $planLabel($g); $h .= '<tr><td><strong>' . e($g['name']) . '</strong></td><td>' . e((string)($g['owner_name'] ?? '')) . '<br>' . e((string)($g['owner_email'] ?? '')) . '</td><td>' . e($g['category']) . '</td><td>' . e($g['status']) . (($g['source'] ?? '') === 'garimpado' ? ' · garimpado' : '') . '</td><td>' . e($pl) . '</td><td>' . e($pv) . '</td><td>' . (int)$g['clicks'] . ' / ' . (int)$g['views'] . '</td><td>' . e((string)($g['link_status'] ?? 'unknown')) . '</td></tr>'; }
+        if (!$allGroups) $h .= '<tr><td colspan="8">Nenhum grupo ainda.</td></tr>';
+        $h .= '</table></div><h2>Fila da antifraude / moderação — bloqueados</h2>';
+        foreach ($blocked as $g) $h .= '<p>' . e($g['name']) . ' — ' . e($g['block_reason']) . '</p>';
+        if (!$blocked) $h .= '<p class="meta">Nenhum bloqueio.</p>';
+        $h .= '<h2>Aguardando análise (pendentes)</h2>';
+        foreach ($pendingGroups as $g) $h .= '<p>' . e($g['name']) . ' — ' . e($g['category']) . ' · cadastrado em ' . e(date('d/m/Y H:i', strtotime((string)$g['created_at']))) . '</p>';
+        if (!$pendingGroups) $h .= '<p class="meta">Nenhum grupo pendente.</p>';
+    } elseif ($abaAdmin === 'planos') {
+        $pcfg = plans_config();
+        $planRows = '';
+        foreach (['plan1', 'plan2', 'plan3'] as $i => $k) {
+            $planRows .= '<p><strong>Plano ' . ($i + 1) . '</strong><br>'
+                . '<label>Duração (dias) <input type="number" name="' . $k . '_days" min="2" max="365" required value="' . (int)$pcfg[$k]['days'] . '"></label> '
+                . '<label>Preço (R$) <input type="text" name="' . $k . '_price" required value="' . number_format((float)$pcfg[$k]['price'], 2, ',', '.') . '"></label> '
+                . '<label><input type="checkbox" name="' . $k . '_active" value="1"' . (!empty($pcfg[$k]['active']) ? ' checked' : '') . '> Ativo (aparece e vende)</label></p>';
+        }
+        $planRows .= '<p><strong>Prorrogação expressa</strong><br>'
+            . '<label>Duração (horas) <input type="number" name="express_hours" min="1" max="720" required value="' . (int)$pcfg['express']['hours'] . '"></label> '
+            . '<label>Preço (R$) <input type="text" name="express_price" required value="' . number_format((float)$pcfg['express']['price'], 2, ',', '.') . '"></label> '
+            . '<label><input type="checkbox" name="express_active" value="1"' . (!empty($pcfg['express']['active']) ? ' checked' : '') . '> Ativa (aparece e vende)</label></p>';
+        $h .= '<h2>Planos de destaque (configuráveis)</h2>'
+            . '<p class="meta">Altere preço e duração de cada plano e ative/desative quando quiser. Salvou aqui, o site inteiro usa os valores novos na hora: páginas de planos, oferta de extensão, painel do anunciante e checkout do Mercado Pago. Sem preço fixo no código.</p>'
+            . '<form method="post" action="?p=admin&aba=planos">' . $csrfField . $planRows
+            . '<p><button class="btn" type="submit" name="save_plans" value="1">Salvar planos</button></p></form>'
+            . '<h2>Pagamentos recebidos</h2>';
+        foreach ($pays as $pay) $h .= '<p>#' . (int)$pay['id'] . ' ' . e($pay['name']) . ' — ' . (is_express_days((int)$pay['plan_days']) ? 'Prorrogação expressa +' . (int)($pay['plan_hours'] ?? express_hours()) . 'h' : (int)$pay['plan_days'] . ' dias') . ' · R$ ' . number_format((float)$pay['amount'], 2, ',', '.') . ' · ' . e($pay['status']) . '</p>';
+        if (!$pays) $h .= '<p class="meta">Nenhum pagamento ainda.</p>';
+    } elseif ($abaAdmin === 'banners') {
+        $h .= '<h2>Banners da página inicial (carrossel)</h2>'
+            . '<p class="meta">Os banners aparecem num carrossel retangular (largo e baixo) embaixo das categorias da página inicial, antes dos grupos. Ele passa sozinho e a pessoa também passa com o dedo. Use pros seus avisos e anúncios: o link é opcional (só preencher quando o banner for um anúncio). Salvou aqui, muda na inicial na hora.</p>'
+            . $bannerMsg
+            . '<form method="post" action="?p=admin&aba=banners" enctype="multipart/form-data">' . $csrfField
+            . '<label>Imagem do banner (retangular, larga e baixa; recortada automaticamente em 1200×400)<input type="file" name="banner_image" accept="image/jpeg,image/png,image/webp" required></label>'
+            . '<label>Título do banner (opcional)<input name="banner_title" maxlength="120" placeholder="Ex.: Aviso importante"></label>'
+            . '<label>Link ao tocar no banner (opcional, só pra anúncio)<input name="banner_link" type="url" placeholder="https://..."></label>'
+            . '<label>Ordem (opcional; menor aparece primeiro)<input name="banner_order" type="number" step="1" placeholder="Vazio = depois dos atuais"></label>'
+            . '<label><input type="checkbox" name="banner_active" value="1" checked> Ativo (aparece na inicial)</label>'
+            . '<p><button class="btn" type="submit" name="banner_add" value="1">Adicionar banner</button></p></form>';
+        $allBanners = home_banners(false);
+        if (!$allBanners) $h .= '<p class="meta">Nenhum banner cadastrado ainda. Sem banner, o carrossel não aparece na inicial.</p>';
+        foreach ($allBanners as $b) {
+            $bid = (int)$b['id'];
+            $h .= '<div class="banner-admin-item"><img class="banner-admin-thumb" src="' . e(site_base() . '/' . ltrim((string)$b['image_url'], '/')) . '" alt="' . e((string)$b['title']) . '">'
+                . '<p class="meta">Banner #' . $bid . ' · Ordem: ' . (int)$b['sort_order'] . ' · ' . (!empty($b['is_active']) ? 'Ativo' : 'Desativado (não aparece)') . ((string)$b['link_url'] !== '' ? ' · Link: ' . e((string)$b['link_url']) : ' · Sem link') . '</p>'
+                . '<form method="post" action="?p=admin&aba=banners" enctype="multipart/form-data">' . $csrfField
+                . '<input type="hidden" name="banner_id" value="' . $bid . '">'
+                . '<label>Trocar a imagem (opcional; sem escolher, mantém a atual)<input type="file" name="banner_image" accept="image/jpeg,image/png,image/webp"></label>'
+                . '<label>Título do banner<input name="banner_title" maxlength="120" value="' . e((string)$b['title']) . '"></label>'
+                . '<label>Link ao tocar (opcional)<input name="banner_link" type="url" value="' . e((string)$b['link_url']) . '" placeholder="https://..."></label>'
+                . '<label>Ordem<input name="banner_order" type="number" step="1" value="' . (int)$b['sort_order'] . '"></label>'
+                . '<label><input type="checkbox" name="banner_active" value="1"' . (!empty($b['is_active']) ? ' checked' : '') . '> Ativo (aparece na inicial)</label>'
+                . '<p><button class="btn" type="submit" name="banner_edit" value="1">Salvar alterações</button></p></form>'
+                . '<form method="post" action="?p=admin&aba=banners">' . $csrfField
+                . '<input type="hidden" name="banner_id" value="' . $bid . '">'
+                . '<button class="btn-ghost" type="submit" name="banner_move" value="up">↑ Subir na ordem</button> '
+                . '<button class="btn-ghost" type="submit" name="banner_move" value="down">↓ Descer na ordem</button></form>'
+                . '<form method="post" action="?p=admin&aba=banners" onsubmit="return confirm(\'Apagar este banner? Ele some da página inicial na hora.\')">' . $csrfField
+                . '<input type="hidden" name="banner_id" value="' . $bid . '">'
+                . '<p><button class="btn-ghost" type="submit" name="banner_delete" value="1">Apagar banner</button></p></form></div>';
+        }
+    } elseif ($abaAdmin === 'denuncias') {
+        $h .= '<h2>Denúncias recebidas</h2>';
+        foreach ($reports as $r) $h .= '<p><strong>' . e($r['name']) . '</strong> — ' . e($r['reason']) . ' · ' . e(date('d/m/Y H:i', strtotime((string)$r['created_at']))) . '</p>';
+        if (!$reports) $h .= '<p class="meta">Nenhuma denúncia.</p>';
     }
-    $h .= '<h2>Destaques ativos / vencendo</h2>';
-    foreach ($active as $g) $h .= '<p>' . e($g['name']) . ' — até ' . e(date('d/m/Y H:i', strtotime($g['highlight_until']))) . '</p>';
-    if (!$active) $h .= '<p class="meta">Nenhum destaque ativo.</p>';
-    $h .= '<h2>Pagamentos</h2>';
-    foreach ($pays as $pay) $h .= '<p>#' . (int)$pay['id'] . ' ' . e($pay['name']) . ' — ' . (is_express_days((int)$pay['plan_days']) ? 'Prorrogação expressa +' . (int)($pay['plan_hours'] ?? express_hours()) . 'h' : (int)$pay['plan_days'] . ' dias') . ' · R$ ' . number_format((float)$pay['amount'], 2, ',', '.') . ' · ' . e($pay['status']) . '</p>';
-    if (!$pays) $h .= '<p class="meta">Nenhum pagamento ainda.</p>';
-    $h .= '<h2>Bloqueados pela antifraude</h2>';
-    foreach ($blocked as $g) $h .= '<p>' . e($g['name']) . ' — ' . e($g['block_reason']) . '</p>';
-    if (!$blocked) $h .= '<p class="meta">Nenhum bloqueio.</p>';
-    $h .= '<h2>Denúncias</h2>';
-    foreach ($reports as $r) $h .= '<p>' . e($r['name']) . ' — ' . e($r['reason']) . '</p>';
-    if (!$reports) $h .= '<p class="meta">Nenhuma denúncia.</p>';
     layout('Admin', $h . '</section>'); exit;
 }
 
