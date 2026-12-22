@@ -135,4 +135,4 @@ section h2{border-left:5px solid var(--green);padding-left:10px;font-size:1.25re
 .bottom-nav a.b-center{color:#0a7a42}
 .bottom-nav a.b-center .b-icon{background:var(--green);color:#fff;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:1.5rem;margin-top:-22px;box-shadow:0 6px 14px rgba(37,211,102,.45);border:3px solid #fff}
 footer{padding-bottom:30px}
-@media(max-width:560px){.hero{border-radius:20px}.cat-icon{width:52px;height:52px}}
+@media(max-width:560px){.hero{border-radius:20px}.cat-icon{width:52px;height:52px}}/* Pedido nº 16: tela de Entrar simples, so login e Criar conta embaixo */.auth-box{max-width:440px}.auth-create{border-top:1px solid var(--line);margin-top:18px;padding-top:16px;text-align:center;display:grid;gap:8px;justify-items:center}.btn-create{background:var(--green);color:#063d24;padding:12px 22px}.auth-alt{text-align:center;margin-top:12px}
