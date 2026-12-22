@@ -84,6 +84,22 @@ Sem atendimento, sem comprovante, sem ativação manual.
   pago (`activate_paid_period()`). Checkout do Mercado Pago com ativação
   automática pelo webhook, igual aos planos; os avisos de dia grátis
   acabando/saindo do ar também citam a prorrogação expressa.
+- **Oferta automática quando o prazo está acabando (pedido nº 7):** quando
+  o prazo está perto de acabar — **faltando 6h no dia grátis** ou **2 dias
+  no plano pago** — o sistema oferece a extensão sozinho, sem atendimento:
+  aviso no **painel** (tabela `notifications`) e **e-mail** com a pergunta
+  **“Quer que seu grupo fique mais tempo?”**, os **cliques que o grupo já
+  recebeu** (pra pessoa ver o valor antes de decidir) e os planos pra
+  continuar (**7 dias R$ 9,90 · 20 dias R$ 19,90 · 30 dias R$ 29,90**, além
+  da prorrogação expressa de +24h por R$ 2,90 do pedido nº 8). No painel, a
+  caixa da oferta traz **um botão direto pro checkout do Mercado Pago pra
+  cada opção**. Quando o prazo acaba, vai um **lembrete final** (grátis:
+  `free_expired` em `process_free_expiry()`; pago: `highlight_expired` em
+  `expire_highlights()`, antes de tirar do destaque) com o mesmo convite
+  pra reativar. Cada aviso sai **uma vez por ciclo** (`free_warned_at`,
+  `highlight_warned_at` e cia.) e o pagamento novo **rearma** os avisos
+  (`activate_paid_period()`). Roda no `cron.php` e nas visitas à home e ao
+  painel (`process_expiry_offers()` em `lib.php`).
 - **Admin do dono:** bloqueados pela antifraude, denúncias, destaques
   ativos/vencendo, pagamentos e valores recebidos, visitas e cliques.
 
@@ -101,7 +117,7 @@ Sem atendimento, sem comprovante, sem ativação manual.
      (mercadopago.com.br → Suas integrações → Credenciais);
    - `admin_email`: e-mail do dono — a conta com esse e-mail vira admin.
    O `config.php` NÃO vai para o GitHub (está no `.gitignore`).
-5. Cron no hPanel chamando `cron.php` (sugerido: a cada hora) — processa os avisos do dia grátis de 24h (pedido nº 5), expira
+5. Cron no hPanel chamando `cron.php` (sugerido: a cada hora) — processa os avisos do dia grátis de 24h (pedido nº 5), a oferta automática de extensão (pedido nº 7), expira
    destaques vencidos e revalida os links de convite (pedido nº 2). Sem cron,
    o site também revalida de forma limitada durante as visitas.
 

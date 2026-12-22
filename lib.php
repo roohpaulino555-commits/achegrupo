@@ -73,6 +73,9 @@ function db(): PDO {
     ensure_column($pdo, 'groups_whats', 'free_expires_at', "TEXT DEFAULT NULL");
     ensure_column($pdo, 'groups_whats', 'free_warned_at', "TEXT DEFAULT NULL");
     ensure_column($pdo, 'groups_whats', 'free_expired_notified_at', "TEXT DEFAULT NULL");
+    // Migracao pedido nº 7: oferta automatica quando o prazo do plano pago esta acabando.
+    ensure_column($pdo, 'groups_whats', 'highlight_warned_at', "TEXT DEFAULT NULL");
+    ensure_column($pdo, 'groups_whats', 'highlight_expired_notified_at', "TEXT DEFAULT NULL");
     try {
         if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
             $pdo->exec("UPDATE groups_whats SET free_expires_at = DATE_ADD(created_at, INTERVAL 1 DAY) WHERE free_expires_at IS NULL AND status='approved'");
@@ -389,6 +392,65 @@ function plans(): array {
     return [7 => 9.90, 20 => 19.90, 30 => 29.90];
 }
 
+// ---------- Pedido nº 7: oferta automatica quando o prazo esta acabando ----------
+// Quando o prazo esta PERTO DE ACABAR (gratis: faltando 6h ou menos; pago:
+// faltando 2 dias ou menos), o sistema oferece a extensao pro anunciante sem
+// atendimento: aviso no painel (tabela notifications) + e-mail, com a
+// pergunta "Quer que seu grupo fique mais tempo?", os CLIQUES que o grupo ja
+// recebeu (pra pessoa ver o valor antes de decidir) e os planos pra continuar
+// (7 dias R$ 9,90 · 20 dias R$ 19,90 · 30 dias R$ 29,90, alem da prorrogacao
+// expressa do pedido nº 8), com botoes diretos pro checkout do Mercado Pago
+// no painel. Quando o prazo ACABA, vai um lembrete final com o mesmo convite
+// pra reativar. Cada aviso sai UMA vez por ciclo de prazo: os marcadores
+// *_warned_at / *_expired_notified_at sao limpos quando um pagamento novo
+// e ativado (activate_paid_period), entao a renovacao rearma os avisos.
+function expiry_plans_text(): string {
+    $parts = [];
+    foreach (plans() as $d => $price) $parts[] = $d . ' dias — R$ ' . number_format($price, 2, ',', '.');
+    return implode(' · ', $parts);
+}
+function expiry_offer_body(array $g, string $situation): string {
+    return 'Quer que seu grupo fique mais tempo? ' . $situation . ' '
+        . 'Seu grupo "' . $g['name'] . '" já recebeu ' . (int)$g['clicks'] . ' clique(s) no botão Entrar — é gente de verdade chegando ao seu grupo pelo AcheGrupo. '
+        . 'Pra continuar, escolha no seu painel (botão direto pro checkout do Mercado Pago, ativação automática): '
+        . expiry_plans_text() . '. Opção mais barata e rápida: prorrogação expressa de +24 horas por R$ ' . number_format(express_price(), 2, ',', '.') . '.';
+}
+// Notifica painel + e-mail SEM deduplicacao eterna: quem chama controla a
+// frequencia pelos marcadores do grupo (ver process_expiry_offers,
+// process_free_expiry e expire_highlights).
+function notify_owner_expiry(array $g, string $type, string $title, string $body): bool {
+    $st = db()->prepare("SELECT u.id, u.email, u.name FROM users u JOIN groups_whats gw ON gw.user_id=u.id WHERE gw.id=?");
+    $st->execute([(int)$g['id']]);
+    $owner = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$owner) return false;
+    db()->prepare("INSERT INTO notifications (user_id, group_id, type, source, title, body) VALUES (?,?,?, 'sistema', ?, ?)")
+        ->execute([(int)$owner['id'], (int)$g['id'], $type, $title, $body]);
+    $panelUrl = (cfg()['site_url'] ?? 'https://achegrupo.store') . '/?p=painel';
+    notify_email($owner['email'], $title, "Olá, {$owner['name']}!\n\n{$body}\n\nContinuar agora pelo Mercado Pago: {$panelUrl}\n");
+    return true;
+}
+// Aviso do plano PAGO acabando: faltando 2 dias (48h) ou menos pro
+// highlight_until, uma vez por ciclo. O lembrete final de plano vencido sai
+// em expire_highlights(), que e quem tira o grupo do destaque.
+function process_expiry_offers(int $limit = 100): int {
+    $st = db()->prepare("SELECT * FROM groups_whats WHERE status='approved' AND highlight_until IS NOT NULL ORDER BY highlight_until ASC LIMIT " . (int)$limit);
+    $st->execute();
+    $n = 0;
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $g) {
+        $until = strtotime($g['highlight_until']);
+        if ($until > time() && ($until - time()) <= 48 * 3600 && empty($g['highlight_warned_at'])) {
+            $left = $until - time();
+            $leftTxt = $left >= 86400 ? intdiv($left, 86400) . ' dia(s)' : intdiv($left, 3600) . 'h ' . intdiv($left % 3600, 60) . 'min';
+            if (notify_owner_expiry($g, 'highlight_expiring', 'Quer que seu grupo fique mais tempo?',
+                expiry_offer_body($g, 'O destaque do seu grupo vence em ' . $leftTxt . ' (' . date('d/m/Y H:i', $until) . ') e, sem renovação, ele perde o destaque e pode sair do ar.'))) {
+                db()->prepare("UPDATE groups_whats SET highlight_warned_at=? WHERE id=?")->execute([date('Y-m-d H:i:s'), (int)$g['id']]);
+                $n++;
+            }
+        }
+    }
+    return $n;
+}
+
 // ---------- Pedido nº 8: prorrogacao expressa de +24 horas por R$ 2,90 ----------
 // Opcao mais barata e rapida, ao lado dos planos de 7/20/30 dias, oferecida
 // quando o prazo (gratis ou pago) esta acabando. NAO e um plano de destaque:
@@ -479,15 +541,17 @@ function process_free_expiry(int $limit = 100): int {
         $exp = free_expires_ts($g);
         if ($exp === null) continue;
         if ($exp > time() && ($exp - time()) <= 6 * 3600 && empty($g['free_warned_at'])) {
-            if (notify_owner_free($g, 'free_expiring', 'Seu dia grátis no AcheGrupo está acabando',
-                'O dia grátis do grupo "' . $g['name'] . '" acaba em breve: ' . free_countdown_text($g) . ' (sai do ar em ' . date('d/m/Y H:i', $exp) . '). Depois disso ele some do site sozinho. Quer ficar mais tempo? A opção mais barata e rápida é a prorrogação expressa: +24 horas por R$ 2,90. Ou pague um plano de destaque (7, 20 ou 30 dias). Tudo pelo Mercado Pago no seu painel — a ativação é automática.')) {
+            if (notify_owner_free($g, 'free_expiring', 'Quer que seu grupo fique mais tempo?',
+                expiry_offer_body($g, 'O dia grátis do seu grupo acaba em breve: ' . free_countdown_text($g) . ' (sai do ar em ' . date('d/m/Y H:i', $exp) . ') e depois disso ele some do site sozinho.'))) {
                 db()->prepare("UPDATE groups_whats SET free_warned_at=? WHERE id=?")->execute([$now, (int)$g['id']]);
                 $n++;
             }
         }
-        if ($exp <= time() && empty($g['free_expired_notified_at'])) {
-            if (notify_owner_free($g, 'free_expired', 'Seu grupo saiu do ar no AcheGrupo',
-                'O dia grátis do grupo "' . $g['name'] . '" acabou em ' . date('d/m/Y H:i', $exp) . ' e ele saiu do ar (não aparece mais nas listas, na busca nem na página do grupo). Pra voltar já, use a prorrogação expressa: +24 horas por R$ 2,90, a opção mais barata e rápida. Ou pague um plano de destaque (7, 20 ou 30 dias). Tudo pelo Mercado Pago no seu painel — a ativação é automática.')) {
+        // Pedido nº 7: se o lembrete final do plano pago ja saiu neste ciclo
+        // (highlight_expired), nao duplica com o lembrete do gratis.
+        if ($exp <= time() && empty($g['free_expired_notified_at']) && empty($g['highlight_expired_notified_at'])) {
+            if (notify_owner_free($g, 'free_expired', 'Seu grupo saiu do ar — quer reativar?',
+                expiry_offer_body($g, 'O dia grátis do seu grupo acabou em ' . date('d/m/Y H:i', $exp) . ' e ele saiu do ar (não aparece mais nas listas, na busca nem na página do grupo). Este é o lembrete final: pagando, ele volta ao ar na hora.'))) {
                 db()->prepare("UPDATE groups_whats SET free_expired_notified_at=? WHERE id=?")->execute([$now, (int)$g['id']]);
                 $n++;
             }
@@ -497,6 +561,19 @@ function process_free_expiry(int $limit = 100): int {
 }
 
 function expire_highlights(): void {
+    // Pedido nº 7: lembrete FINAL do plano pago — antes de tirar do destaque,
+    // avisa o anunciante uma vez por ciclo (painel + e-mail) com a pergunta,
+    // os cliques do grupo e o convite pra reativar pelo checkout.
+    try {
+        $st = db()->prepare("SELECT * FROM groups_whats WHERE status='approved' AND highlight_until IS NOT NULL AND highlight_until < ? AND (highlight_expired_notified_at IS NULL OR highlight_expired_notified_at = '')");
+        $st->execute([date('Y-m-d H:i:s')]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $g) {
+            if (notify_owner_expiry($g, 'highlight_expired', 'Seu destaque acabou — quer reativar seu grupo?',
+                expiry_offer_body($g, 'O plano do seu grupo venceu em ' . date('d/m/Y H:i', strtotime($g['highlight_until'])) . ' e ele perdeu o destaque' . (is_visible_on_site($g) ? '.' : ' e saiu do ar.') . ' Este é o lembrete final: pagando, ele volta na hora.'))) {
+                db()->prepare("UPDATE groups_whats SET highlight_expired_notified_at=? WHERE id=?")->execute([date('Y-m-d H:i:s'), (int)$g['id']]);
+            }
+        }
+    } catch (Throwable $e) { /* colunas do pedido nº 7 ainda migrando: segue */ }
     db()->prepare("UPDATE groups_whats SET highlight_until = NULL WHERE highlight_until IS NOT NULL AND highlight_until < ?")
         ->execute([date('Y-m-d H:i:s')]);
 }
@@ -591,6 +668,13 @@ function activate_paid_period(int $groupId, int $days): void {
             db()->prepare("UPDATE groups_whats SET highlight_until = ? WHERE id = ?")->execute([$until, $groupId]);
             return;
         }
+        if (!empty($g['highlight_until']) && strtotime($g['highlight_until']) <= time()) {
+            // Expressa reativando um destaque vencido: +24h no highlight e
+            // avisos do pedido nº 7 rearmados pro novo ciclo.
+            $until = date('Y-m-d H:i:s', time() + 86400);
+            db()->prepare("UPDATE groups_whats SET highlight_until = ?, highlight_warned_at = NULL, highlight_expired_notified_at = NULL WHERE id = ?")->execute([$until, $groupId]);
+            return;
+        }
         $freeExp = free_expires_ts($g);
         $base = ($freeExp !== null && $freeExp > time()) ? $freeExp : time();
         $until = date('Y-m-d H:i:s', $base + 86400);
@@ -601,7 +685,8 @@ function activate_paid_period(int $groupId, int $days): void {
     $cur = $g['highlight_until'] ?? null;
     $base = ($cur && strtotime($cur) > time()) ? strtotime($cur) : time(); // renovacao soma ao vencimento atual
     $until = date('Y-m-d H:i:s', $base + $days * 86400);
-    db()->prepare("UPDATE groups_whats SET highlight_until = ? WHERE id = ?")->execute([$until, $groupId]);
+    // Pedido nº 7: pagamento novo rearma os avisos de prazo acabando/vencido.
+    db()->prepare("UPDATE groups_whats SET highlight_until = ?, highlight_warned_at = NULL, highlight_expired_notified_at = NULL WHERE id = ?")->execute([$until, $groupId]);
 }
 
 // ---------- Pedido nº 6: grupos garimpados (divulgacao gratuita) ----------

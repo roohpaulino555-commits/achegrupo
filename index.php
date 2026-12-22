@@ -72,6 +72,7 @@ if ($p === 'guia') {
 }
 if ($p === 'home') {
     process_free_expiry(20); // pedido nº 5: avisos de dia gratis acabando / grupo saiu do ar
+    process_expiry_offers(20); // pedido nº 7: oferta automatica pro plano pago acabando (2 dias)
     revalidate_due_links(2); // pedido nº 2: revalidacao periodica durante as visitas
     bump('visit');
     $q = trim($_GET['q'] ?? '');
@@ -446,6 +447,7 @@ if ($p === 'painel') {
     $u = current_user();
     if (!$u) { header('Location: ?p=entrar-conta'); exit; }
     process_free_expiry(50); // pedido nº 5: gera avisos de acabando/saiu do ar deste painel
+    process_expiry_offers(50); // pedido nº 7: oferta automatica quando o plano pago esta acabando
     revalidate_due_links(2);
     $st = db()->prepare("SELECT * FROM groups_whats WHERE user_id=? ORDER BY created_at DESC");
     $st->execute([$u['id']]);
@@ -456,6 +458,7 @@ if ($p === 'painel') {
         . '<p><strong>Grátis (só 1 dia):</strong> fica no ar por apenas 24 horas a partir da aprovação e depois sai do site sozinho. Entra na categoria e nos Recentes, cartão simples, depois dos pagos na busca e na categoria, sem selo e com estatísticas básicas.</p>'
         . '<p><strong>Quem fica é quem paga:</strong> só os grupos com plano pago ativo (7, 20 ou 30 dias) continuam no ar depois do dia grátis.</p>'
         . '<p><strong>⚡ Prorrogação expressa (pedido nº 8):</strong> quando o prazo (grátis ou pago) está acabando, dá pra ganhar <strong>+24 horas por apenas R$ 2,90</strong> — a opção mais barata e rápida, ao lado dos planos de 7/20/30 dias, pelo Mercado Pago com ativação automática.</p>'
+        . '<p><strong>⏰ Aviso automático (pedido nº 7):</strong> quando seu prazo está acabando (6h no grátis, 2 dias no pago), você recebe aqui e por e-mail a oferta <strong>“Quer que seu grupo fique mais tempo?”</strong>, com os cliques que o grupo já recebeu e botão direto pro checkout de cada plano — e um lembrete final se o grupo sair do ar.</p>'
         . '<p><strong>★ Destaque (pago):</strong> faixa de Destaques na home, topo da busca e da categoria, selo dourado de Destaque/Verificado, cartão maior com banner, prioridade no Em Alta e nos Grupos relacionados, estatísticas completas e revalidação prioritária do link.</p></div>';
     if (!empty($_SESSION['painel_flash'])) { $h .= '<p class="ok">' . e($_SESSION['painel_flash']) . '</p>'; unset($_SESSION['painel_flash']); }
     if (!empty($_SESSION['painel_err'])) { $h .= '<p class="err">' . e($_SESSION['painel_err']) . '</p>'; unset($_SESSION['painel_err']); }
@@ -474,7 +477,8 @@ if ($p === 'painel') {
                 . '<p>' . e($n['body']) . '</p>'
                 . '<p class="meta">' . e(date('d/m/Y H:i', strtotime($n['created_at']))) . ($n['group_name'] ? ' · Grupo: ' . e($n['group_name']) : '')
                 . ' · <a href="?p=grupo&id=' . (int)$n['group_id'] . '">Ver o grupo</a></p>'
-                . (!$n['resolved_at'] ? '<p class="meta">Gere um link de convite novo no WhatsApp e use o formulário “Atualizar link” do grupo, aqui embaixo — sem custo. Ao validar o link novo, este aviso é resolvido sozinho.</p>' : '')
+                . (!$n['resolved_at'] && ($n['type'] ?? '') === 'link_broken' ? '<p class="meta">Gere um link de convite novo no WhatsApp e use o formulário “Atualizar link” do grupo, aqui embaixo — sem custo. Ao validar o link novo, este aviso é resolvido sozinho.</p>' : '')
+                . (!$n['resolved_at'] && in_array(($n['type'] ?? ''), ['free_expiring','free_expired','highlight_expiring','highlight_expired'], true) ? '<p class="meta">Pra continuar, use os botões de checkout do grupo aqui embaixo (Mercado Pago, ativação automática) — sem atendimento, sem comprovante.</p>' : '')
                 . ((!$n['resolved_at'] && !(int)$n['is_read']) ? '<form method="post" action="?p=notif-ler"><input type="hidden" name="id" value="' . (int)$n['id'] . '"><button class="btn-ghost" type="submit">Marcar como lida</button></form>' : '')
                 . '</div>';
         }
@@ -505,10 +509,11 @@ if ($p === 'painel') {
         } elseif ($g['status'] === 'approved' && is_highlight($g)) {
             $freeLine = '<br><span class="free-countdown">✓ Pago: seu grupo fica no ar até o vencimento do plano (' . e(date('d/m/Y H:i', strtotime($g['highlight_until']))) . ').</span>';
         }
-        // Pedido nº 8: oferta "quer ficar mais tempo?" quando o prazo esta acabando
-        // (gratis nas ultimas 6h ou ja encerrado; pago faltando 48h ou menos):
-        // a prorrogacao expressa (+24h por R$ 2,90) como opcao mais barata e
-        // rapida, ao lado dos planos de 7/20/30 dias do formulario abaixo.
+        // Pedidos nº 7 e 8: oferta "Quer que seu grupo fique mais tempo?"
+        // quando o prazo esta acabando (gratis nas ultimas 6h ou ja encerrado;
+        // pago faltando 48h ou menos): mostra os cliques do grupo e botoes
+        // DIRETOS pro checkout do Mercado Pago de cada opcao — prorrogacao
+        // expressa (+24h por R$ 2,90, pedido nº 8) e planos de 7/20/30 dias.
         $expressBox = '';
         if ($g['status'] === 'approved') {
             $showExpress = false;
@@ -519,10 +524,14 @@ if ($p === 'painel') {
                 $showExpress = $exp2 !== null && ($exp2 - time()) <= 6 * 3600;
             }
             if ($showExpress) {
+                $offerForms = '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . express_days() . '"><button class="btn-sm btn">⚡ +24h — R$ ' . number_format(express_price(), 2, ',', '.') . '</button></form>';
+                foreach (plans() as $dPlan => $pricePlan) {
+                    $offerForms .= '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . (int)$dPlan . '"><button class="btn-sm btn">' . (int)$dPlan . ' dias — R$ ' . number_format($pricePlan, 2, ',', '.') . '</button></form>';
+                }
                 $expressBox = '<div class="express-box"><strong>⏰ Quer que seu grupo fique mais tempo?</strong>'
-                    . '<br>Ele já recebeu <strong>' . (int)$g['clicks'] . ' clique(s)</strong> no botão Entrar.'
-                    . '<br><span class="meta">Opção mais barata e rápida: <strong>+24 horas por R$ ' . number_format(express_price(), 2, ',', '.') . '</strong>, pelo Mercado Pago, ativação automática. Ou escolha um plano de 7, 20 ou 30 dias no formulário ao lado.</span>'
-                    . '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . express_days() . '"><button class="btn-sm btn">⚡ Prorrogar +24h por R$ ' . number_format(express_price(), 2, ',', '.') . '</button></form></div>';
+                    . '<br>Ele já recebeu <strong>' . (int)$g['clicks'] . ' clique(s)</strong> no botão Entrar — gente de verdade chegando pelo AcheGrupo.'
+                    . '<br><span class="meta">Escolha e pague direto pelo Mercado Pago (ativação automática, sem atendimento):</span>'
+                    . '<div class="offer-plans">' . $offerForms . '</div></div>';
             }
         }
         $downSince = (($g['link_status'] ?? '') === 'broken' && !empty($g['link_down_since'])) ? ' · caiu em ' . e(date('d/m/Y H:i', strtotime($g['link_down_since']))) : '';
