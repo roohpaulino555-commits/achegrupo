@@ -93,6 +93,14 @@ footer{max-width:980px;margin:30px auto;padding:16px;color:var(--muted);font-siz
 .seo-text ul{margin:8px 0 8px 18px}
 .seo-text li{margin:5px 0}
 img{max-width:100%}
+/* Pedido nº 11: grupo expirado sai do feed, mas fica no painel */
+.badge-expired{background:#fdeceb;color:#b3261e;border:1px solid #f2b8b5;font-size:.75rem;font-weight:800;border-radius:999px;padding:2px 8px;display:inline-block}
+.row-expired{background:#fdf6f6;border-radius:12px}
+.alert-expired{background:#fdeceb;border:1px solid #f2b8b5;color:#7a1a14;border-radius:12px;padding:12px;margin:12px 0;font-size:.95rem}
+.expired-box{border:2px solid var(--danger);background:#fdeceb;border-radius:12px;padding:12px;margin:10px 0;font-size:.95rem}
+.expired-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.expired-actions form{margin:0!important}
+.btn-upgrade{background:var(--gold);color:#5c4300!important;border:1px solid #d9a400}
 /* Pedido nº 8: caixa da prorrogacao expressa (+24h por R$ 2,90) */
 /* Pedido nº 7: a mesma caixa vira a oferta completa de extensao, com um
    botao direto de checkout pra cada opcao (expressa + planos 7/20/30). */
