@@ -728,6 +728,14 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 // ---------- Admin do dono (pedido nº 34: senha criada pelo dono) ----------
 if ($p === 'admin') {
     $acao = (string)($_GET['acao'] ?? '');
+    // Pedido nº 44 (URGENTE): porta do admin SO pro dono.
+    if ($acao === 'sair') { admin_session_end(); header('Location: ?p=home'); exit; }
+    if (!is_owner_user()) {
+        admin_session_end();
+        if (!current_user()) { header('Location: ?p=entrar-conta'); exit; }
+        http_response_code(403);
+        layout('Acesso negado', '<section class="box auth-box"><h1>Acesso negado</h1><p class="meta">Esta área é só do dono do site.</p><p class="meta"><a href="?p=home">Voltar pra página inicial</a></p></section>'); exit;
+    }
     $hash = admin_pass_hash();
     $csrfField = '<input type="hidden" name="admin_csrf" value="' . e(admin_csrf_token()) . '">';
 
