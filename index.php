@@ -1000,6 +1000,33 @@ if ($p === 'admin') {
 
     // Daqui pra baixo, so com a sessao do admin aberta pela senha do dono.
     $u = current_user();
+    // Pedido nº 56: endpoint AO VIVO das Analises (JSON, sem cache). A aba
+    // Analises busca daqui a cada 30s e ao voltar pra aba/janela, sem
+    // recarregar a pagina: os numeros sao lidos do banco NA HORA (os
+    // contadores clicks/views/impressions dos grupos e a tabela analytics,
+    // gravados no momento do clique/visita) e o ranking vem ordenado por
+    // cliques. So com a sessao do admin aberta (mesma porta acima).
+    if (($_GET['ajax'] ?? '') === 'stats') {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        header('Pragma: no-cache'); header('Expires: 0');
+        $t56 = db()->query("SELECT kind, SUM(total) t FROM analytics GROUP BY kind")->fetchAll(PDO::FETCH_KEY_PAIR);
+        $gViews56 = (int)db()->query("SELECT COALESCE(SUM(views),0) FROM groups_whats")->fetchColumn();
+        $gClicks56 = (int)db()->query("SELECT COALESCE(SUM(clicks),0) FROM groups_whats")->fetchColumn();
+        $gImpr56 = 0; try { $gImpr56 = (int)db()->query("SELECT COALESCE(SUM(impressions),0) FROM groups_whats")->fetchColumn(); } catch (Throwable $e) {}
+        $rank56 = db()->query("SELECT id, name, category, status, invite_url, COALESCE(clicks,0) AS clicks, COALESCE(views,0) AS views, COALESCE(impressions,0) AS impressions FROM groups_whats ORDER BY clicks DESC, views DESC, name ASC")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rank56 as &$r56) { $r56['id'] = (int)$r56['id']; $r56['clicks'] = (int)$r56['clicks']; $r56['views'] = (int)$r56['views']; $r56['impressions'] = (int)$r56['impressions']; $r56['detail_url'] = '?p=grupo&id=' . (int)$r56['id']; }
+        unset($r56);
+        $daily56 = db()->query("SELECT day, kind, total FROM analytics ORDER BY day DESC LIMIT 60")->fetchAll(PDO::FETCH_ASSOC);
+        $byDay56 = []; foreach ($daily56 as $d56) $byDay56[(string)$d56['day']][(string)$d56['kind']] = (int)$d56['total'];
+        $days56 = []; foreach ($byDay56 as $day56 => $k56) $days56[] = ['day' => date('d/m/Y', strtotime((string)$day56)), 'visits' => (int)($k56['visit'] ?? 0), 'clicks' => (int)($k56['click'] ?? 0)];
+        $visits56 = (int)($t56['visit'] ?? 0); $clicks56 = (int)($t56['click'] ?? 0);
+        echo json_encode(['ok' => true, 'updated_at' => date('d/m/Y H:i:s'), 'updated_time' => date('H:i:s'),
+            'totals' => ['visits' => $visits56, 'clicks' => $clicks56, 'group_views' => $gViews56, 'group_impressions' => $gImpr56, 'group_clicks' => $gClicks56,
+                'conversion' => $visits56 > 0 ? number_format(100 * $clicks56 / max(1, $visits56), 1, ',', '.') . '%' : '—'],
+            'daily' => $days56, 'ranking' => $rank56], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
     // Trocar a senha (com a senha atual).
     $passMsg = '';
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_admin_pass'])) {
@@ -1188,28 +1215,37 @@ if ($p === 'admin') {
             . '<label>Repita a nova senha<input name="password2" type="password" required minlength="10" autocomplete="new-password"></label>'
             . '<p><button class="btn" type="submit" name="change_admin_pass" value="1">Trocar senha</button></p></form></details>';
     } elseif ($abaAdmin === 'analises') {
+        // Pedido nº 56: Analises AO VIVO + RANKING por cliques.
         $daily = db()->query("SELECT day, kind, total FROM analytics ORDER BY day DESC LIMIT 60")->fetchAll(PDO::FETCH_ASSOC);
         $byDay = []; foreach ($daily as $d) $byDay[$d['day']][$d['kind']] = (int)$d['total'];
         $topViews = db()->query("SELECT name, views, clicks, impressions FROM groups_whats ORDER BY views DESC, clicks DESC LIMIT 10")->fetchAll(PDO::FETCH_ASSOC);
-        $topClicks = db()->query("SELECT name, views, clicks, impressions FROM groups_whats ORDER BY clicks DESC, views DESC LIMIT 10")->fetchAll(PDO::FETCH_ASSOC);
+        // Ranking COMPLETO (todos os grupos), do mais clicado pro menos.
+        $ranking = db()->query("SELECT id, name, category, status, invite_url, COALESCE(clicks,0) AS clicks, COALESCE(views,0) AS views, COALESCE(impressions,0) AS impressions FROM groups_whats ORDER BY clicks DESC, views DESC, name ASC")->fetchAll(PDO::FETCH_ASSOC);
         $conv = ((int)($totals['visit'] ?? 0) > 0) ? number_format(100 * (int)($totals['click'] ?? 0) / max(1, (int)$totals['visit']), 1, ',', '.') . '%' : '—';
-        $h .= '<h2>Análises</h2><div class="stat-cards">'
-            . '<div class="stat-card"><strong>' . (int)($totals['visit'] ?? 0) . '</strong><span>Visitas ao site</span></div>'
-            . '<div class="stat-card"><strong>' . (int)($totals['click'] ?? 0) . '</strong><span>Cliques em Entrar</span></div>'
-            . '<div class="stat-card"><strong>' . $groupViews . '</strong><span>Visualizações de grupos</span></div>'
-            . '<div class="stat-card"><strong>' . $groupImpressions . '</strong><span>Impressões de cartões</span></div>'
-            . '<div class="stat-card"><strong>' . $groupClicks . '</strong><span>Cliques somados dos grupos</span></div>'
-            . '<div class="stat-card"><strong>' . $conv . '</strong><span>Cliques / visitas</span></div></div>'
-            . '<h2>Visitas e cliques por dia (últimos dias)</h2><div class="admin-wrap"><table class="admin-table"><tr><th>Dia</th><th>Visitas</th><th>Cliques</th></tr>';
+        $h .= '<h2>Análises</h2>'
+            . '<p class="meta" id="anaUpdated">Última atualização: <strong>' . e(date('d/m/Y H:i:s')) . '</strong> · atualiza sozinho a cada 30 segundos, sem recarregar a página. <button class="btn-ghost" type="button" id="anaRefresh">Atualizar agora</button></p>'
+            . '<div class="stat-cards">'
+            . '<div class="stat-card"><strong id="anaVisits">' . (int)($totals['visit'] ?? 0) . '</strong><span>Visitas ao site</span></div>'
+            . '<div class="stat-card"><strong id="anaClicks">' . (int)($totals['click'] ?? 0) . '</strong><span>Cliques em Entrar</span></div>'
+            . '<div class="stat-card"><strong id="anaViews">' . $groupViews . '</strong><span>Visualizações de grupos</span></div>'
+            . '<div class="stat-card"><strong id="anaImpressions">' . $groupImpressions . '</strong><span>Impressões de cartões</span></div>'
+            . '<div class="stat-card"><strong id="anaGroupClicks">' . $groupClicks . '</strong><span>Cliques somados dos grupos</span></div>'
+            . '<div class="stat-card"><strong id="anaConv">' . $conv . '</strong><span>Cliques / visitas</span></div></div>'
+            . '<h2>Ranking de grupos por cliques</h2><p class="meta">Todos os grupos, do mais clicado pro menos clicado. Nome abre a página do grupo; o link é o convite cadastrado daquele grupo.</p>'
+            . '<div class="admin-wrap"><table class="admin-table"><tr><th>#</th><th>Grupo</th><th>Link</th><th>Categoria</th><th>Cliques</th><th>Vistas</th><th>Impressões</th></tr><tbody id="anaRankingBody">';
+        $pos56 = 0;
+        foreach ($ranking as $g) { $pos56++; $inv56 = (string)($g['invite_url'] ?? ''); $invShort56 = mb_strlen($inv56) > 42 ? mb_substr($inv56, 0, 42) . '…' : $inv56;
+            $h .= '<tr><td>' . $pos56 . 'º</td><td><a href="?p=grupo&id=' . (int)$g['id'] . '"><strong>' . e($g['name']) . '</strong></a></td><td>' . ($inv56 !== '' ? '<a href="' . e($inv56) . '" target="_blank" rel="noopener">' . e($invShort56) . '</a>' : '—') . '</td><td>' . e($g['category']) . '</td><td><strong>' . (int)$g['clicks'] . '</strong></td><td>' . (int)$g['views'] . '</td><td>' . (int)($g['impressions'] ?? 0) . '</td></tr>'; }
+        if (!$ranking) $h .= '<tr><td colspan="7">Nenhum grupo ainda.</td></tr>';
+        $h .= '</tbody></table></div>'
+            . '<h2>Visitas e cliques por dia (últimos dias)</h2><div class="admin-wrap"><table class="admin-table"><tr><th>Dia</th><th>Visitas</th><th>Cliques</th></tr><tbody id="anaDailyBody">';
         foreach ($byDay as $day => $kinds) $h .= '<tr><td>' . e(date('d/m/Y', strtotime((string)$day))) . '</td><td>' . (int)($kinds['visit'] ?? 0) . '</td><td>' . (int)($kinds['click'] ?? 0) . '</td></tr>';
         if (!$byDay) $h .= '<tr><td colspan="3">Nenhum dado de visitas/cliques ainda.</td></tr>';
-        $h .= '</table></div><h2>Grupos mais vistos</h2><div class="admin-wrap"><table class="admin-table"><tr><th>Grupo</th><th>Vistas</th><th>Cliques</th><th>Impressões</th></tr>';
+        $h .= '</tbody></table></div><h2>Grupos mais vistos</h2><div class="admin-wrap"><table class="admin-table"><tr><th>Grupo</th><th>Vistas</th><th>Cliques</th><th>Impressões</th></tr>';
         foreach ($topViews as $g) $h .= '<tr><td>' . e($g['name']) . '</td><td>' . (int)$g['views'] . '</td><td>' . (int)$g['clicks'] . '</td><td>' . (int)($g['impressions'] ?? 0) . '</td></tr>';
         if (!$topViews) $h .= '<tr><td colspan="4">Nenhum grupo ainda.</td></tr>';
-        $h .= '</table></div><h2>Grupos mais clicados</h2><div class="admin-wrap"><table class="admin-table"><tr><th>Grupo</th><th>Cliques</th><th>Vistas</th><th>Impressões</th></tr>';
-        foreach ($topClicks as $g) $h .= '<tr><td>' . e($g['name']) . '</td><td>' . (int)$g['clicks'] . '</td><td>' . (int)$g['views'] . '</td><td>' . (int)($g['impressions'] ?? 0) . '</td></tr>';
-        if (!$topClicks) $h .= '<tr><td colspan="4">Nenhum grupo ainda.</td></tr>';
-        $h .= '</table></div><p class="meta">Desempenho financeiro: recebido pelo Mercado Pago R$ ' . number_format($revenue, 2, ',', '.') . ' (pagamentos aprovados). Detalhes na aba Planos e na Visão geral.</p>';
+        $h .= '</table></div><p class="meta">Desempenho financeiro: recebido pelo Mercado Pago R$ ' . number_format($revenue, 2, ',', '.') . ' (pagamentos aprovados). Detalhes na aba Planos e na Visão geral.</p>'
+            . '<script>(function(){function fmt(n){return Number(n||0).toLocaleString("pt-BR");}function set(id,v){var el=document.getElementById(id);if(el)el.textContent=v;}function td(txt,strong){var c=document.createElement("td");if(strong){var s=document.createElement("strong");s.textContent=txt;c.appendChild(s);}else{c.textContent=txt;}return c;}function refresh(){fetch("?p=admin&aba=analises&ajax=stats",{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.json();}).then(function(d){if(!d||!d.ok)return;set("anaVisits",fmt(d.totals.visits));set("anaClicks",fmt(d.totals.clicks));set("anaViews",fmt(d.totals.group_views));set("anaImpressions",fmt(d.totals.group_impressions));set("anaGroupClicks",fmt(d.totals.group_clicks));set("anaConv",d.totals.conversion);var up=document.getElementById("anaUpdated");if(up){up.innerHTML="";var a=document.createTextNode("Última atualização: ");var s=document.createElement("strong");s.textContent=d.updated_at;up.appendChild(a);up.appendChild(s);up.appendChild(document.createTextNode(" · atualiza sozinho a cada 30 segundos, sem recarregar a página. "));var b=document.createElement("button");b.className="btn-ghost";b.type="button";b.id="anaRefresh";b.textContent="Atualizar agora";b.addEventListener("click",refresh);up.appendChild(b);}var rb=document.getElementById("anaRankingBody");if(rb){rb.innerHTML="";if(!d.ranking.length){rb.innerHTML="<tr><td colspan=\"7\">Nenhum grupo ainda.</td></tr>";}d.ranking.forEach(function(g,i){var tr=document.createElement("tr");tr.appendChild(td((i+1)+"º"));var nc=document.createElement("td");var a2=document.createElement("a");a2.href=g.detail_url;var st=document.createElement("strong");st.textContent=g.name;a2.appendChild(st);nc.appendChild(a2);tr.appendChild(nc);var lc=document.createElement("td");if(g.invite_url){var a3=document.createElement("a");a3.href=g.invite_url;a3.target="_blank";a3.rel="noopener";a3.textContent=g.invite_url.length>42?g.invite_url.slice(0,42)+"…":g.invite_url;lc.appendChild(a3);}else{lc.textContent="—";}tr.appendChild(lc);tr.appendChild(td(g.category));tr.appendChild(td(fmt(g.clicks),true));tr.appendChild(td(fmt(g.views)));tr.appendChild(td(fmt(g.impressions)));rb.appendChild(tr);});}var db2=document.getElementById("anaDailyBody");if(db2){db2.innerHTML="";if(!d.daily.length){db2.innerHTML="<tr><td colspan=\"3\">Nenhum dado de visitas/cliques ainda.</td></tr>";}d.daily.forEach(function(x){var tr=document.createElement("tr");tr.appendChild(td(x.day));tr.appendChild(td(fmt(x.visits)));tr.appendChild(td(fmt(x.clicks)));db2.appendChild(tr);});}}).catch(function(){});}var btn=document.getElementById("anaRefresh");if(btn)btn.addEventListener("click",refresh);setInterval(refresh,30000);document.addEventListener("visibilitychange",function(){if(!document.hidden)refresh();});window.addEventListener("focus",refresh);})();</script>';
     } elseif ($abaAdmin === 'clientes') {
         $clients = db()->query("SELECT * FROM users ORDER BY created_at DESC LIMIT 300")->fetchAll(PDO::FETCH_ASSOC);
         $h .= '<h2>Clientes</h2><p class="meta">' . count($clients) . ' conta(s) cadastrada(s). Em cada cliente: os grupos dele e o plano de cada grupo (grátis, destaque de 7/20/30 dias ou expressa, com vencimento).</p>';

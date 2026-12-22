@@ -28,6 +28,15 @@ function security_headers(): void {
     if ($isAdminArea) {
         header('X-Frame-Options: SAMEORIGIN');
     }
+    // Pedido nº 56: areas dinamicas/autenticadas (admin e painel) NUNCA podem
+    // vir de cache do navegador/CDN — era isso que deixava as Analises
+    // "paradas", mostrando uma leitura antiga. Sem cache, cada abertura e
+    // cada atualizacao automatica leem os contadores atuais do banco.
+    if ($isAdminArea || (($_GET['p'] ?? '') === 'painel')) {
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        header('Pragma: no-cache');
+        header('Expires: 0');
+    }
     header('Referrer-Policy: strict-origin-when-cross-origin');
     header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
     $frameAncestors = $isAdminArea ? "'self'" : "'self' https:";
