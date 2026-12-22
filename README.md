@@ -182,3 +182,8 @@ Sem Supabase. PHP + MySQL/SQLite, roda em hospedagem compartilhada.
 - **Contador de visualizações:** coluna `views` em `groups_whats` (migração automática), `register_group_view()` soma 1 a cada visita à página do grupo; a página mostra "N pessoas viram este grupo · C cliques no botão Entrar" (`.stats-line`, com ícone de olho) e o painel do dono mostra Visualizações + Cliques nas estatísticas.
 - **Selo VIP forte** pra quem está PAGANDO (destaque ativo): faixa **VIP** dourada sobre a imagem do cartão, moldura dourada grossa e botão dourado no cartão VIP (`.card-vip`), e selo **VIP** grande dourado na página do grupo (`vip_badge(true)`/`.badge-vip-lg`) — substitui o selo antigo de "Destaque" nos cartões e na página do grupo.
 - CSS do pedido nº 20 em `assets/style.css` (?v=20) e embutido no layout. Testado localmente (PHP + SQLite): home com cartão grátis e VIP, página do grupo VIP (visualizações 77→78 ao visitar) e página do grupo grátis (10→11, sem nenhum selo VIP).
+
+
+## Pedido nº 33 — Bug do link de convite rejeitado (2026-12-22)
+- Causa: a validação usava uma regex rígida (só aceitava `https://chat.whatsapp.com/CODIGO` exato) e rejeitava o link quando a sonda do servidor ao WhatsApp respondia como quebrada — mas o WhatsApp bloqueia essa sonda (HTTP 403), então links bons pareciam inválidos.
+- Correção: `normalize_invite_url()` em `lib.php` aceita o link colado como a pessoa copia (http ou https, com `/invite/` antes do código, barra no fim, query string, texto de compartilhamento em volta e códigos com `_` ou `-`) e guarda sempre a forma canônica `https://chat.whatsapp.com/CODIGO`. A sonda agora serve só para tentar pegar nome/foto do grupo e nunca rejeita no cadastro; link com formato inválido ou que não seja do WhatsApp continua barrado.
