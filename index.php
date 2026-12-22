@@ -82,8 +82,17 @@ if ($p === 'grupo') {
     if (!$g) { layout('Não encontrado', '<section class="box"><p>Grupo não encontrado.</p></section>'); exit; }
     if ($g['is_adult'] && empty($_SESSION['adult_ok'])) { header('Location: ?p=home&cat=' . urlencode('Adulto 18+')); exit; }
     $gold = is_highlight($g) ? '<span class="badge-gold">★ Destaque até ' . e(date('d/m/Y', strtotime($g['highlight_until']))) . '</span>' : '';
-    $body = '<section class="box detail">' . group_card($g)
-        . '<p class="meta">' . $gold . '</p><h2>Sobre o grupo</h2><p>' . nl2br(e($g['description'])) . '</p>'
+    $banner = !empty($g['banner_url']) ? '<img class="banner-top" src="' . e($g['banner_url']) . '" alt="Banner do grupo">' : '';
+    $place = trim(($g['city'] ?? '') . (($g['city'] ?? '') && ($g['state'] ?? '') ? '/' : '') . ($g['state'] ?? ''));
+    $rulesHtml = '';
+    if (!empty($g['rules'])) {
+        $rulesHtml = '<h2>Regras do grupo</h2><ul class="rules-list">';
+        foreach (array_filter(array_map('trim', explode(';', $g['rules']))) as $r) $rulesHtml .= '<li>' . e($r) . '</li>';
+        $rulesHtml .= '</ul>';
+    }
+    $body = '<section class="box detail">' . $banner . group_card($g)
+        . '<p class="meta">' . $gold . ($place ? ' · ' . e($place) : '') . '</p><h2>Sobre o grupo</h2><p>' . nl2br(e($g['description'])) . '</p>'
+        . $rulesHtml
         . '<a class="btn big" href="?p=entrar&id=' . (int)$g['id'] . '">Entrar no grupo</a>'
         . '<form method="post" action="?p=denunciar" class="report"><input type="hidden" name="id" value="' . (int)$g['id'] . '">'
         . '<input name="reason" required placeholder="Motivo da denúncia"><button class="btn-ghost">Denunciar</button></form></section>';
@@ -138,32 +147,103 @@ if ($p === 'entrar-conta') {
 }
 if ($p === 'sair') { session_destroy(); header('Location: ?p=home'); exit; }
 
-// ---------- Cadastro de grupo + antifraude ----------
+// ---------- Cadastro de grupo em 2 etapas + banner obrigatorio + antifraude ----------
 if ($p === 'cadastrar-grupo') {
     $u = current_user();
     if (!$u) { header('Location: ?p=entrar-conta'); exit; }
     $msg = '';
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        $g = ['name' => trim($_POST['name'] ?? ''), 'category' => $_POST['category'] ?? '',
-              'description' => trim($_POST['description'] ?? ''), 'invite_url' => trim($_POST['invite_url'] ?? '')];
-        [$status, $reason] = antifraud($g);
-        db()->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, is_adult, status, block_reason) VALUES (?,?,?,?,?,?,?,?,?)")
-            ->execute([$u['id'], $g['name'], $g['category'], $g['description'], $g['invite_url'], trim($_POST['photo_url'] ?? ''),
-                       $g['category'] === 'Adulto 18+' ? 1 : 0, $status, $reason]);
-        $msg = $status === 'approved'
-            ? '<p class="ok">Grupo aprovado pela antifraude e já está no ar, grátis.</p>'
-            : '<p class="err">Grupo bloqueado pela antifraude: ' . e($reason) . '</p>';
+    $step = (int)($_GET['step'] ?? 1);
+    if (isset($_GET['recomecar'])) { unset($_SESSION['reg']); $step = 1; }
+
+    // Etapa 1: cola o link, valida e busca nome/foto automaticamente.
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['step'] ?? '') === '1') {
+        $meta = fetch_invite_meta(trim($_POST['invite_url'] ?? ''));
+        if (!$meta['ok']) {
+            $msg = '<p class="err">' . e($meta['error']) . '</p>';
+        } else {
+            $_SESSION['reg'] = ['invite_url' => trim($_POST['invite_url']), 'name' => $meta['name'], 'photo_url' => $meta['photo_url']];
+            header('Location: ?p=cadastrar-grupo&step=2'); exit;
+        }
     }
-    $opts = '';
-    foreach (categories() as $ct) $opts .= '<option>' . e($ct) . '</option>';
-    layout('Divulgar meu grupo', '<section class="box"><h1>Divulgar meu grupo (grátis)</h1>' . $msg
-        . '<form method="post"><input name="name" required placeholder="Nome do grupo">'
-        . '<select name="category">' . $opts . '</select>'
-        . '<textarea name="description" required placeholder="Descrição e regras do grupo"></textarea>'
-        . '<input name="invite_url" required placeholder="Link de convite https://chat.whatsapp.com/...">'
-        . '<input name="photo_url" placeholder="URL da foto do grupo (opcional)">'
-        . '<button class="btn">Publicar grátis</button></form>'
-        . '<p class="meta">A antifraude analisa na hora: link válido, sem golpe/spam. Casa de aposta é bloqueada. Adulto só na categoria Adulto 18+.</p></section>');
+
+    // Etapa 2: banner obrigatorio, foto, categoria, nome, descricao, regras, cidade/estado.
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['step'] ?? '') === '2') {
+        $reg = $_SESSION['reg'] ?? null;
+        if (!$reg) { header('Location: ?p=cadastrar-grupo'); exit; }
+        $bannerPath = '';
+        if (!empty($_FILES['banner']['name'])) {
+            $b = process_image_upload($_FILES['banner'], 'banner');
+            if (!$b['ok']) $msg = '<p class="err">' . e($b['error']) . '</p>'; else $bannerPath = $b['path'];
+        }
+        if ($msg === '' && $bannerPath === '') {
+            $msg = '<p class="err">Banner do grupo é obrigatório (imagem horizontal 2:1, até 10 MB). Sem banner, o cadastro não conclui.</p>';
+        }
+        $photoPath = trim($_POST['photo_url'] ?? $reg['photo_url'] ?? '');
+        if ($msg === '' && !empty($_FILES['photo']['name'])) {
+            $ph = process_image_upload($_FILES['photo'], 'photo');
+            if (!$ph['ok']) $msg = '<p class="err">' . e($ph['error']) . '</p>'; else $photoPath = $ph['path'];
+        }
+        if ($msg === '') {
+            $rules = array_values(array_intersect(rules_options(), (array)($_POST['rules'] ?? [])));
+            $state = strtoupper(trim($_POST['state'] ?? ''));
+            if ($state !== '' && !in_array($state, uf_list(), true)) $state = '';
+            $g = ['name' => trim($_POST['name'] ?? ''), 'category' => $_POST['category'] ?? '',
+                  'description' => trim($_POST['description'] ?? ''), 'invite_url' => $reg['invite_url'],
+                  'banner_url' => $bannerPath, 'photo_url' => $photoPath, 'rules' => implode('; ', $rules)];
+            if (mb_strlen($g['description']) < 20) {
+                $msg = '<p class="err">Descrição muito curta: mínimo de 20 caracteres, com o objetivo e as regras do grupo.</p>';
+            } else {
+                [$status, $reason] = antifraud($g);
+                db()->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")
+                    ->execute([$u['id'], $g['name'], $g['category'], $g['description'], $g['invite_url'], $photoPath, $bannerPath,
+                               $g['rules'], trim($_POST['city'] ?? ''), $state,
+                               $g['category'] === 'Adulto 18+' ? 1 : 0, $status, $reason]);
+                if ($status === 'approved') {
+                    notify_email($u['email'], 'Seu grupo foi aprovado no AcheGrupo',
+                        "Olá, {$u['name']}!\n\nSeu grupo \"{$g['name']}\" foi aprovado pela análise antifraude do AcheGrupo e já está no ar, grátis.\nVeja em " . (cfg()['site_url'] ?? 'https://achegrupo.store') . "\n");
+                    unset($_SESSION['reg']);
+                    $msg = '<p class="ok">Grupo aprovado pela antifraude e já está no ar, grátis. Avisamos você por e-mail.</p>';
+                    $step = 1;
+                } else {
+                    $msg = '<p class="err">Grupo bloqueado pela antifraude: ' . e($reason) . '</p>';
+                }
+            }
+        }
+        if ($msg !== '' && !str_contains($msg, 'aprovado')) $step = 2;
+    }
+
+    if ($step === 2 && !empty($_SESSION['reg'])) {
+        $reg = $_SESSION['reg'];
+        $opts = '';
+        foreach (categories() as $ct) $opts .= '<option>' . e($ct) . '</option>';
+        $ufs = '<option value="">Estado (opcional)</option>';
+        foreach (uf_list() as $uf) $ufs .= '<option>' . $uf . '</option>';
+        $checks = '';
+        foreach (rules_options() as $r) $checks .= '<label class="check"><input type="checkbox" name="rules[]" value="' . e($r) . '"> ' . e($r) . '</label>';
+        $fetchedPhoto = $reg['photo_url'] ? '<p class="meta">Foto encontrada pelo link:</p><img class="avatar preview" src="' . e($reg['photo_url']) . '" alt="">' : '';
+        layout('Divulgar meu grupo — etapa 2', '<section class="box"><p class="steps">Etapa 1 ✓ Link validado · <strong>Etapa 2 de 2</strong></p><h1>Banner e dados do grupo</h1>' . $msg
+            . '<p class="meta">Link validado: ' . e($reg['invite_url']) . ' · <a href="?p=cadastrar-grupo&recomecar=1">trocar o link</a></p>'
+            . '<form method="post" enctype="multipart/form-data"><input type="hidden" name="step" value="2">'
+            . '<label>Banner do grupo * (horizontal 2:1, até 10 MB — recorte e otimização automáticos)<input type="file" name="banner" accept="image/jpeg,image/png,image/webp" required></label>'
+            . $fetchedPhoto
+            . '<label>Foto do grupo (a encontrada pelo link ou envie outra)<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>'
+            . '<input type="hidden" name="photo_url" value="' . e($reg['photo_url']) . '">'
+            . '<input name="name" required value="' . e($reg['name']) . '" placeholder="Nome do grupo">'
+            . '<select name="category">' . $opts . '</select>'
+            . '<textarea name="description" required minlength="20" placeholder="Descrição do grupo (mínimo 20 caracteres): objetivo e regras"></textarea>'
+            . '<fieldset class="rules-box"><legend>Regras do grupo</legend>' . $checks . '</fieldset>'
+            . '<input name="city" placeholder="Cidade (opcional)">'
+            . '<select name="state">' . $ufs . '</select>'
+            . '<button class="btn">Publicar grátis</button></form>'
+            . '<p class="meta">Sem banner, o cadastro não conclui. A IA antifraude analisa banner, foto, nome e descrição antes de publicar: link válido, sem golpe/spam. Casa de aposta é bloqueada. Adulto só na categoria Adulto 18+. Você recebe aviso por e-mail quando o grupo for aprovado.</p></section>');
+        exit;
+    }
+
+    layout('Divulgar meu grupo', '<section class="box"><p class="steps"><strong>Etapa 1 de 2</strong> · Etapa 2: banner e dados</p><h1>Divulgar meu grupo (grátis)</h1>' . $msg
+        . '<form method="post"><input type="hidden" name="step" value="1">'
+        . '<input name="invite_url" required placeholder="Cole o link de convite https://chat.whatsapp.com/...">'
+        . '<button class="btn">Validar link e continuar</button></form>'
+        . '<p class="meta">O site valida o link e busca o nome e a foto do grupo automaticamente. Na próxima etapa você envia o banner (obrigatório) e completa o cadastro.</p></section>');
     exit;
 }
 

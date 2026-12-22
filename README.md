@@ -8,7 +8,8 @@ Sem atendimento, sem comprovante, sem ativação manual.
   Adulto 18+ fica em área separada, atrás de confirmação de maioridade.
   Página do grupo: foto, categoria, descrição/regras, cliques, selo de destaque,
   botão Entrar (link oficial `chat.whatsapp.com`) e Denunciar.
-- **Dono de grupo:** conta grátis, cadastra o grupo. A **antifraude** (`lib.php`)
+- **Cadastro em 2 etapas (pedido nº 1):** (1) o cliente cola o link de convite — o site valida e busca nome e foto do grupo automaticamente; (2) **banner obrigatório** (horizontal 2:1, até 10 MB, recorte e otimização automáticos com GD; sem banner não conclui), foto (a buscada do link ou enviada), categoria, nome, descrição (mínimo 20 caracteres), regras por caixinhas, cidade/estado opcionais e aviso por e-mail na aprovação. A página do grupo mostra o banner no topo, foto, nome, descrição, regras e o botão Entrar.
+- **Dono de grupo:** conta grátis, cadastra o grupo. A **antifraude** (`lib.php`) analisa banner, foto, nome e descrição
   aprova ou bloqueia na hora: link oficial válido, sem golpe/spam,
   **casa de aposta bloqueada sempre**, adulto só na categoria Adulto 18+.
 - **Destaque pago:** 7 dias R$ 9,90 · 20 dias R$ 19,90 · 30 dias R$ 29,90.
