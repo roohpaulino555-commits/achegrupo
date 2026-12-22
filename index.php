@@ -466,7 +466,7 @@ if ($p === 'entrar-conta') {
         }
     }
     $adminNotice = $nextAdmin ? '<p class="ok"><strong>Você está entrando no admin do site.</strong> São duas senhas diferentes: <strong>esta tela pede a senha da sua CONTA</strong> (e-mail e senha do seu cadastro). Depois de entrar, o site pede a <strong>senha do ADMIN</strong> — não digite a senha do admin aqui.</p><p class="meta">Esqueceu a senha do admin? <a href="?p=admin&acao=esqueci">Redefina pelo seu e-mail</a> — o link chega no e-mail do dono e funciona mesmo sem estar logado.</p>' : '';
-    layout('Entrar — AcheGrupo', '<section class="box auth-box"><img class="auth-logo" src="' . e(site_base()) . '/assets/logo-achegrupo-empilhada.webp?v=50" alt="AcheGrupo" width="900" height="587"><h1>Entrar</h1><p class="meta">Entre para divulgar e gerenciar seus grupos.</p>' . $adminNotice . ($err ? '<p class="err">' . e($err) . '</p>' : '') . '<form method="post" action="?p=entrar-conta' . ($nextAdmin ? '&next=admin' : '') . '">' . ($nextAdmin ? '<input type="hidden" name="next" value="admin">' : '') . '<label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha da conta<input name="password" type="password" required placeholder="Senha da conta" autocomplete="current-password"></label><button class="btn big">Entrar</button></form><p class="meta auth-alt"><a href="?p=esqueci-senha">Esqueci minha senha</a> — redefina pelo seu e-mail</p>' . '<div class="auth-create"><p><strong>Ainda não tem conta?</strong></p><p class="meta">Crie sua conta grátis para divulgar seu grupo.</p><a class="btn btn-create" href="?p=criar-conta">Criar conta</a></div></section>');
+    layout('Entrar — AcheGrupo', '<section class="box auth-box"><img class="auth-logo" src="' . e(site_base()) . '/assets/logo-achegrupo-empilhada.webp?v=50" alt="AcheGrupo" width="900" height="587"><h1>Entrar</h1><p class="meta">Entre para divulgar e gerenciar seus grupos.</p>' . $adminNotice . ($err ? '<p class="err">' . e($err) . '</p>' : '') . '<form method="post" action="?p=entrar-conta' . ($nextAdmin ? '&next=admin' : '') . '">' . ($nextAdmin ? '<input type="hidden" name="next" value="admin">' : '') . '<label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha da conta<input name="password" type="password" required placeholder="Senha da conta" autocomplete="current-password"></label><button class="btn big">Entrar</button></form><p class="meta auth-alt"><a href="?p=esqueci-senha">Esqueci minha senha</a> — redefina pelo seu e-mail</p>' . '<div id="owner-code-box" style="display:none" class="auth-create"><p><strong>É o dono do site?</strong></p><p class="meta">Defina a senha da sua conta direto aqui com o código único (sem depender do e-mail).</p><a class="btn btn-create" href="?p=definir-senha-codigo">Definir senha com código único</a></div><script>(function(){var b=document.getElementById("owner-code-box");var i=document.querySelector("form input[name=email]");if(!b||!i)return;var owner=' . json_encode(mb_strtolower(admin_email())) . ';function f(){b.style.display=(i.value.trim().toLowerCase()===owner)?"block":"none";}i.addEventListener("input",f);f();})();</script>' . '<div class="auth-create"><p><strong>Ainda não tem conta?</strong></p><p class="meta">Crie sua conta grátis para divulgar seu grupo.</p><a class="btn btn-create" href="?p=criar-conta">Criar conta</a></div></section>');
     exit;
 }
 // ---------- Pedido nº 66: esqueci/redefinir a senha da CONTA ----------
@@ -530,6 +530,62 @@ if ($p === 'redefinir-senha') {
         . '<label>Nova senha<input name="password" type="password" required minlength="8" placeholder="Mínimo 8 caracteres" autocomplete="new-password"></label>'
         . '<label>Repita a nova senha<input name="password2" type="password" required minlength="8" autocomplete="new-password"></label>'
         . '<button class="btn big">Salvar nova senha e entrar</button></form></section>');
+    exit;
+}
+// ---------- Pedido nº 67: dono define a senha da CONTA com CODIGO UNICO ----------
+// Caminho unico (o e-mail de redefinicao nao chega): so vale pra conta do
+// dono (e-mail = admin_email do config), com o codigo de 8 caracteres que
+// so aparece na nota do pedido nº 67 na Central. Codigo guardado como
+// hash, validade de 30 minutos, uso unico, maximo 5 tentativas. Definida
+// a senha, o dono ja cai logado e segue pro ?p=admin (criar a senha do
+// admin, cujo hash segue vazio).
+if ($p === 'definir-senha-codigo') {
+    owner_code_67_arm();
+    if ((string)(setting_get('owner_code_67_used') ?? '') !== '') {
+        layout('Definir senha — AcheGrupo', '<section class="box auth-box"><h1>Código já usado</h1><p class="meta">Este código único já foi usado pra definir a senha da conta do dono e não vale mais. Entre com o e-mail e a senha nova na tela de login.</p><p class="meta"><a href="?p=entrar-conta">Ir pra tela de entrar</a></p></section>'); exit;
+    }
+    if (!owner_code_67_active()) {
+        layout('Definir senha — AcheGrupo', '<section class="box auth-box"><h1>Código vencido</h1><p class="meta">Este código único venceu (ele vale por 30 minutos) e não pode mais ser usado. Peça um novo código na Central de Sites.</p><p class="meta"><a href="?p=entrar-conta">Voltar pra entrar</a></p></section>'); exit;
+    }
+    $err = '';
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $emailIn = trim((string)($_POST['email'] ?? ''));
+        $codeIn = (string)($_POST['code'] ?? '');
+        $pw = (string)($_POST['password'] ?? ''); $pw2 = (string)($_POST['password2'] ?? '');
+        $st = db()->prepare("SELECT * FROM users WHERE LOWER(email) = LOWER(?)");
+        $st->execute([$emailIn]);
+        $u = $st->fetch(PDO::FETCH_ASSOC);
+        $isOwner = $u && mb_strtolower($emailIn) === mb_strtolower(admin_email());
+        if (!$isOwner || !owner_code_67_check($codeIn)) {
+            if ($isOwner) owner_code_67_register_fail();
+            $err = 'E-mail ou código inválidos. Confira o e-mail da conta do dono e o código único de 8 caracteres.';
+        } elseif (strlen($pw) < 8) {
+            $err = 'A senha precisa ter pelo menos 8 caracteres.';
+        } elseif ($pw !== $pw2) {
+            $err = 'A confirmação não bate com a senha. Digite a mesma senha nos dois campos.';
+        }
+        if (!$err && $isOwner) {
+            db()->prepare("UPDATE users SET pass_hash = ? WHERE id = ?")->execute([password_hash($pw, PASSWORD_DEFAULT), (int)$u['id']]);
+            $st2 = db()->prepare("SELECT pass_hash FROM users WHERE id = ?"); $st2->execute([(int)$u['id']]);
+            if (!password_verify($pw, (string)$st2->fetchColumn())) {
+                $err = 'Não foi possível gravar a nova senha. Tente de novo — nada foi alterado.';
+            } else {
+                owner_code_67_kill(true);
+                login_clear_fails((string)$u['email']);
+                session_regenerate_id(true);
+                $_SESSION['uid'] = (int)$u['id'];
+                header('Location: ?p=admin'); exit;
+            }
+        }
+    }
+    layout('Definir a senha da conta — AcheGrupo', '<section class="box auth-box"><h1>Definir a senha da conta</h1><p class="meta">Tela só do <strong>dono do site</strong>: digite o e-mail da conta do dono, o <strong>código único de 8 caracteres</strong> e a sua nova senha. O código vale por <strong>30 minutos</strong>, só pode ser usado <strong>uma vez</strong> e, depois de salvar, você já entra e cai na tela de criar a senha do admin.</p>' . ($err ? '<p class="err">' . e($err) . '</p>' : '')
+        . '<form method="post" action="?p=definir-senha-codigo">'
+        . '<label>E-mail da conta do dono<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label>'
+        . '<label>Código único<input name="code" type="text" required maxlength="12" placeholder="8 caracteres" autocomplete="one-time-code" style="text-transform:uppercase"></label>'
+        . '<label>Nova senha da conta<input name="password" type="password" required minlength="8" placeholder="Mínimo 8 caracteres" autocomplete="new-password"></label>'
+        . '<label>Repita a nova senha<input name="password2" type="password" required minlength="8" autocomplete="new-password"></label>'
+        . '<button class="btn big">Salvar nova senha e entrar</button></form>'
+        . '<p class="meta auth-alt"><a href="?p=entrar-conta">Voltar pra entrar</a></p></section>');
     exit;
 }
 if ($p === 'sair') { session_destroy(); header('Location: ?p=home'); exit; }

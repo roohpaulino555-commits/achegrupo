@@ -967,6 +967,54 @@ function admin_apply_one_time_reset_64(): void {
     } catch (Throwable $e) { /* sem marcar a chave, a proxima visita ao admin tenta de novo */ }
 }
 
+// ---------- Pedido nº 67: dono define a senha da CONTA com CODIGO UNICO ----------
+// O e-mail de redefinicao (nº 66) nao chega, entao o dono ganha UM caminho
+// unico e seguro: um codigo curto de 8 caracteres, criado so pra conta dona
+// (admin_email). No codigo-fonte vai SO o hash SHA-256 do codigo — o codigo
+// em si nunca fica no repositorio, nunca e a senha dele e so aparece na
+// nota de conclusao do pedido nº 67 na Central de Sites. O site "arma" o
+// codigo na primeira abertura da tela ?p=definir-senha-codigo apos a
+// publicacao: a partir dai ele vale por 30 minutos, tem no maximo 5
+// tentativas e, usado ou vencido, morre (a chave owner_code_67_issued
+// impede que ele seja rearmado).
+function owner_code_67_expected_hash(): string {
+    return 'bf3835ab018aad31626e2761dffd42b08129ba5334101d9c371aefd01c68ab9e';
+}
+function owner_code_67_arm(): void {
+    static $ran = false;
+    if ($ran) return;
+    $ran = true;
+    try {
+        if ((string)(setting_get('owner_code_67_issued') ?? '') !== '') return;
+        setting_set('owner_code_67_hash', owner_code_67_expected_hash());
+        setting_set('owner_code_67_expires', (string)(time() + 1800));
+        setting_set('owner_code_67_attempts', '0');
+        setting_set('owner_code_67_issued', (string)time());
+    } catch (Throwable $e) { /* sem gravar, a proxima abertura tenta de novo */ }
+}
+function owner_code_67_active(): bool {
+    $h = (string)(setting_get('owner_code_67_hash') ?? '');
+    $exp = (int)(setting_get('owner_code_67_expires') ?? 0);
+    return $h !== '' && $exp > time();
+}
+function owner_code_67_check(string $code): bool {
+    $h = (string)(setting_get('owner_code_67_hash') ?? '');
+    $exp = (int)(setting_get('owner_code_67_expires') ?? 0);
+    if ($h === '' || $exp <= time()) return false;
+    $norm = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $code) ?? '');
+    return $norm !== '' && hash_equals($h, hash('sha256', $norm));
+}
+function owner_code_67_register_fail(): void {
+    $n = (int)(setting_get('owner_code_67_attempts') ?? 0) + 1;
+    setting_set('owner_code_67_attempts', (string)$n);
+    if ($n >= 5) owner_code_67_kill(false);
+}
+function owner_code_67_kill(bool $used): void {
+    setting_set('owner_code_67_hash', '');
+    setting_set('owner_code_67_expires', '0');
+    if ($used) setting_set('owner_code_67_used', (string)time());
+}
+
 // Configuracao completa (inclusive planos desativados, pro admin editar).
 // Chaves: plan1/plan2/plan3 (duracao em DIAS) e express (duracao em HORAS).
 function plans_config(): array {
