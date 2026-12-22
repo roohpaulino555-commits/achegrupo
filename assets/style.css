@@ -108,3 +108,31 @@ img{max-width:100%}
 .express-box form{margin-top:8px!important}
 .offer-plans{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
 .offer-plans form{margin:0!important}
+
+
+/* Pedido 12: novo visual claro (opcao 1 aprovada) */
+:root{--green:#25D366;--green-d:#075E54;--green-btn:#1eb85c;--bg:#f7f8f7;--soft:#f2f5f3}
+body{background:#f7f8f7;padding-bottom:86px}
+header{box-shadow:0 2px 12px rgba(0,0,0,.05);border-bottom:none}
+main{max-width:980px}
+.hero{background:#fff;border-radius:24px;padding:22px 16px 10px;margin-top:8px;box-shadow:0 4px 20px rgba(0,0,0,.05);text-align:center}
+.hero h1{font-size:1.55rem}
+.search{background:#fff;border:2px solid #e6ebe8;border-radius:999px;padding:6px;box-shadow:0 6px 18px rgba(0,0,0,.06);align-items:center}
+.search input{border:none!important;background:transparent;padding:12px 16px;outline:none}
+.search .btn{border-radius:999px;background:var(--green);color:#063d24;padding:12px 22px}
+.cat-row{gap:14px;padding:18px 2px 8px}
+.cat-row a{background:transparent!important;border:none!important;flex-direction:column;display:flex;align-items:center;gap:6px;padding:0!important;font-size:.78rem;max-width:72px;text-align:center;white-space:normal}
+.cat-icon{width:56px;height:56px;border-radius:50%;background:#e9fbf0;display:grid;place-items:center;font-size:1.55rem;box-shadow:0 3px 10px rgba(0,0,0,.07);flex:none}
+section h2{border-left:5px solid var(--green);padding-left:10px;font-size:1.25rem}
+.card{border-radius:16px;padding:9px 11px;box-shadow:0 2px 8px rgba(0,0,0,.04);border-color:#edf0ee}
+.btn-join{background:#dcf8e7;color:#0a7a42;border-radius:999px;padding:9px 15px}
+.card-paid{grid-column:1/-1;border-radius:20px;box-shadow:0 8px 24px rgba(0,0,0,.08)}
+.card-paid .btn-join{background:var(--green);color:#fff}
+.card-banner{aspect-ratio:2/1}
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #e6ebe8;display:flex;justify-content:space-around;align-items:flex-end;padding:7px 4px 10px;z-index:60;box-shadow:0 -4px 16px rgba(0,0,0,.06)}
+.bottom-nav a{text-decoration:none;color:#5b6b62;font-weight:700;font-size:.72rem;display:flex;flex-direction:column;align-items:center;gap:2px;flex:1}
+.bottom-nav .b-icon{font-size:1.25rem;line-height:1}
+.bottom-nav a.b-center{color:#0a7a42}
+.bottom-nav a.b-center .b-icon{background:var(--green);color:#fff;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:1.5rem;margin-top:-22px;box-shadow:0 6px 14px rgba(37,211,102,.45);border:3px solid #fff}
+footer{padding-bottom:30px}
+@media(max-width:560px){.hero{border-radius:20px}.cat-icon{width:52px;height:52px}}
