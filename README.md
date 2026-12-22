@@ -8,6 +8,11 @@
 - Botão Denunciar em todo grupo +18 com motivos prontos e análise prioritária (reports.priority, admin lista prioritárias primeiro); suspeita envolvendo menor = remoção imediata de todos os grupos do anunciante + banimento da conta (users.banned).
 - Termos de uso em ?p=termos cobrindo a área adulta, linkados no rodapé e no portão de idade.
 
+## Pedido nº 59 — Terceira leva de garimpados: 17 grupos Adulto +18
+- 17 grupos adultos garimpados em 2026-12-22 (Grupoteca 10, GruposZap 1, GruposdoWPP 1, GruposBrasil 2, HotClube 3), com nome confirmado na página de convite do WhatsApp e convite ativo conferido no navegador; dados em `garimpados3_data()`/`seed_garimpados3()` (`lib.php`), cadastro único pelo `seed-garimpados3.php` ou pelo gatilho `maybe_seed_garimpados3()` na home (marcador `data/garimpados3-seeded.txt`).
+- Entram na categoria Adulto 18+ com `is_adult=1`, `source='garimpado'` só interno (nº 21) e FIXOS sem prazo de 24h (nº 37), valendo todas as regras do nº 49: só dentro da área Adulto, atrás da confirmação de maioridade, fora da home/destaques/busca geral/sitemap, e foto nunca exibida (selo neutro 18+).
+- Na inserção cada convite é revalidado (`probe_invite`): revogado/quebrado não entra; duplicado de link já existente é barrado. Descrições não explícitas e sem referência a menor de idade.
+
 Site 100% automático: o dono só recebe o dinheiro na conta (Mercado Pago).
 Sem atendimento, sem comprovante, sem ativação manual.
 

@@ -1577,6 +1577,94 @@ function seed_garimpados2(): array {
     return [$inserted, $skipped];
 }
 
+// ---------- Pedido nº 59: terceira leva de garimpados — Adulto +18 ----------
+// 17 grupos adultos garimpados em 2026-12-22 (Grupoteca 10, GruposZap 1,
+// GruposdoWPP 1, GruposBrasil 2, HotClube 3), com nome CONFIRMADO na pagina
+// de convite do WhatsApp e convite ativo conferido no navegador (secao
+// 'Terceira leva — Adulto +18: LINKS RESOLVIDOS E VERIFICADOS' do arquivo
+// de garimpo). Entram na categoria 'Adulto 18+' com is_adult=1, marcados
+// source='garimpado' (so interno, pedido nº 21) e FIXOS (garimpado_fixed_
+// until, pedido nº 37), igual as levas 1 e 2. Valem todas as regras do
+// pedido nº 49: so aparecem dentro da area Adulto, atras da confirmacao de
+// maioridade, fora da home/destaques/busca geral/sitemap, e a foto NUNCA e
+// exibida (public_photo devolve o selo neutro 18+); a foto gravada e so a
+// do convite/origem, como registro. Descricoes nao explicitas, sem nenhuma
+// referencia a menor de idade. Na insercao, cada convite e REVALIDADO com
+// probe_invite: revogado/quebrado fica de fora; duplicado nunca entra.
+function garimpados3_data(): array {
+    return [
+        ['CONTEÚDO EXCLUSIVO🔞🍒', 'Adulto 18+', 'https://chat.whatsapp.com/JpXQohaCAYT05UJFYIaDiE', 'https://www.grupoteca.com.br/api/arquivos/groups/1797437538364-f66c1eb3a6b7.jpg', 'Espaço privado só para maiores de 18 anos, com conteúdos adultos exclusivos e discrição total.'],
+        ['Sinal Verde 🟢', 'Adulto 18+', 'https://chat.whatsapp.com/JmIhOQkv4daJmACEOC3CGp', 'https://www.grupoteca.com.br/api/arquivos/groups/1797131939080-17e63e6cd13c.jpg', 'Grupo +18 de papo sem enrolação, humor safado e gente de mente aberta. Só para maiores de 18 anos.'],
+        ['Solteiros em Resenha 💋', 'Adulto 18+', 'https://chat.whatsapp.com/EdvCdvJa2sNA2hcgPlgRhM', 'https://www.grupoteca.com.br/api/arquivos/groups/1797131799489-ee056ebe0ab1.jpg', 'Adultos compartilham desejos, curiosidades e histórias com respeito e sem exposição. Só para maiores de 18 anos.'],
+        ['Putaria +18 🔞 (Chat aberto)', 'Adulto 18+', 'https://chat.whatsapp.com/LD7C03rsXh2KrD3BSBkjk1', 'https://www.grupoteca.com.br/api/arquivos/groups/1793941850331-d4d364cb5d12.jpg', 'Comunidade gratuita exclusiva para maiores de 18 anos, com fotos e vídeos adultos; respeito, privacidade e consentimento.'],
+        ['Tentação no Bolso', 'Adulto 18+', 'https://chat.whatsapp.com/KX6j56cyaqjKG0DQxGIXuL', '', 'Grupo +18 de papo animado e provocação pra espantar o tédio. Só para maiores de 18 anos.'],
+        ['Sexta-Feira Todo Dia', 'Adulto 18+', 'https://chat.whatsapp.com/GjhxgY2q3seAX9yOd87LFq', '', 'Clima de sábado à noite todo dia: resenha, piada com malícia e flerte, sem compromisso. Só para adultos.'],
+        ['Fim de Ano Sem Companhia? 🎆', 'Adulto 18+', 'https://chat.whatsapp.com/KQIDANnK6j76RsKjGFP6F7', '', 'Papo animado, enquetes ousadas, provocação e figurinhas que só adulto entende. Só para maiores de 18 anos.'],
+        ['Madrugada Sem Sono 🌙', 'Adulto 18+', 'https://chat.whatsapp.com/IsvGRobIf1D34esZ9EFnWo', '', 'Companhia de madrugada para maiores de 18 anos: conversa, risada e provocação sem julgamento.'],
+        ['Entrou, Já Tem Papo 💬', 'Adulto 18+', 'https://chat.whatsapp.com/KYoYAaf1TdA8WfLHJJNCSr', '', 'Histórias de ex, crush e rolos mal resolvidos em tom de resenha, com humor e malícia. Só para adultos.'],
+        ['Porno selfie dos Peitos', 'Adulto 18+', 'https://chat.whatsapp.com/BkAdmsj0L5EL7gNyMh7Zbc', '', 'Grupo adulto de relacionamento e encontros para maiores de 18 anos, com respeito e consentimento.'],
+        ['👑 ELITE +18', 'Adulto 18+', 'https://chat.whatsapp.com/CkNb58KUNKe7gokDyUZsEO', 'https://images.grupos-zap.com/udfc22d6a54857c9472d8d8d491288ec0-4829337211-06276a81cc7f39df.webp', 'Grupo de conteúdos e conversas +18 só para adultos; fotos em visualização única, figurinhas e áudios.'],
+        ['Solteiros anônimos', 'Adulto 18+', 'https://chat.whatsapp.com/CWeGLrPbLSRGkkt2XaYjrO', 'https://gruposdowpp.com.br/foto/solteiros-anonimos-mxrzvea5.jpg', 'Adultos solteiros conversam, flertam e compartilham conteúdo adulto de forma anônima e consensual; entrada com aprovação do admin.'],
+        ['MULHERES 24 HORAS🔥🤤🔞', 'Adulto 18+', 'https://chat.whatsapp.com/CjXcG1gDJBW1Z7fDLTFGiq', 'https://img.gruposbrasil.com.br/groups/prh207.webp', 'Comunidade ativa de conteúdo adulto, só para maiores de 18 anos.'],
+        ['😈🌚CLUBE🍑DOS🍑DESEJO🌝😈', 'Adulto 18+', 'https://chat.whatsapp.com/Lfd8fy6DKEz4CZ0ph4sMfh', 'https://img.gruposbrasil.com.br/groups/3coa15.jpg', 'Grupo adulto de troca de mídias e conteúdo +18; proibidos links e conteúdo agressivo. Só para maiores de 18 anos.'],
+        ['Rainbow putaria', 'Adulto 18+', 'https://chat.whatsapp.com/EblYTOU2xyZ8xO6d65C0hL', '', 'Grupo adulto LGBT+ no WhatsApp: figurinhas e vídeos +18, só para maiores de 18 anos.'],
+        ['Bate Papo e Encontro Gay ²⁰²³', 'Adulto 18+', 'https://chat.whatsapp.com/I00zpzB0H5V3pQdyKFme7S', '', 'Grupo adulto gay de bate-papo e encontros, somente para maiores de 18 anos.'],
+        ['MUSAS EXUBERANTES 😈', 'Adulto 18+', 'https://chat.whatsapp.com/CnVUR7foSDK7FLK6zlhrFT', '', 'Grupo +18 de conteúdo adulto diário; ao entrar, apresente-se. Só para maiores de 18 anos.'],
+    ];
+}
+
+// Igual ao seed_garimpados2, mas gravando is_adult=1 (a area Adulto filtra
+// por is_adult, nao pela categoria). Retorna [inseridos, pulados].
+function seed_garimpados3(): array {
+    $pdo = db();
+    $st = $pdo->prepare("SELECT id FROM users WHERE email = ?");
+    $st->execute(['garimpados@achegrupo.store']);
+    $uid = $st->fetchColumn();
+    if (!$uid) {
+        $pdo->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,0)")
+            ->execute(['AcheGrupo — grupos garimpados', 'garimpados@achegrupo.store', password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT)]);
+        $uid = (int)$pdo->lastInsertId();
+    } else {
+        $uid = (int)$uid;
+    }
+    $inserted = 0; $skipped = 0;
+    $now = date('Y-m-d H:i:s');
+    $freeUntil = garimpado_fixed_until(); // pedido nº 37: garimpado FIXO, sem as 24h do gratis normal
+    foreach (garimpados3_data() as [$name, $cat, $url, $photo, $desc]) {
+        $dup = $pdo->prepare("SELECT id, source FROM groups_whats WHERE invite_url = ? LIMIT 1");
+        $dup->execute([$url]);
+        $row = $dup->fetch(PDO::FETCH_ASSOC);
+        if ($row) {
+            if (($row['source'] ?? '') !== 'garimpado') {
+                $pdo->prepare("UPDATE groups_whats SET source='garimpado' WHERE id=?")->execute([(int)$row['id']]);
+            }
+            $skipped++;
+            continue;
+        }
+        $probe = probe_invite($url);
+        if ($probe['verdict'] === 'broken') { $skipped++; continue; } // revalidacao falhou: fica de fora
+        $linkStatus = $probe['verdict'] === 'ok' ? 'ok' : 'unknown';
+        $pdo->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, clicks, highlight_until, link_status, link_checked_at, free_expires_at, source, created_at) VALUES (?,?,?,?,?,?, '', '', '', '', 1, 'approved', '', 0, NULL, ?, ?, ?, 'garimpado', ?)")
+            ->execute([$uid, $name, $cat, $desc, $url, $photo, $linkStatus, $now, $freeUntil, $now]);
+        register_free_use(['invite_url' => $url, 'name' => $name, 'photo_url' => $photo], $uid, 'garimpados@achegrupo.store', (int)$pdo->lastInsertId());
+        $inserted++;
+    }
+    return [$inserted, $skipped];
+}
+
+// Gatilho unico da terceira leva: chamado na home, roda o seed UMA vez
+// (marcador data/garimpados3-seeded.txt, o mesmo do seed-garimpados3.php)
+// e nunca repete. Falha de rede na revalidacao nao quebra a visita.
+function maybe_seed_garimpados3(): void {
+    $marker = __DIR__ . '/data/garimpados3-seeded.txt';
+    if (file_exists($marker)) return;
+    try {
+        [$n, $pulados] = seed_garimpados3();
+        if (!is_dir(__DIR__ . '/data')) mkdir(__DIR__ . '/data', 0775, true);
+        file_put_contents($marker, date('c') . " inseridos=$n pulados=$pulados\n");
+    } catch (Throwable $e) { /* tenta de novo numa proxima visita */ }
+}
+
 function e(?string $s): string { return htmlspecialchars($s ?? '', ENT_QUOTES, 'UTF-8'); }
 // ---------- Pedido nº 15: icones desenhados (SVG) no lugar de emojis ----------
 // Nenhum emoji na interface: tudo e icone SVG em linha (traco, estilo unico,
