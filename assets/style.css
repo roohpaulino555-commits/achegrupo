@@ -182,3 +182,31 @@ footer{margin-top:36px}
 .btn-divulgar:active{transform:scale(.98)}
 @media(max-width:560px){.header-inner{gap:10px;padding:9px 12px}.brand-logo{height:36px}.nav-plain{padding:8px 6px;font-size:.9rem}.btn-divulgar{padding:11px 15px;font-size:.92rem}}
 @media(max-width:380px){.brand-logo{height:32px}.btn-divulgar{padding:10px 12px}}
+
+/* Pedido nº 20: imagem GRANDE e botao ENTRAR bem grande nos cartoes e na
+   pagina do grupo, contador de visualizacoes e selo VIP forte pra quem paga.
+   Cartao vertical: imagem no topo (banner ou foto grande), nome, contadores
+   e botao Entrar em largura total. VIP: moldura dourada grossa, faixa VIP
+   sobre a imagem, selo dourado cheio e botao dourado. */
+.card-v2{flex-direction:column;align-items:stretch;gap:0;padding:0;overflow:hidden}
+.card-photo{position:relative;display:block;line-height:0}
+.card-photo-img{width:100%;aspect-ratio:2/1;object-fit:cover;display:block;background:var(--soft)}
+.card-body{padding:12px 14px 14px;display:grid;gap:10px}
+.card-v2 .card-main{display:block}
+.card-v2 .card-info h3{font-size:1.08rem;white-space:normal}
+.card-stats{display:flex;align-items:center;gap:5px;margin-top:3px}
+.btn-join-big{display:block;text-align:center;background:var(--green);color:#04331b;font-weight:800;font-size:1.12rem;padding:16px 18px;border-radius:14px;text-decoration:none;box-shadow:0 6px 16px rgba(37,211,102,.35);letter-spacing:.01em}
+.btn-join-big:active{transform:scale(.99)}
+.card-vip{border:3px solid var(--gold);background:linear-gradient(180deg,#fffbe8,#fff);box-shadow:0 10px 26px rgba(217,164,0,.22)}
+.btn-join-vip{background:linear-gradient(180deg,#ffd94d,#f7c948);color:#4a3200;box-shadow:0 6px 16px rgba(217,164,0,.4)}
+.vip-ribbon{position:absolute;top:10px;left:10px;display:inline-flex;align-items:center;gap:5px;background:linear-gradient(180deg,#ffd94d,#f5b800);color:#4a3200;font-weight:900;font-size:.92rem;letter-spacing:.06em;padding:7px 14px;border-radius:999px;box-shadow:0 4px 12px rgba(0,0,0,.28);border:1px solid #d9a400;line-height:1}
+.badge-vip{display:inline-flex;align-items:center;gap:5px;background:linear-gradient(180deg,#ffd94d,#f5b800);color:#4a3200;border:1px solid #d9a400;font-size:.85rem;font-weight:900;letter-spacing:.05em;border-radius:999px;padding:4px 12px;vertical-align:middle}
+.badge-vip-lg{font-size:1.05rem;padding:8px 18px}
+.detail-head{display:flex;gap:16px;align-items:center;margin:6px 0 4px}
+.detail-photo{width:118px;height:118px;border-radius:24px;object-fit:cover;flex:none;box-shadow:0 6px 18px rgba(0,0,0,.12);background:var(--soft)}
+.detail-name{font-size:1.45rem;line-height:1.2;letter-spacing:-.01em}
+.detail-badges{margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.stats-line{margin-top:8px;color:var(--muted);font-size:.95rem;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.stats-line strong{color:var(--ink)}
+.btn-join-xl{font-size:1.25rem;padding:20px 18px;border-radius:16px;box-shadow:0 8px 20px rgba(18,140,126,.35)}
+@media(max-width:560px){.detail-head{gap:12px}.detail-photo{width:96px;height:96px;border-radius:20px}.detail-name{font-size:1.25rem}.btn-join-big{font-size:1.08rem;padding:15px}}
