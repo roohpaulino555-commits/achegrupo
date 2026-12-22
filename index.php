@@ -39,12 +39,12 @@ function layout(string $title, string $body, array $seo = []): void {
     echo '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">'
         . '<meta name="viewport" content="width=device-width, initial-scale=1">'
         . '<title>' . e($fullTitle) . '</title>' . $head
-        . '<link rel="stylesheet" href="' . e(site_base()) . '/assets/style.css?v=12"><style>body{background:#f7f8f7;padding-bottom:86px}header{box-shadow:0 2px 12px rgba(0,0,0,.05);border-bottom:none}.hero{background:#fff;border-radius:24px;padding:22px 16px 10px;margin-top:8px;box-shadow:0 4px 20px rgba(0,0,0,.05);text-align:center}.hero h1{font-size:1.55rem}.search{background:#fff;border:2px solid #e6ebe8;border-radius:999px;padding:6px;box-shadow:0 6px 18px rgba(0,0,0,.06);align-items:center}.search input{border:none;background:transparent;padding:12px 16px;outline:none}.search .btn{border-radius:999px;background:#25D366;color:#063d24;padding:12px 22px}.cat-row{gap:14px;padding:18px 2px 8px}.cat-row a{background:transparent;border:none;flex-direction:column;display:flex;align-items:center;gap:6px;padding:0;font-size:.78rem;max-width:72px;text-align:center;white-space:normal}.cat-icon{width:56px;height:56px;border-radius:50%;background:#e9fbf0;display:grid;place-items:center;font-size:1.55rem;box-shadow:0 3px 10px rgba(0,0,0,.07);flex:none}section h2{border-left:5px solid #25D366;padding-left:10px;font-size:1.25rem}.card{border-radius:16px;padding:9px 11px;box-shadow:0 2px 8px rgba(0,0,0,.04);border-color:#edf0ee}.btn-join{background:#dcf8e7;color:#0a7a42;border-radius:999px;padding:9px 15px}.card-paid{grid-column:1/-1;border-radius:20px;box-shadow:0 8px 24px rgba(0,0,0,.08)}.card-paid .btn-join{background:#25D366;color:#fff}.bottom-nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #e6ebe8;display:flex;justify-content:space-around;align-items:flex-end;padding:7px 4px 10px;z-index:60;box-shadow:0 -4px 16px rgba(0,0,0,.06)}.bottom-nav a{text-decoration:none;color:#5b6b62;font-weight:700;font-size:.72rem;display:flex;flex-direction:column;align-items:center;gap:2px;flex:1}.bottom-nav .b-icon{font-size:1.25rem;line-height:1}.bottom-nav a.b-center{color:#0a7a42}.bottom-nav a.b-center .b-icon{background:#25D366;color:#fff;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:1.5rem;margin-top:-22px;box-shadow:0 6px 14px rgba(37,211,102,.45);border:3px solid #fff}footer{padding-bottom:30px}</style></head><body>'
+        . '<link rel="stylesheet" href="' . e(site_base()) . '/assets/style.css?v=15"><style>body{background:#f7f8f7;padding-bottom:86px}header{box-shadow:0 2px 12px rgba(0,0,0,.05);border-bottom:none}.hero{background:#fff;border-radius:24px;padding:22px 16px 10px;margin-top:8px;box-shadow:0 4px 20px rgba(0,0,0,.05);text-align:center}.hero h1{font-size:1.55rem}.search{background:#fff;border:2px solid #e6ebe8;border-radius:999px;padding:6px;box-shadow:0 6px 18px rgba(0,0,0,.06);align-items:center}.search input{border:none;background:transparent;padding:12px 16px;outline:none}.search .btn{border-radius:999px;background:#25D366;color:#063d24;padding:12px 22px}.cat-row{gap:14px;padding:18px 2px 8px}.cat-row a{background:transparent;border:none;flex-direction:column;display:flex;align-items:center;gap:6px;padding:0;font-size:.78rem;max-width:72px;text-align:center;white-space:normal}.cat-icon{width:56px;height:56px;border-radius:50%;background:#e9fbf0;display:grid;place-items:center;font-size:1.55rem;box-shadow:0 3px 10px rgba(0,0,0,.07);flex:none}section h2{border-left:5px solid #25D366;padding-left:10px;font-size:1.25rem}.card{border-radius:16px;padding:9px 11px;box-shadow:0 2px 8px rgba(0,0,0,.04);border-color:#edf0ee}.btn-join{background:#dcf8e7;color:#0a7a42;border-radius:999px;padding:9px 15px}.card-paid{grid-column:1/-1;border-radius:20px;box-shadow:0 8px 24px rgba(0,0,0,.08)}.card-paid .btn-join{background:#25D366;color:#fff}.bottom-nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #e6ebe8;display:flex;justify-content:space-around;align-items:flex-end;padding:7px 4px 10px;z-index:60;box-shadow:0 -4px 16px rgba(0,0,0,.06)}.bottom-nav a{text-decoration:none;color:#5b6b62;font-weight:700;font-size:.72rem;display:flex;flex-direction:column;align-items:center;gap:2px;flex:1}.bottom-nav .b-icon{font-size:1.25rem;line-height:1}.bottom-nav a.b-center{color:#0a7a42}.bottom-nav a.b-center .b-icon{background:#25D366;color:#fff;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:1.5rem;margin-top:-22px;box-shadow:0 6px 14px rgba(37,211,102,.45);border:3px solid #fff}footer{padding-bottom:30px}.ic{width:1.12em;height:1.12em;vertical-align:-.16em;flex:none} .ic-cat{width:30px;height:30px;color:#0a7a42} .ic-nav{width:22px;height:22px} .ic-h2{width:23px;height:23px;color:#128C7E} main{padding:20px 16px 10px} main section{margin:0 0 32px} section h2{display:flex;align-items:center;gap:9px;margin:28px 0 14px;font-size:1.28rem;letter-spacing:-.01em} .hero{padding:26px 18px 16px;margin-top:4px} .hero h1{margin:4px 0 16px} .cat-row{gap:16px;padding:20px 2px 4px} .cat-row a{max-width:76px} .cat-icon{background:#e9fbf0;border:1px solid #d7f2df;box-shadow:0 3px 10px rgba(10,122,66,.08)} .grid{grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;align-items:stretch} .card{height:100%;min-height:80px;padding:12px 14px} .card-main{align-items:center} .card-info{min-width:0} .card-info h3{line-height:1.25} .card-info .meta{margin-top:2px} .badge-gold,.badge-verified,.badge-link,.badge-expired,.badge-garimpado{display:inline-flex;align-items:center;gap:4px;vertical-align:middle} .btn,.btn-sm{display:inline-flex;align-items:center;gap:6px;justify-content:center} .bottom-nav .b-icon{display:grid;place-items:center;line-height:1} .bottom-nav a.b-center .b-icon .ic{color:#fff;width:24px;height:24px} .box{margin:14px auto;padding:22px} .empty-state{text-align:center;display:grid;justify-items:center;gap:8px;padding:30px 20px} .empty-state .ic-empty{width:74px;height:74px;padding:16px;border-radius:50%;background:#e9fbf0;color:#0a7a42;box-sizing:border-box} .notif-box,.benefits-box{margin:16px 0} .row{padding:14px 0} .express-box,.expired-box,.offer-plans{margin-top:10px} footer{margin-top:36px} @media(max-width:560px){.grid{grid-template-columns:1fr}.card{min-height:0}section h2{font-size:1.18rem;margin:24px 0 12px}main section{margin:0 0 26px}}</style></head><body>'
         . '<header><a class="brand" href="' . e(site_base()) . '/"><span class="dot">A</span>Ache<em>Grupo</em></a><nav>' . $auth . '</nav></header>'
         . '<main>' . $body . '</main>'
         . '<footer><p>AcheGrupo — encontre e divulgue grupos de WhatsApp. Adulto 18+ fica em área separada. Casa de aposta é bloqueada.</p>'
         . '<p><a href="' . e(site_base()) . '/guia/como-entrar-em-grupo-de-whatsapp/">Como entrar em um grupo</a> · <a href="' . e(site_base()) . '/guia/como-divulgar-grupo-de-whatsapp/">Como divulgar seu grupo</a> · <a href="' . e(site_base()) . '/guia/como-criar-grupo-de-whatsapp/">Como criar um grupo</a> · <a href="' . e(site_base()) . '/guia/seguranca-em-grupos-de-whatsapp/">Segurança em grupos</a> · <a href="' . e(site_base()) . '/sitemap.xml">Sitemap</a></p></footer>'
-        . '<nav class="bottom-nav"><a href="' . e(site_base()) . '/"><span class="b-icon">🏠</span>Início</a><a href="' . e(site_base()) . '/?p=home"><span class="b-icon">▦</span>Categorias</a><a class="b-center" href="?p=cadastrar-grupo"><span class="b-icon">＋</span>Divulgar</a><a href="?p=painel"><span class="b-icon">👤</span>Meu Painel</a></nav></body></html>';
+        . '<nav class="bottom-nav"><a href="' . e(site_base()) . '/"><span class="b-icon">' . icon_svg('home', 'ic ic-nav') . '</span>Início</a><a href="' . e(site_base()) . '/?p=home"><span class="b-icon">' . icon_svg('grid', 'ic ic-nav') . '</span>Categorias</a><a class="b-center" href="?p=cadastrar-grupo"><span class="b-icon">' . icon_svg('plus', 'ic ic-nav') . '</span>Divulgar</a><a href="?p=painel"><span class="b-icon">' . icon_svg('user', 'ic ic-nav') . '</span>Meu Painel</a></nav></body></html>';
 }
 
 function fetch_groups(string $where, array $params, string $order, int $limit = 60): array {
@@ -88,24 +88,25 @@ if ($p === 'home') {
     if ($cat === 'Adulto 18+') { $where = 'is_adult = 1'; }
     elseif ($cat !== '') { $where .= ' AND category = ?'; $params[] = $cat; }
     if ($q !== '') { $where .= ' AND (name LIKE ? OR description LIKE ?)'; $params[] = "%$q%"; $params[] = "%$q%"; }
-    $catIcons = ['Figurinhas'=>'😎','Amizade'=>'💕','Namoro'=>'❤️','Vagas de Emprego'=>'💼','Promoções e Cupons'=>'🏷️','Achadinhos'=>'🛍️','Vendas'=>'🛒','Esportes'=>'🏅','Futebol'=>'⚽','Jogos'=>'🎮','Tecnologia'=>'💻','Música'=>'🎵','Filmes e Séries'=>'🎬','Educação e Cursos'=>'🎓','Academia e Fitness'=>'🏋️','Cidades'=>'🏙️','Divulgação'=>'📣','Adulto 18+'=>'🔞'];
-    $cats = '<div class="chips cat-row"><a href="?p=home"><span class="cat-icon">✨</span><span>Todas</span></a>';
-        foreach (categories() as $ct) $cats .= '<a href="' . e(category_url($ct)) . '"><span class="cat-icon">' . ($catIcons[$ct] ?? '💬') . '</span><span>' . e($ct) . '</span></a>'; $cats .= '</div>';
+    $catIcons = ['Figurinhas'=>'sticker','Amizade'=>'users','Namoro'=>'heart','Vagas de Emprego'=>'briefcase','Promoções e Cupons'=>'tag','Achadinhos'=>'bag','Vendas'=>'cart','Esportes'=>'trophy','Futebol'=>'ball','Jogos'=>'gamepad','Tecnologia'=>'cpu','Música'=>'music','Filmes e Séries'=>'film','Educação e Cursos'=>'grad','Academia e Fitness'=>'dumbbell','Cidades'=>'building','Divulgação'=>'megaphone','Adulto 18+'=>'shield18'];
+    $cats = '<div class="chips cat-row"><a href="?p=home"><span class="cat-icon">' . icon_svg('grid', 'ic ic-cat') . '</span><span>Todas</span></a>';
+        foreach (categories() as $ct) $cats .= '<a href="' . e(category_url($ct)) . '"><span class="cat-icon">' . icon_svg($catIcons[$ct] ?? 'message', 'ic ic-cat') . '</span><span>' . e($ct) . '</span></a>'; $cats .= '</div>';
     $heroH1 = ($cat !== '') ? 'Grupos de WhatsApp de ' . $cat : 'Encontre seu grupo de WhatsApp';
     $search = '<section class="hero"><h1>' . e($heroH1) . '</h1>'
         . '<form class="search" method="get"><input type="hidden" name="p" value="home">'
         
     . '<input name="q" value="' . e($q) . '" placeholder="Buscar grupo..."><button class="btn">Buscar</button></form>' . $cats . '</section>';
-    $list = function (string $title, array $rows) {
+    $list = function (string $title, array $rows, string $icon = '') {
+        $titleIcon = $icon !== '' ? icon_svg($icon, 'ic ic-h2') . ' ' : '';
         if (!$rows) return '';
-        $h = '<section><h2>' . e($title) . '</h2><div class="grid">';
+        $h = '<section><h2>' . $titleIcon . e($title) . '</h2><div class="grid">';
         foreach ($rows as $g) $h .= group_card($g);
         return $h . '</div></section>';
     };
     if ($q !== '' || $cat !== '') {
         // Pedido nº 4: na busca e na categoria, pago sempre antes do gratis.
         $rows = fetch_groups($where, $params, paid_first_order('clicks DESC, created_at DESC'));
-        $body = $search . ($rows ? $list('Resultados', $rows) : '<section class="box"><p>Nenhum grupo encontrado aqui ainda. <a href="?p=cadastrar-grupo">Cadastre o seu grátis</a>.</p></section>');
+        $body = $search . ($rows ? $list('Resultados', $rows, 'search') : '<section class="box empty-state">' . icon_svg('search', 'ic ic-empty') . '<p>Nenhum grupo encontrado aqui ainda.</p><p><a class="btn" href="?p=cadastrar-grupo">Cadastre o seu grátis</a></p></section>');
     } else {
         // Pedido nº 4: home e primeiras posicoes sao de quem paga.
         // - Destaques: SO pagos (destaque ativo).
@@ -114,10 +115,10 @@ if ($p === 'home') {
         //   secao da home, alem da categoria, onde o gratis aparece.
         $now = date('Y-m-d H:i:s');
         $body = $search
-            . $list('★ Destaques', fetch_groups("is_adult=0 AND highlight_until IS NOT NULL AND highlight_until > '$now'", [], 'highlight_until DESC', 12))
-            . $list('Em alta', fetch_groups('is_adult=0', [], paid_first_order('clicks DESC'), 12))
-            . $list('Recentes', fetch_groups('is_adult=0', [], paid_first_order('created_at DESC'), 12));
-        if (!str_contains($body, 'card')) $body .= '<section class="box"><p>Nenhum grupo publicado ainda. Seja o primeiro: <a href="?p=cadastrar-grupo">cadastre seu grupo grátis</a>.</p></section>';
+            . $list('Destaques', fetch_groups("is_adult=0 AND highlight_until IS NOT NULL AND highlight_until > '$now'", [], 'highlight_until DESC', 12), 'star')
+            . $list('Em alta', fetch_groups('is_adult=0', [], paid_first_order('clicks DESC'), 12), 'flame')
+            . $list('Recentes', fetch_groups('is_adult=0', [], paid_first_order('created_at DESC'), 12), 'clock');
+        if (!str_contains($body, 'card')) $body .= '<section class="box empty-state">' . icon_svg('users', 'ic ic-empty') . '<p>Nenhum grupo publicado ainda. Seja o primeiro!</p><p><a class="btn" href="?p=cadastrar-grupo">Cadastre seu grupo grátis</a></p></section>';
     }
     if ($q !== '') {
         layout('Busca por "' . $q . '" em grupos de WhatsApp', $body, ['robots'=>'noindex,follow','canonical'=>site_base().'/']);
@@ -158,7 +159,7 @@ if ($p === 'grupo') {
     if ($g['is_adult'] && empty($_SESSION['adult_ok'])) { header('Location: ?p=home&cat=' . urlencode('Adulto 18+')); exit; }
     // Pedido nº 5: gratis vencido (e sem plano pago ativo) = grupo fora do ar.
     if (!is_visible_on_site($g)) { layout('Grupo fora do ar', '<section class="box"><h1>Este grupo saiu do ar</h1><p>O dia grátis de divulgação deste grupo acabou e ele não tem plano pago ativo. Quem é o dono pode reativar pelo painel: prorrogação expressa de +24 horas por R$ 2,90 ou um plano de destaque (7, 20 ou 30 dias), pelo Mercado Pago.</p><p><a href="?p=home">Ver outros grupos</a></p></section>'); exit; }
-    $gold = is_highlight($g) ? '<span class="badge-gold">★ Destaque até ' . e(date('d/m/Y', strtotime($g['highlight_until']))) . '</span> <span class="badge-verified">✓ Verificado</span>' : '';
+    $gold = is_highlight($g) ? '<span class="badge-gold">' . icon_svg('star') . ' Destaque até ' . e(date('d/m/Y', strtotime($g['highlight_until']))) . '</span> <span class="badge-verified">' . icon_svg('check') . ' Verificado</span>' : '';
     $banner = !empty($g['banner_url']) ? '<img class="banner-top" src="' . e($g['banner_url']) . '" alt="Banner do grupo de WhatsApp ' . e($g['name']) . '" fetchpriority="high">' : '';
     $place = trim(($g['city'] ?? '') . (($g['city'] ?? '') && ($g['state'] ?? '') ? '/' : '') . ($g['state'] ?? ''));
     $rulesHtml = '';
@@ -376,7 +377,7 @@ if ($p === 'cadastrar-grupo') {
         $checks = '';
         foreach (rules_options() as $r) $checks .= '<label class="check"><input type="checkbox" name="rules[]" value="' . e($r) . '"> ' . e($r) . '</label>';
         $fetchedPhoto = $reg['photo_url'] ? '<p class="meta">Foto encontrada pelo link:</p><img class="avatar preview" src="' . e($reg['photo_url']) . '" alt="">' : '';
-        layout('Divulgar meu grupo — etapa 2', '<section class="box"><p class="steps">Etapa 1 ✓ Link validado · <strong>Etapa 2 de 2</strong></p><h1>Banner e dados do grupo</h1>' . $msg
+        layout('Divulgar meu grupo — etapa 2', '<section class="box"><p class="steps">Etapa 1 ' . icon_svg('check') . ' Link validado · <strong>Etapa 2 de 2</strong></p><h1>Banner e dados do grupo</h1>' . $msg
             . '<p class="meta">Link validado: ' . e($reg['invite_url']) . ' · <a href="?p=cadastrar-grupo&recomecar=1">trocar o link</a></p>'
             . '<form method="post" enctype="multipart/form-data"><input type="hidden" name="step" value="2">'
             . '<label>Banner do grupo * (horizontal 2:1, até 10 MB — recorte e otimização automáticos)<input type="file" name="banner" accept="image/jpeg,image/png,image/webp" required></label>'
@@ -467,16 +468,16 @@ if ($p === 'painel') {
         . '<div class="benefits-box"><h2>Grátis x Destaque</h2>'
         . '<p><strong>Grátis (só 1 dia):</strong> fica no ar por apenas 24 horas a partir da aprovação e depois sai do site sozinho. Entra na categoria e nos Recentes, cartão simples, depois dos pagos na busca e na categoria, sem selo e com estatísticas básicas.</p>'
         . '<p><strong>Quem fica é quem paga:</strong> só os grupos com plano pago ativo (7, 20 ou 30 dias) continuam no ar depois do dia grátis.</p>'
-        . '<p><strong>⚡ Prorrogação expressa (pedido nº 8):</strong> quando o prazo (grátis ou pago) está acabando, dá pra ganhar <strong>+24 horas por apenas R$ 2,90</strong> — a opção mais barata e rápida, ao lado dos planos de 7/20/30 dias, pelo Mercado Pago com ativação automática.</p>'
-        . '<p><strong>🔒 Mesmo grupo só de graça a cada 7 dias (pedido nº 10):</strong> o link cadastrado fica salvo e identifica o seu grupo. Recadastrar o mesmo grupo antes de 7 dias (mesmo com link novo ou outra conta) não libera outro dia grátis — nesse período, só pagando aqui no painel (prorrogação expressa de +24h por R$ 2,90 ou um plano). Passados 7 dias, o mesmo grupo pode usar o dia grátis de novo. Grupo diferente seu continua podendo usar o grátis.</p>'
-        . '<p><strong>⏰ Aviso automático (pedido nº 7):</strong> quando seu prazo está acabando (6h no grátis, 2 dias no pago), você recebe aqui e por e-mail a oferta <strong>“Quer que seu grupo fique mais tempo?”</strong>, com os cliques que o grupo já recebeu e botão direto pro checkout de cada plano — e um lembrete final se o grupo sair do ar.</p>'
-        . '<p><strong>★ Destaque (pago):</strong> faixa de Destaques na home, topo da busca e da categoria, selo dourado de Destaque/Verificado, cartão maior com banner, prioridade no Em Alta e nos Grupos relacionados, estatísticas completas e revalidação prioritária do link.</p></div>';
+        . '<p><strong>' . icon_svg('zap') . ' Prorrogação expressa:</strong> quando o prazo (grátis ou pago) está acabando, dá pra ganhar <strong>+24 horas por apenas R$ 2,90</strong> — a opção mais barata e rápida, ao lado dos planos de 7/20/30 dias, pelo Mercado Pago com ativação automática.</p>'
+        . '<p><strong>' . icon_svg('lock') . ' Mesmo grupo só de graça a cada 7 dias:</strong> o link cadastrado fica salvo e identifica o seu grupo. Recadastrar o mesmo grupo antes de 7 dias (mesmo com link novo ou outra conta) não libera outro dia grátis — nesse período, só pagando aqui no painel (prorrogação expressa de +24h por R$ 2,90 ou um plano). Passados 7 dias, o mesmo grupo pode usar o dia grátis de novo. Grupo diferente seu continua podendo usar o grátis.</p>'
+        . '<p><strong>' . icon_svg('clock') . ' Aviso automático:</strong> quando seu prazo está acabando (6h no grátis, 2 dias no pago), você recebe aqui e por e-mail a oferta <strong>“Quer que seu grupo fique mais tempo?”</strong>, com os cliques que o grupo já recebeu e botão direto pro checkout de cada plano — e um lembrete final se o grupo sair do ar.</p>'
+        . '<p><strong>' . icon_svg('star') . ' Destaque (pago):</strong> faixa de Destaques na home, topo da busca e da categoria, selo dourado de Destaque/Verificado, cartão maior com banner, prioridade no Em Alta e nos Grupos relacionados, estatísticas completas e revalidação prioritária do link.</p></div>';
     if (!empty($_SESSION['painel_flash'])) { $h .= '<p class="ok">' . e($_SESSION['painel_flash']) . '</p>'; unset($_SESSION['painel_flash']); }
     if (!empty($_SESSION['painel_err'])) { $h .= '<p class="err">' . e($_SESSION['painel_err']) . '</p>'; unset($_SESSION['painel_err']); }
     // Pedido nº 3: central de notificacoes do anunciante (link quebrado etc.).
     $notifs = user_notifications((int)$u['id'], 20);
     $unread = unread_notifications_count((int)$u['id']);
-    $h .= '<div class="notif-box"><h2>🔔 Notificações' . ($unread ? ' <span class="nav-badge">' . $unread . ' não lida(s)</span>' : '') . '</h2>';
+    $h .= '<div class="notif-box"><h2>' . icon_svg('bell', 'ic ic-h2') . ' Notificações' . ($unread ? ' <span class="nav-badge">' . $unread . ' não lida(s)</span>' : '') . '</h2>';
     if (!$notifs) {
         $h .= '<p class="meta">Nenhuma notificação. Se o link de algum grupo cair, você é avisado aqui e por e-mail na hora.</p>';
     } else {
@@ -498,7 +499,7 @@ if ($p === 'painel') {
     // Pedido nº 2 (item 4): alerta quando o link de algum grupo caiu.
     $down = array_filter($rows, fn($g) => ($g['link_status'] ?? '') === 'broken');
     if ($down) {
-        $h .= '<div class="alert-link-down"><strong>⚠ Link quebrado:</strong> ' . count($down) . ' grupo(s) seu(s) está(ão) com o link de convite não funcionando e saiu(íram) das listas: '
+        $h .= '<div class="alert-link-down"><strong>' . icon_svg('alert') . ' Link quebrado:</strong> ' . count($down) . ' grupo(s) seu(s) está(ão) com o link de convite não funcionando e saiu(íram) das listas: '
             . implode(', ', array_map(fn($g) => e($g['name']), $down))
             . '. Quem paga destaque precisa do link sempre ativo: gere um link novo no WhatsApp e atualize abaixo, sem custo — o selo volta pra “Link funcionando” sozinho.</div>';
     }
@@ -506,14 +507,14 @@ if ($p === 'painel') {
     // listando quem saiu da vitrine, pra reativar com Upgrade/Prolongar.
     $expiredRows = array_filter($rows, fn($g) => is_expired_group($g));
     if ($expiredRows) {
-        $h .= '<div class="alert-expired"><strong>⛔ Grupo(s) expirado(s):</strong> ' . count($expiredRows) . ' grupo(s) seu(s) saiu(íram) da página inicial, do feed, das categorias e da busca porque o prazo (dia grátis ou plano) acabou: '
+        $h .= '<div class="alert-expired"><strong>' . icon_svg('ban') . ' Grupo(s) expirado(s):</strong> ' . count($expiredRows) . ' grupo(s) seu(s) saiu(íram) da página inicial, do feed, das categorias e da busca porque o prazo (dia grátis ou plano) acabou: '
             . implode(', ', array_map(fn($g) => e($g['name']), $expiredRows))
             . '. Eles continuam aqui embaixo, marcados como <strong>Expirado</strong>, com os cliques que receberam — nada foi apagado. Pra voltar ao ar, use <strong>Fazer upgrade</strong> ou <strong>Prolongar</strong> em cada grupo.</div>';
     }
     if (!$rows) $h .= '<p>Você ainda não cadastrou grupos. <a href="?p=cadastrar-grupo">Cadastrar agora</a>.</p>';
     foreach ($rows as $g) {
         $planLine = is_highlight($g)
-            ? 'Plano: ★ Destaque ativo · Vencimento: ' . e(date('d/m/Y H:i', strtotime($g['highlight_until'])))
+            ? 'Plano: ' . icon_svg('star') . ' Destaque ativo · Vencimento: ' . e(date('d/m/Y H:i', strtotime($g['highlight_until'])))
             : (!empty($g['highlight_until']) ? 'Plano: Grátis · Destaque vencido em ' . e(date('d/m/Y H:i', strtotime($g['highlight_until']))) : 'Plano: Grátis · sem destaque ativo');
         // Pedido nº 5: contagem regressiva do dia gratis / aviso de fora do ar.
         $freeLine = '';
@@ -521,12 +522,12 @@ if ($p === 'painel') {
             $exp = free_expires_ts($g);
             if ($exp !== null && $exp > time()) {
                 $urgent = ($exp - time()) <= 6 * 3600;
-                $freeLine = '<br><span class="' . ($urgent ? 'free-countdown free-urgent' : 'free-countdown') . '">⏳ Dia grátis: ' . e(free_countdown_text($g)) . ' · sai do ar em ' . e(date('d/m/Y H:i', $exp)) . ($urgent ? ' — pague agora pra manter seu grupo no ar!' : '') . '</span>';
+                $freeLine = '<br><span class="' . ($urgent ? 'free-countdown free-urgent' : 'free-countdown') . '">' . icon_svg('clock') . ' Dia grátis: ' . e(free_countdown_text($g)) . ' · sai do ar em ' . e(date('d/m/Y H:i', $exp)) . ($urgent ? ' — pague agora pra manter seu grupo no ar!' : '') . '</span>';
             } elseif ($exp !== null) {
-                $freeLine = '<br><span class="free-countdown free-expired">⛔ Dia grátis encerrado em ' . e(date('d/m/Y H:i', $exp)) . ' — este grupo SAIU DO AR. Pague um plano pra ele voltar e ficar no ar.</span>';
+                $freeLine = '<br><span class="free-countdown free-expired">' . icon_svg('ban') . ' Dia grátis encerrado em ' . e(date('d/m/Y H:i', $exp)) . ' — este grupo SAIU DO AR. Pague um plano pra ele voltar e ficar no ar.</span>';
             }
         } elseif ($g['status'] === 'approved' && is_highlight($g)) {
-            $freeLine = '<br><span class="free-countdown">✓ Pago: seu grupo fica no ar até o vencimento do plano (' . e(date('d/m/Y H:i', strtotime($g['highlight_until']))) . ').</span>';
+            $freeLine = '<br><span class="free-countdown">' . icon_svg('check') . ' Pago: seu grupo fica no ar até o vencimento do plano (' . e(date('d/m/Y H:i', strtotime($g['highlight_until']))) . ').</span>';
         }
         // Pedidos nº 7 e 8: oferta "Quer que seu grupo fique mais tempo?"
         // quando o prazo esta acabando (gratis nas ultimas 6h ou ja encerrado;
@@ -543,11 +544,11 @@ if ($p === 'painel') {
                 $showExpress = $exp2 !== null && ($exp2 - time()) <= 6 * 3600;
             }
             if ($showExpress) {
-                $offerForms = '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . express_days() . '"><button class="btn-sm btn">⚡ +24h — R$ ' . number_format(express_price(), 2, ',', '.') . '</button></form>';
+                $offerForms = '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . express_days() . '"><button class="btn-sm btn">' . icon_svg('zap') . ' +24h — R$ ' . number_format(express_price(), 2, ',', '.') . '</button></form>';
                 foreach (plans() as $dPlan => $pricePlan) {
                     $offerForms .= '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . (int)$dPlan . '"><button class="btn-sm btn">' . (int)$dPlan . ' dias — R$ ' . number_format($pricePlan, 2, ',', '.') . '</button></form>';
                 }
-                $expressBox = '<div class="express-box"><strong>⏰ Quer que seu grupo fique mais tempo?</strong>'
+                $expressBox = '<div class="express-box"><strong>' . icon_svg('clock') . ' Quer que seu grupo fique mais tempo?</strong>'
                     . '<br>Ele já recebeu <strong>' . (int)$g['clicks'] . ' clique(s)</strong> no botão Entrar — gente de verdade chegando pelo AcheGrupo.'
                     . '<br><span class="meta">Escolha e pague direto pelo Mercado Pago (ativação automática, sem atendimento):</span>'
                     . '<div class="offer-plans">' . $offerForms . '</div></div>';
@@ -563,8 +564,8 @@ if ($p === 'painel') {
         }
         $downSince = (($g['link_status'] ?? '') === 'broken' && !empty($g['link_down_since'])) ? ' · caiu em ' . e(date('d/m/Y H:i', strtotime($g['link_down_since']))) : '';
         $h .= '<div class="row' . (is_expired_group($g) ? ' row-expired' : '') . '" id="grupo-' . (int)$g['id'] . '"><div><strong>' . e($g['name']) . '</strong>'
-            . (is_expired_group($g) ? ' <span class="badge-expired">⛔ Expirado — fora do ar</span>' : '')
-            . (is_highlight($g) ? ' <span class="badge-gold">★ Destaque</span> <span class="badge-verified">✓ Verificado</span>' : '')
+            . (is_expired_group($g) ? ' <span class="badge-expired">' . icon_svg('ban') . ' Expirado — fora do ar</span>' : '')
+            . (is_highlight($g) ? ' <span class="badge-gold">' . icon_svg('star') . ' Destaque</span> <span class="badge-verified">' . icon_svg('check') . ' Verificado</span>' : '')
             . '<br><span class="meta">' . e($g['category'])
             . ' · ' . e($g['status']) . '</span><br>' . panel_stats_html($g) . '<span class="meta">'
             . ($g['status'] === 'blocked' ? ' — ' . e($g['block_reason']) : '')
@@ -641,7 +642,7 @@ if ($p === 'admin') {
     foreach ($active as $g) $h .= '<p>' . e($g['name']) . ' — até ' . e(date('d/m/Y H:i', strtotime($g['highlight_until']))) . '</p>';
     if (!$active) $h .= '<p class="meta">Nenhum destaque ativo.</p>';
     $h .= '<h2>Pagamentos</h2>';
-    foreach ($pays as $pay) $h .= '<p>#' . (int)$pay['id'] . ' ' . e($pay['name']) . ' — ' . (is_express_days((int)$pay['plan_days']) ? '⚡ Prorrogação expressa +24h' : (int)$pay['plan_days'] . ' dias') . ' · R$ ' . number_format((float)$pay['amount'], 2, ',', '.') . ' · ' . e($pay['status']) . '</p>';
+    foreach ($pays as $pay) $h .= '<p>#' . (int)$pay['id'] . ' ' . e($pay['name']) . ' — ' . (is_express_days((int)$pay['plan_days']) ? 'Prorrogação expressa +24h' : (int)$pay['plan_days'] . ' dias') . ' · R$ ' . number_format((float)$pay['amount'], 2, ',', '.') . ' · ' . e($pay['status']) . '</p>';
     if (!$pays) $h .= '<p class="meta">Nenhum pagamento ainda.</p>';
     $h .= '<h2>Bloqueados pela antifraude</h2>';
     foreach ($blocked as $g) $h .= '<p>' . e($g['name']) . ' — ' . e($g['block_reason']) . '</p>';
