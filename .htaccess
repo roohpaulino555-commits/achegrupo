@@ -38,9 +38,13 @@ RedirectMatch 403 ^/data(/|$)
   ExpiresByType image/webp "access plus 30 days"
 </IfModule>
 # Pedido nº 35 (item 6): cabecalhos de seguranca em todas as respostas
+# Pedido nº 52: X-Frame-Options NAO fica mais global aqui — um "always set
+# SAMEORIGIN" neste arquivo bloqueava a previa ao vivo do site dentro da
+# Central de Sites e passava por cima do PHP. Quem manda no enquadramento
+# agora e o security_headers() do lib.php: paginas publicas liberadas pra
+# iframe HTTPS (Central), area administrativa (?p=admin) segue SAMEORIGIN.
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"
-  Header always set X-Frame-Options "SAMEORIGIN"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
   Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS

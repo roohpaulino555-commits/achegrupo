@@ -18,10 +18,20 @@ function security_headers(): void {
     if (headers_sent()) return;
     header_remove('X-Powered-By');
     header('X-Content-Type-Options: nosniff');
-    header('X-Frame-Options: SAMEORIGIN');
+    // Pedido nº 52: liberar a previa ao vivo dentro da Central de Sites.
+    // Paginas publicas podem ser exibidas embutidas (iframe) por origens
+    // HTTPS — e o caso da Central — entao NAO recebem X-Frame-Options e o
+    // CSP usa frame-ancestors 'self' https:. A area administrativa
+    // (?p=admin) continua FECHADA pra embutir: X-Frame-Options SAMEORIGIN
+    // + frame-ancestors 'self', como no pacote do pedido nº 35.
+    $isAdminArea = (($_GET['p'] ?? '') === 'admin');
+    if ($isAdminArea) {
+        header('X-Frame-Options: SAMEORIGIN');
+    }
     header('Referrer-Policy: strict-origin-when-cross-origin');
     header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
-    header("Content-Security-Policy: default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-ancestors 'self'; base-uri 'self'; form-action 'self' https://www.mercadopago.com.br https://www.mercadopago.com");
+    $frameAncestors = $isAdminArea ? "'self'" : "'self' https:";
+    header("Content-Security-Policy: default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-ancestors {$frameAncestors}; base-uri 'self'; form-action 'self' https://www.mercadopago.com.br https://www.mercadopago.com");
     if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
         header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
     }
