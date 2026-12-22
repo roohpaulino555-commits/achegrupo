@@ -174,14 +174,14 @@ footer{margin-top:36px}
 .site-header{display:block;position:sticky;top:0;z-index:50;background:#fff;box-shadow:0 2px 14px rgba(6,61,36,.07);border-bottom:1px solid #eef2ef;padding:0}
 .header-inner{max-width:980px;margin:0 auto;display:flex;align-items:center;gap:16px;padding:10px 16px}
 .brand{display:flex;align-items:center;flex:none;line-height:0}
-.brand-logo{height:44px;width:auto;display:block}
+.brand-logo{height:56px;width:auto;display:block}
 .top-nav{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
 .top-nav a{text-decoration:none;white-space:nowrap}
 .nav-plain{color:#44564c;font-weight:600;font-size:.95rem;padding:9px 10px;border-radius:999px}
 .btn-divulgar{background:#25D366;color:#04331b!important;font-weight:800;font-size:.98rem;padding:12px 20px;border-radius:999px;box-shadow:0 4px 14px rgba(37,211,102,.45);letter-spacing:.01em}
 .btn-divulgar:active{transform:scale(.98)}
-@media(max-width:560px){.header-inner{gap:10px;padding:9px 12px}.brand-logo{height:36px}.nav-plain{padding:8px 6px;font-size:.9rem}.btn-divulgar{padding:11px 15px;font-size:.92rem}}
-@media(max-width:380px){.brand-logo{height:32px}.btn-divulgar{padding:10px 12px}}
+@media(max-width:560px){.header-inner{gap:10px;padding:9px 12px}.brand-logo{height:46px}.nav-plain{padding:8px 6px;font-size:.9rem}.btn-divulgar{padding:11px 15px;font-size:.92rem}}
+@media(max-width:380px){.brand-logo{height:40px}.btn-divulgar{padding:10px 12px}}
 
 /* Pedido nº 20: imagem GRANDE e botao ENTRAR bem grande nos cartoes e na
    pagina do grupo, contador de visualizacoes e selo VIP forte pra quem paga.
@@ -227,9 +227,10 @@ main,footer,.header-inner,.hero,.box,.grid,.card,.card-body,.seo-text{min-width:
 .card-info h3{overflow-wrap:anywhere}
 .top-nav{min-width:0;flex-wrap:wrap;justify-content:flex-end}
 .brand{min-width:0;flex-shrink:1}
-.brand-logo{max-width:42vw;height:auto;max-height:44px;object-fit:contain}
+.brand-logo{max-width:48vw;height:auto;max-height:56px;object-fit:contain}
 .banner-top,.card-banner,.card-photo-img{max-width:100%}
-@media(max-width:560px){.grid{grid-template-columns:1fr}.header-inner{flex-wrap:wrap}.brand-logo{max-height:36px}}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.header-inner{flex-wrap:wrap}.brand-logo{max-height:46px}}
+@media(max-width:380px){.brand-logo{max-height:40px}}
 
 /* Pedido nº 30: tag NOVO nas primeiras 24h do grupo */
 .badge-new{display:inline-flex;align-items:center;background:#e02424;color:#fff;font-size:.75rem;font-weight:900;letter-spacing:.06em;border-radius:999px;padding:2px 9px;vertical-align:middle}
