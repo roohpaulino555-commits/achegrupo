@@ -80,6 +80,9 @@ function db(): PDO {
     // QUANDO o grupo saiu da vitrine, pro painel mostrar "Expirado desde ...".
     // O grupo NUNCA e apagado: so sai da vitrine publica (ver is_expired_group).
     ensure_column($pdo, 'groups_whats', 'expired_at', "TEXT DEFAULT NULL");
+    // Migracao pedido nº 15: o grupo garimpado semeado com emoji no nome
+    // ("Brawl Stars" + bandeira) passa a "Brawl Stars BR" — nenhum emoji na interface.
+    try { $pdo->exec("UPDATE groups_whats SET name = 'Brawl Stars BR' WHERE name LIKE 'Brawl Stars %' AND source = 'garimpado' AND name != 'Brawl Stars BR'"); } catch (Throwable $e) { /* segue */ }
     // Migracao pedido nº 10 (SUBSTITUI o nº 9): registro PERMANENTE de quem ja
     // usou o dia gratis, com a DATA do uso (used_at). O link cadastrado fica
     // salvo aqui e identifica o grupo inteiro: mesmo grupo so divulga de
