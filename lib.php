@@ -165,6 +165,13 @@ function db(): PDO {
     // mudar a configuracao depois, o pagamento ja feito vale pelo que foi
     // comprado, nao pelo valor novo.
     ensure_column($pdo, 'payments', 'plan_hours', "INTEGER DEFAULT NULL");
+    // Migracao pedido nº 49: denuncia de grupo +18 tem ANALISE PRIORITARIA
+    // (priority=1) e a denuncia guarda se o grupo era adulto (is_adult);
+    // usuario BANIDO (users.banned=1) nao entra nem cadastra grupo — usado
+    // na remocao imediata por suspeita envolvendo menor.
+    ensure_column($pdo, 'reports', 'priority', "INTEGER NOT NULL DEFAULT 0");
+    ensure_column($pdo, 'reports', 'is_adult', "INTEGER NOT NULL DEFAULT 0");
+    ensure_column($pdo, 'users', 'banned', "INTEGER NOT NULL DEFAULT 0");
     // Migracao pedido nº 1: banner, regras, cidade/estado no cadastro do grupo.
     ensure_column($pdo, 'groups_whats', 'banner_url', "TEXT DEFAULT ''");
     ensure_column($pdo, 'groups_whats', 'rules', "TEXT DEFAULT ''");
@@ -1197,6 +1204,24 @@ function antifraud(array $g): array {
     $hasAdult = false;
     foreach ($adult as $w) { if (str_contains($text, $w)) { $hasAdult = true; break; } }
     if ($hasAdult && !$isAdultCat) return ['block', 'Conteúdo adulto só pode ser cadastrado na categoria Adulto 18+.'];
+    // 4b) Pedido nº 49: cuidados extras da categoria Adulto 18+.
+    if ($isAdultCat) {
+        // Suspeita envolvendo MENOR: bloqueio imediato do cadastro.
+        foreach (['menor','criança','crianca','adolescente','infantil','pedofil','novinha','novinho','lolita','teen'] as $w) {
+            if (str_contains($text, $w)) return ['block', 'Bloqueado: conteúdo com qualquer referência a menor de idade não é permitido.'];
+        }
+        // Nome/descricao do grupo adulto nao podem ser explicitos: no site
+        // so aparecem nome, descricao e link (foto/banner nunca exibidos).
+        foreach (['pornô','porno','xvideos','sexo explícito','sexo explicito','vídeo de sexo','video de sexo','nudes à venda','nudes a venda'] as $w) {
+            if (str_contains($text, $w)) return ['block', 'Bloqueado: nome e descrição do grupo +18 não podem ser explícitos. Descreva o tema do grupo sem detalhe explícito.'];
+        }
+        // Imagem de grupo +18 passa pela moderacao do cadastro (upload
+        // validado, tipo/dimensao conferidos em process_image_upload) e,
+        // aprovada ou nao, NUNCA e exibida no site: a exibicao publica usa
+        // public_photo()/adult_placeholder() e ignora foto e banner +18.
+        // Foto remota (buscada do link de convite) e descartada no cadastro
+        // de grupo +18 (ver index.php, etapa 2).
+    }
     // 5) Qualidade minima anti-spam
     if (mb_strlen(trim($g['description'])) < 20) return ['block', 'Descrição muito curta: conte as regras do grupo (mínimo 20 caracteres).'];
     if (substr_count($text, 'http') > 1) return ['block', 'Bloqueado pela antifraude: links demais no cadastro (spam).'];
@@ -1530,7 +1555,30 @@ function current_user(): ?array {
     if (empty($_SESSION['uid'])) return null;
     $st = db()->prepare("SELECT * FROM users WHERE id = ?");
     $st->execute([$_SESSION['uid']]);
-    return $st->fetch(PDO::FETCH_ASSOC) ?: null;
+    $u = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+    // Pedido nº 49: conta banida (ex.: suspeita envolvendo menor em grupo
+    // +18) nao acessa painel nem cadastra grupo.
+    if ($u && !empty($u['banned'])) return null;
+    return $u;
+}
+// Pedido nº 49 (item 3): NADA EXPLICITO NO SITE — foto e banner de grupo
+// +18 NUNCA sao exibidos (nem no cartao, nem na pagina do grupo, nem no
+// Open Graph). Grupo adulto aparece so com nome, descricao e link, com
+// este selo neutro 18+ no lugar de qualquer imagem do cadastro.
+function adult_placeholder(): string {
+    return 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#3a3f4a"/><text x="48" y="60" font-size="26" font-weight="bold" text-anchor="middle" fill="#fff" font-family="sans-serif">18+</text></svg>');
+}
+function public_photo(array $g): string {
+    if (!empty($g['is_adult'])) return adult_placeholder();
+    return (string)($g['photo_url'] ?? '');
+}
+// Pedido nº 49 (item 5): denuncia citando MENOR dispara remocao imediata.
+function report_mentions_minor(string $reason): bool {
+    $t = mb_strtolower($reason);
+    foreach (['menor','criança','crianca','adolescente','infantil','pedofil','menor de idade','underage','child'] as $w) {
+        if (str_contains($t, $w)) return true;
+    }
+    return false;
 }
 function is_highlight(array $g): bool {
     return !empty($g['highlight_until']) && strtotime($g['highlight_until']) > time();
@@ -1683,7 +1731,7 @@ function paid_first_order(string $then): string {
     //  
     //  
     //  
-    $photo = $g['photo_url'] ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
+    $photo = public_photo($g) ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
     $paid = is_highlight($g);
     $isNew = is_new_group($g);
     // Pedido nº 43: foto e textos deixam de ser links proprios — quem leva

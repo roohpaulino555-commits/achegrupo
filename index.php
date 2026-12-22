@@ -68,7 +68,7 @@ function layout(string $title, string $body, array $seo = []): void {
         . '<header class="site-header"><div class="header-inner"><a class="brand" href="' . e(site_base()) . '/" aria-label="AcheGrupo — início"><img class="brand-logo" src="' . e(site_base()) . '/assets/logo-achegrupo.webp" alt="AcheGrupo" width="1556" height="473"></a><nav class="top-nav" aria-label="Principal">' . $auth . '</nav></div></header>'
         . '<main>' . $body . '</main>'
         . '<footer><p>AcheGrupo — encontre e divulgue grupos de WhatsApp. Adulto 18+ fica em área separada.</p>'
-        . '<p><a href="' . e(site_base()) . '/guia/como-entrar-em-grupo-de-whatsapp/">Como entrar em um grupo</a> · <a href="' . e(site_base()) . '/guia/como-divulgar-grupo-de-whatsapp/">Como divulgar seu grupo</a> · <a href="' . e(site_base()) . '/guia/como-criar-grupo-de-whatsapp/">Como criar um grupo</a> · <a href="' . e(site_base()) . '/guia/seguranca-em-grupos-de-whatsapp/">Segurança em grupos</a> · <a href="' . e(site_base()) . '/sitemap.xml">Sitemap</a></p></footer>'
+        . '<p><a href="' . e(site_base()) . '/guia/como-entrar-em-grupo-de-whatsapp/">Como entrar em um grupo</a> · <a href="' . e(site_base()) . '/guia/como-divulgar-grupo-de-whatsapp/">Como divulgar seu grupo</a> · <a href="' . e(site_base()) . '/guia/como-criar-grupo-de-whatsapp/">Como criar um grupo</a> · <a href="' . e(site_base()) . '/guia/seguranca-em-grupos-de-whatsapp/">Segurança em grupos</a> · <a href="?p=termos">Termos de uso</a> · <a href="' . e(site_base()) . '/sitemap.xml">Sitemap</a></p></footer>'
         . '<nav class="bottom-nav"><a href="' . e(site_base()) . '/"><span class="b-icon">' . icon_svg('home', 'ic ic-nav') . '</span>Início</a><a href="' . e(site_base()) . '/?p=home"><span class="b-icon">' . icon_svg('grid', 'ic ic-nav') . '</span>Categorias</a><a class="b-center" href="?p=cadastrar-grupo"><span class="b-icon">' . icon_svg('plus', 'ic ic-nav') . '</span>Divulgar</a><a href="?p=painel"><span class="b-icon">' . icon_svg('user', 'ic ic-nav') . '</span>Meu Painel</a></nav></body></html>';
 }
 
@@ -106,9 +106,14 @@ if ($p === 'home') {
     $cat = $_GET['cat'] ?? '';
     $adultOk = !empty($_SESSION['adult_ok']);
     if ($cat === 'Adulto 18+' && !$adultOk) {
-        layout('Adulto 18+', '<section class="box"><h1>Área Adulto 18+</h1><p>Conteúdo destinado a maiores de 18 anos.</p>'
-            . '<form method="post" action="?p=maioridade"><button class="btn">Tenho 18 anos ou mais</button></form>'
-            . '<p><a href="?p=home">Voltar</a></p></section>');
+        // Pedido nº 49 (item 2): PORTAO DE IDADE — sem confirmar, nao ve
+        // lista nem grupo adulto.
+        layout('Adulto 18+', '<section class="box"><h1>Área Adulto 18+</h1>'
+            . '<p><strong>Você tem 18 anos ou mais?</strong></p>'
+            . '<p>Esta área reúne grupos destinados somente a adultos. Nenhuma imagem de grupo +18 é exibida no AcheGrupo: você verá apenas nome, descrição e link de cada grupo.</p>'
+            . '<form method="post" action="?p=maioridade"><button class="btn">Sim, tenho 18 anos ou mais</button></form>'
+            . '<p><a class="btn-ghost" href="?p=home">Não tenho 18 anos — voltar</a></p>'
+            . '<p class="meta">Ao confirmar, você aceita os <a href="?p=termos">Termos de uso</a>, incluindo as regras da área adulta.</p></section>', ['robots'=>'noindex,follow']);
         exit;
     }
     $where = 'is_adult = 0'; $params = [];
@@ -130,6 +135,10 @@ if ($p === 'home') {
         foreach ($rows as $g) $h .= group_card($g);
         return $h . '</div></section>';
     };
+    if ($cat === 'Adulto 18+') {
+        // Pedido nº 49 (item 4): aviso de responsabilidade na area adulta.
+        $search .= '<section class="box"><p><strong>Aviso:</strong> o AcheGrupo é apenas um diretório de links: não administra, não participa e não modera o conteúdo interno dos grupos listados. O conteúdo de cada grupo é responsabilidade exclusiva dos donos e administradores dele. Nenhuma imagem de grupo +18 é exibida aqui. Viu algo errado? Use o botão <strong>Denunciar</strong> na página do grupo — denúncias da área +18 têm análise prioritária e qualquer suspeita envolvendo menor de idade causa remoção imediata e banimento de quem cadastrou.</p></section>';
+    }
     if ($q !== '' || $cat !== '') {
         // Pedido nº 4: na busca e na categoria, pago sempre antes do gratis.
         $rows = fetch_groups($where, $params, paid_first_order('clicks DESC, created_at DESC'));
@@ -196,7 +205,7 @@ if ($p === 'grupo') {
     // Pedido nº 20: quem esta PAGANDO aparece como VIP, com selo forte e
     // grande (substitui o selo antigo de Destaque nesta pagina).
     $gold = is_highlight($g) ? vip_badge(true) . ' <span class="badge-verified">' . icon_svg('check') . ' Verificado</span> <span class="meta">Destaque VIP até ' . e(date('d/m/Y', strtotime($g['highlight_until']))) . '</span>' : '';
-    $banner = !empty($g['banner_url']) ? '<img class="banner-top" src="' . e($g['banner_url']) . '" alt="Banner do grupo de WhatsApp ' . e($g['name']) . '" fetchpriority="high">' : '';
+    $banner = (!empty($g['is_adult']) || empty($g['banner_url'])) ? '' : '<img class="banner-top" src="' . e($g['banner_url']) . '" alt="Banner do grupo de WhatsApp ' . e($g['name']) . '" fetchpriority=\"high">';
     $place = trim(($g['city'] ?? '') . (($g['city'] ?? '') && ($g['state'] ?? '') ? '/' : '') . ($g['state'] ?? ''));
     // Pedido nº 43: a secao REGRAS aparece SEMPRE, organizada no seu bloco.
     // Com regras cadastradas, lista as do dono; sem regras cadastradas,
@@ -223,7 +232,7 @@ if ($p === 'grupo') {
         . '<button class="btn-ghost" name="vote" value="ok">Entrei, está funcionando</button></form></div>';
     // Pedido nº 20: cabecalho da pagina do grupo com a FOTO GRANDE, nome,
     // selo VIP (se pagante) e os DOIS contadores: visualizacoes e cliques.
-    $detailPhoto = $g['photo_url'] ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
+    $detailPhoto = public_photo($g) ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
     // Pedido nº 43: PAGINA DO GRUPO bonita e organizada (visual da opcao 1,
     // mobile-first): voltar, cabecalho centralizado com banner + foto grande
     // redonda + nome + categoria em chip + selos, contadores em caixinhas
@@ -241,6 +250,22 @@ if ($p === 'grupo') {
         . '<div class="detail-stat"><strong>' . number_format((int)$g['views'], 0, ',', '.') . '</strong><span>visualizações</span></div>'
         . '<div class="detail-stat"><strong>' . number_format((int)$g['clicks'], 0, ',', '.') . '</strong><span>cliques em Entrar</span></div>'
         . '</div></div>';
+    // Pedido nº 49 (itens 4 e 5): em grupo +18, AVISO de responsabilidade
+    // bem visivel e DENUNCIA prioritaria com motivos prontos.
+    $adultBox = '';
+    $reportForm = '<form method="post" action="?p=denunciar" class="report"><input type="hidden" name="id" value="' . (int)$g['id'] . '">'
+        . '<input name="reason" required placeholder="Motivo da denúncia"><button class="btn-ghost">Denunciar</button></form>';
+    if (!empty($g['is_adult'])) {
+        $adultBox = '<div class="detail-section"><h2>Aviso — grupo Adulto 18+</h2>'
+            . '<p>O AcheGrupo é apenas um diretório: <strong>não administra, não participa e não modera o conteúdo interno deste grupo</strong>. O conteúdo do grupo é responsabilidade exclusiva dos donos e administradores dele. Nenhuma imagem deste grupo é exibida no AcheGrupo. Conteúdo envolvendo menor de idade é proibido: qualquer suspeita causa <strong>remoção imediata do grupo e banimento de quem o cadastrou</strong>.</p></div>';
+        $reportForm = '<form method="post" action="?p=denunciar" class="report"><input type="hidden" name="id" value="' . (int)$g['id'] . '">'
+            . '<select name="reason" required><option value="">Denunciar este grupo +18…</option>'
+            . '<option value="Suspeita envolvendo menor de idade">Suspeita envolvendo menor de idade (remoção imediata)</option>'
+            . '<option value="Conteúdo explícito ou ilegal">Conteúdo explícito ou ilegal</option>'
+            . '<option value="Golpe ou spam">Golpe ou spam</option>'
+            . '<option value="Outro motivo">Outro motivo</option></select>'
+            . '<button class="btn-ghost">Denunciar (análise prioritária)</button></form>';
+    }
     $promo = '<div class="detail-promo"><h2>Tem um grupo de WhatsApp?</h2>'
         . '<p>Divulgue seu grupo também no AcheGrupo: é grátis por 24 horas, passa pela análise antifraude e pode receber destaque pra aparecer primeiro.</p>'
         . '<a class="btn big" href="?p=cadastrar-grupo">Divulgue seu grupo também</a></div>';
@@ -248,12 +273,12 @@ if ($p === 'grupo') {
         . '<section class="box detail detail-v2">' . $flash . $detailHead
         . '<div class="detail-join">' . $joinBtn
         . '<p class="link-detail">' . link_badge($g, true) . '</p></div>'
+        . $adultBox
         . '<div class="detail-section"><h2>Sobre o grupo</h2><p>' . nl2br(e($g['description'])) . '</p></div>'
         . $rulesHtml
         . ($broken ? '' : '<div class="detail-join">' . $joinBtn . '</div>')
         . '<div class="detail-help">' . $vote
-        . '<form method="post" action="?p=denunciar" class="report"><input type="hidden" name="id" value="' . (int)$g['id'] . '">'
-        . '<input name="reason" required placeholder="Motivo da denúncia"><button class="btn-ghost">Denunciar</button></form></div>'
+        . $reportForm . '</div>'
         . $promo . '</section>';
     // Pedido nº 4: "Grupos relacionados" (mesma categoria) — pagos primeiro,
     // com cartao maior/banner/selo; gratis so depois dos pagos.
@@ -270,7 +295,7 @@ if ($p === 'grupo') {
     $gSchema = ['@context'=>'https://schema.org','@type'=>'WebPage','name'=>$g['name'],'description'=>$seoDesc,'url'=>group_url($g),'inLanguage'=>'pt-BR',
         'breadcrumb'=>['@type'=>'BreadcrumbList','itemListElement'=>[['@type'=>'ListItem','position'=>1,'name'=>'AcheGrupo','item'=>site_base().'/'],['@type'=>'ListItem','position'=>2,'name'=>'Grupos de WhatsApp de '.$g['category'],'item'=>category_url($g['category'])],['@type'=>'ListItem','position'=>3,'name'=>$g['name'],'item'=>group_url($g)]]],
         'mainEntity'=>['@type'=>'Thing','name'=>$g['name'],'description'=>$g['description'],'category'=>$g['category']]];
-    $ogImg = !empty($g['banner_url']) ? (str_starts_with($g['banner_url'],'http') ? $g['banner_url'] : site_base().'/'.ltrim($g['banner_url'],'/')) : (!empty($g['photo_url']) && str_starts_with($g['photo_url'],'http') ? $g['photo_url'] : '');
+    $ogImg = !empty($g['is_adult']) ? '' : (!empty($g['banner_url']) ? (str_starts_with($g['banner_url'],'http') ? $g['banner_url'] : site_base().'/'.ltrim($g['banner_url'],'/')) : (!empty($g['photo_url']) && str_starts_with($g['photo_url'],'http') ? $g['photo_url'] : ''));
     layout($g['name'] . ' | Grupo de WhatsApp de ' . $g['category'] . $placeTxt, $body, ['description'=>$seoDesc,'canonical'=>group_url($g),'schema'=>$gSchema,'image'=>$ogImg,'robots'=> !empty($g['is_adult']) ? 'noindex,follow' : 'index,follow']); exit;
 }
 
@@ -322,6 +347,9 @@ if ($p === 'entrar') {
     if ($row && ($row['link_status'] ?? '') === 'broken') {
         layout('Link não funcionando', '<section class="box"><p class="err">O link de convite deste grupo não está funcionando no momento.</p><p><a href="?p=grupo&id=' . (int)($_GET['id'] ?? 0) . '">Voltar ao grupo</a></p></section>'); exit;
     }
+    // Pedido nº 49 (item 2): o botao Entrar de grupo +18 tambem respeita o
+    // portao de idade — sem confirmar maioridade, nao entrega o convite.
+    if ($row && !empty($row['is_adult']) && empty($_SESSION['adult_ok'])) { header('Location: ?p=home&cat=' . urlencode('Adulto 18+')); exit; }
     $url = $row['invite_url'] ?? null;
     if ($url) {
         db()->prepare("UPDATE groups_whats SET clicks = clicks + 1 WHERE id=?")->execute([(int)$_GET['id']]);
@@ -333,8 +361,43 @@ if ($p === 'entrar') {
 }
 
 if ($p === 'denunciar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-    db()->prepare("INSERT INTO reports (group_id, reason) VALUES (?, ?)")->execute([(int)$_POST['id'], trim($_POST['reason'] ?? '')]);
-    layout('Denúncia enviada', '<section class="box"><p>Denúncia registrada. Obrigado.</p><p><a href="?p=home">Voltar</a></p></section>'); exit;
+    // Pedido nº 49 (item 5): denuncia de grupo +18 = ANALISE PRIORITARIA.
+    // Suspeita envolvendo MENOR = remocao imediata do grupo (e dos demais
+    // grupos do mesmo anunciante) + banimento de quem cadastrou.
+    $gid = (int)($_POST['id'] ?? 0);
+    $reason = trim((string)($_POST['reason'] ?? ''));
+    $stG = db()->prepare("SELECT * FROM groups_whats WHERE id=?");
+    $stG->execute([$gid]);
+    $gRep = $stG->fetch(PDO::FETCH_ASSOC) ?: null;
+    $isAdultRep = ($gRep && !empty($gRep['is_adult'])) ? 1 : 0;
+    $priority = $isAdultRep ? 1 : 0;
+    $removed = false;
+    if ($gRep && report_mentions_minor($reason)) {
+        $priority = 1;
+        db()->prepare("UPDATE groups_whats SET status='blocked', block_reason=? WHERE user_id=?")
+            ->execute(['Removido imediatamente por denúncia com suspeita envolvendo menor de idade (pedido nº 49).', (int)$gRep['user_id']]);
+        try { db()->prepare("UPDATE users SET banned=1 WHERE id=?")->execute([(int)$gRep['user_id']]); } catch (Throwable $e) {}
+        $removed = true;
+    }
+    try {
+        db()->prepare("INSERT INTO reports (group_id, reason, priority, is_adult) VALUES (?, ?, ?, ?)")->execute([$gid, $reason, $priority, $isAdultRep]);
+    } catch (Throwable $e) {
+        db()->prepare("INSERT INTO reports (group_id, reason) VALUES (?, ?)")->execute([$gid, $reason]);
+    }
+    layout('Denúncia enviada', '<section class="box"><p>Denúncia registrada' . ($priority ? ' com <strong>análise prioritária</strong>' : '') . '.' . ($removed ? ' A suspeita envolvendo menor de idade causou a <strong>remoção imediata</strong> do grupo e o banimento de quem o cadastrou.' : '') . ' Obrigado.</p><p><a href="?p=home">Voltar</a></p></section>', ['robots'=>'noindex,follow']); exit;
+}
+
+// Pedido nº 49 (item 6): TERMOS DE USO, cobrindo tambem a area adulta.
+if ($p === 'termos') {
+    $termos = '<section class="box seo-text"><h1>Termos de uso do AcheGrupo</h1>'
+        . '<h2>1. O que é o AcheGrupo</h2><p>O AcheGrupo é um diretório de links de convite para grupos de WhatsApp. O AcheGrupo não administra, não participa e não modera o conteúdo interno dos grupos listados: cada grupo é responsabilidade exclusiva dos seus donos e administradores.</p>'
+        . '<h2>2. Cadastro de grupos</h2><p>Quem cadastra um grupo declara ser responsável por ele, garante que o link é oficial e aceita a análise antifraude automática. Casa de aposta, golpe e spam são bloqueados. O cadastro aprovado fica visível grátis por 24 horas; a permanência e o destaque seguem os planos pagos pelo Mercado Pago, com ativação automática.</p>'
+        . '<h2>3. Área Adulto 18+</h2><p>Grupos da categoria Adulto 18+ ficam somente dentro da área separada Adulto 18+, atrás de confirmação de maioridade ("Você tem 18 anos ou mais?"), e nunca aparecem na página inicial, nos destaques nem nas listas gerais. Nenhuma foto, banner ou outra imagem de grupo +18 é exibida no AcheGrupo: são mostrados apenas nome, descrição (sem conteúdo explícito) e link. É proibido qualquer conteúdo envolvendo menor de idade: qualquer suspeita causa remoção imediata do grupo e banimento permanente de quem o cadastrou, sem aviso prévio. Todo grupo +18 tem botão Denunciar com análise prioritária.</p>'
+        . '<h2>4. Denúncias e remoção</h2><p>Qualquer visitante pode denunciar um grupo na página dele. Denúncias da área +18 têm análise prioritária. O AcheGrupo pode remover grupos e banir contas que violem estes termos, a qualquer momento e sem aviso prévio.</p>'
+        . '<h2>5. Responsabilidade</h2><p>Ao entrar em um grupo pelo link, você sai do AcheGrupo e passa a estar sujeito às regras daquele grupo e aos termos do WhatsApp. O AcheGrupo não se responsabiliza por conteúdo, conversas, negociações ou danos ocorridos dentro dos grupos.</p>'
+        . '<p><a href="?p=home">Voltar ao início</a></p></section>';
+    layout('Termos de uso', $termos, ['robots'=>'noindex,follow']);
+    exit;
 }
 
 // ---------- Conta ----------
@@ -422,6 +485,10 @@ if ($p === 'cadastrar-grupo') {
             if (mb_strlen($g['description']) < 20) {
                 $msg = '<p class="err">Descrição muito curta: mínimo de 20 caracteres, com o objetivo e as regras do grupo.</p>';
             } else {
+                // Pedido nº 49 (item 3): grupo +18 nao guarda foto remota
+                // buscada do convite; foto/banner +18 nunca sao exibidos.
+                if ($g['category'] === 'Adulto 18+' && !str_starts_with($photoPath, 'uploads/')) $photoPath = '';
+                $g['photo_url'] = $photoPath;
                 [$status, $reason] = antifraud($g);
                 $linkStatus = $status === 'approved' ? ($reg['link_status'] ?? 'unknown') : 'unknown';
                 // Pedido nº 5: aprovado entra gratis por apenas 1 dia (24h).
@@ -1002,7 +1069,7 @@ if ($p === 'admin') {
     $nowStr = date('Y-m-d H:i:s');
     $blocked = db()->query("SELECT * FROM groups_whats WHERE status='blocked' ORDER BY created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
     $pendingGroups = db()->query("SELECT * FROM groups_whats WHERE status='pending' ORDER BY created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
-    $reports = db()->query("SELECT r.*, g.name FROM reports r JOIN groups_whats g ON g.id=r.group_id ORDER BY r.created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
+    $reports = db()->query("SELECT r.*, g.name FROM reports r JOIN groups_whats g ON g.id=r.group_id ORDER BY COALESCE(r.priority,0) DESC, r.created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
     $pays = db()->query("SELECT p.*, COALESCE(g.name,'(grupo excluído pelo anunciante)') AS name FROM payments p LEFT JOIN groups_whats g ON g.id=p.group_id ORDER BY p.created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
     $stA = db()->prepare("SELECT * FROM groups_whats WHERE highlight_until IS NOT NULL AND highlight_until > ? ORDER BY highlight_until");
     $stA->execute([$nowStr]);
@@ -1166,7 +1233,7 @@ if ($p === 'admin') {
         }
     } elseif ($abaAdmin === 'denuncias') {
         $h .= '<h2>Denúncias recebidas</h2>';
-        foreach ($reports as $r) $h .= '<p><strong>' . e($r['name']) . '</strong> — ' . e($r['reason']) . ' · ' . e(date('d/m/Y H:i', strtotime((string)$r['created_at']))) . '</p>';
+        foreach ($reports as $r) $h .= '<p>' . (!empty($r['priority']) ? '<strong>[PRIORITÁRIA +18]</strong> ' : '') . '<strong>' . e($r['name']) . '</strong> — ' . e($r['reason']) . ' · ' . e(date('d/m/Y H:i', strtotime((string)$r['created_at']))) . '</p>';
         if (!$reports) $h .= '<p class="meta">Nenhuma denúncia.</p>';
     }
     layout('Admin', $h . '</section>'); exit;

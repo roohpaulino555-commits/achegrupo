@@ -1,5 +1,13 @@
 # AcheGrupo — Diretório de grupos de WhatsApp
 
+## Pedido nº 49 — Cuidados com grupos +18
+- Grupos +18 só aparecem dentro da área/categoria Adulto 18+ (nunca na home, destaques ou listas gerais; sitemap também os exclui).
+- Portão de idade: tela "Você tem 18 anos ou mais?" antes da lista e também antes da página do grupo e do botão Entrar — sem confirmar, nada adulto é entregue.
+- Nada explícito no site: foto e banner de grupo +18 nunca são exibidos (cartão, página do grupo e Open Graph usam um selo neutro 18+); valem só nome, descrição (antifraude barra descrição explícita e qualquer referência a menor) e link. Foto remota do convite é descartada no cadastro +18.
+- Aviso na área e na página do grupo adulto: o AcheGrupo é só um diretório, não administra nem participa dos grupos; o conteúdo é responsabilidade dos donos de cada grupo.
+- Botão Denunciar em todo grupo +18 com motivos prontos e análise prioritária (reports.priority, admin lista prioritárias primeiro); suspeita envolvendo menor = remoção imediata de todos os grupos do anunciante + banimento da conta (users.banned).
+- Termos de uso em ?p=termos cobrindo a área adulta, linkados no rodapé e no portão de idade.
+
 Site 100% automático: o dono só recebe o dinheiro na conta (Mercado Pago).
 Sem atendimento, sem comprovante, sem ativação manual.
 
