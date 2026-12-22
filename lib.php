@@ -1686,14 +1686,23 @@ function paid_first_order(string $then): string {
     $photo = $g['photo_url'] ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
     $paid = is_highlight($g);
     $isNew = is_new_group($g);
-    $img = '<a class="card-round" href="' . e(group_url($g)) . '"><img class="card-round-img" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '">'
+    // Pedido nº 43: foto e textos deixam de ser links proprios — quem leva
+    // pra pagina do grupo e o LINK ESTICADO (.card-link::after cobre o
+    // cartao inteiro), assim QUALQUER toque no cartao abre o grupo.
+    $img = '<span class="card-round"><img class="card-round-img" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '">'
         . ($paid ? '<span class="vip-ribbon vip-ribbon-round">' . icon_svg('star') . ' VIP</span>' : '')
-        . ($isNew ? '<span class="new-ribbon new-ribbon-round">NOVO</span>' : '') . '</a>';
-    
+        . ($isNew ? '<span class="new-ribbon new-ribbon-round">NOVO</span>' : '') . '</span>';
     $stats = '<p class="meta card-stats">' . icon_svg('eye') . ' <strong>' . number_format((int)($g['clicks'] ?? 0), 0, ',', '.') . ' cliques</strong></p>';
-    return '<article class="card card-v3' . ($paid ? ' card-vip' : '') . '">' . $img
-        . '<div class="card-info-box"><a class="card-main" href="' . e(group_url($g)) . '"><div class="card-info"><h3>' . e($g['name']) . '</h3>'
-        . '<p class="card-summary">' . e(card_summary($g)) . '</p>' . $stats . '</div></a>'
+    // Pedido nº 43: CARTAO INTEIRO CLICAVEL. O .card-link e um link so,
+    // com ::after cobrindo todo o <article> (stretched link): clicar na
+    // foto, no nome, no resuminho, nos cliques ou em qualquer area vazia
+    // do cartao vai pra PAGINA DO GRUPO. Unica excecao: o botao ENTRAR,
+    // que fica ACIMA da camada (position:relative;z-index:2 no CSS) e
+    // continua indo direto pro convite do WhatsApp (?p=entrar).
+    return '<article class="card card-v3 card-clickable' . ($paid ? ' card-vip' : '') . '">'
+        . '<a class="card-link" href="' . e(group_url($g)) . '" aria-label="Ver grupo ' . e($g['name']) . '"></a>' . $img
+        . '<div class="card-info-box"><div class="card-main"><div class="card-info"><h3>' . e($g['name']) . '</h3>'
+        . '<p class="card-summary">' . e(card_summary($g)) . '</p>' . $stats . '</div></div>'
         . '<a class="btn-join-card' . ($paid ? ' btn-join-vip' : '') . '" href="?p=entrar&id=' . (int)$g['id'] . '" rel="nofollow">Entrar no grupo</a></div></article>';
 }
 
