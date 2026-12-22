@@ -230,3 +230,7 @@ main,footer,.header-inner,.hero,.box,.grid,.card,.card-body,.seo-text{min-width:
 .brand-logo{max-width:42vw;height:auto;max-height:44px;object-fit:contain}
 .banner-top,.card-banner,.card-photo-img{max-width:100%}
 @media(max-width:560px){.grid{grid-template-columns:1fr}.header-inner{flex-wrap:wrap}.brand-logo{max-height:36px}}
+
+/* Pedido nº 30: tag NOVO nas primeiras 24h do grupo */
+.badge-new{display:inline-flex;align-items:center;background:#e02424;color:#fff;font-size:.75rem;font-weight:900;letter-spacing:.06em;border-radius:999px;padding:2px 9px;vertical-align:middle}
+.new-ribbon{position:absolute;top:10px;right:10px;display:inline-flex;align-items:center;background:#e02424;color:#fff;font-weight:900;font-size:.85rem;letter-spacing:.06em;padding:6px 13px;border-radius:999px;box-shadow:0 4px 12px rgba(0,0,0,.28);line-height:1}
