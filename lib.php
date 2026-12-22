@@ -1443,27 +1443,25 @@ function paid_first_order(string $then): string {
 // foto REDONDA em cima e quadradinho de informacoes embaixo (nome, cliques,
 // botao Entrar no fim). O nº 20 segue valendo na PAGINA do grupo (foto e
 // botao grandes) e no destaque MAIOR de quem paga (ver group_card).
-function group_card(array $g): string {
-    // Pedido nº 31: cartao em GRADE LADO A LADO — FOTO REDONDA do grupo em
-    // cima (rodinha, sempre a foto, nunca o banner) e, embaixo dela, um
-    // QUADRADINHO com as informacoes: nome, categoria, cliques e o botao
-    // ENTRAR NO GRUPO no fim do cartao. Vale pra home, categorias, busca e
-    // relacionados (tudo passa por esta funcao). Grupo pago/VIP mantem o
-    // destaque MAIOR do nº 20: ocupa 2 colunas, foto redonda maior, moldura
-    // dourada grossa, selo VIP e botao dourado maior.
+/* Pedido nº 39: resuminho do cartao — texto curto do que e o grupo, vindo da descricao cadastrada (sem tags, espacos normalizados). A exibicao e cortada em 2 linhas pelo CSS (.card-summary, line-clamp). Sem descricao aproveitavel, cai pra uma frase curta montada da categoria. */ function card_summary(array $g): string {     $s = trim(preg_replace('/\s+/u', ' ', strip_tags((string)($g['description'] ?? ''))));     if (mb_strlen($s) < 10) {         $cat = trim((string)($g['category'] ?? ''));         $s = $cat !== '' ? 'Grupo de ' . $cat . ' no WhatsApp. Entre e participe!' : 'Grupo no WhatsApp. Entre e participe!';     }     return $s; } function group_card(array $g): string {
+    // Pedido nº 39 (refina o nº 31): cartao ORGANIZADO em GRADE UNIFORME — todos os cartoes do mesmo tamanho, um do lado do outro (2 colunas no celular, 3 no tablet, 4 no desktop), HTML bem formado e composicao FECHADA, nada alem disto: FOTO REDONDA, NOME do grupo, RESUMINHO de ate 2 linhas, VISUALIZACOES e o botao ENTRAR NO GRUPO (sempre no fim do cartao, alinhado pelo margin-top:auto da caixa de informacoes). SAIU do cartao: o selo "Link funcionando" (o status do link continua existindo por dentro e na PAGINA do grupo), a categoria, os cliques e os selos de Verificado/VIP em linha. Quem paga mantem SO a moldura e o botao dourados e a fitinha VIP/NOVO SOBRE a foto (nº 20/30/38), sem ocupar 2 colunas — era isso, somado ao HTML malformado, que desorganizava a grade. — FOTO REDONDA do grupo em
+    //  
+    //  
+    //  
+    //  
+    //  
+    //  
     $photo = $g['photo_url'] ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
     $paid = is_highlight($g);
     $isNew = is_new_group($g);
     $img = '<a class="card-round" href="' . e(group_url($g)) . '"><img class="card-round-img" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '">'
         . ($paid ? '<span class="vip-ribbon vip-ribbon-round">' . icon_svg('star') . ' VIP</span>' : '')
         . ($isNew ? '<span class="new-ribbon new-ribbon-round">NOVO</span>' : '') . '</a>';
-    $badges = '<p class="link-line">' . link_badge($g, false)
-        . ($paid ? vip_badge() . '<span class="badge-verified">' . icon_svg('check') . ' Verificado</span>' : '')
-                . '</p>';
+    
     $stats = '<p class="meta card-stats">' . icon_svg('eye') . ' <strong>' . number_format((int)($g['views'] ?? 0), 0, ',', '.') . ' visualiza&ccedil;&otilde;es</strong></p>';
-    return '<article class="card card-v3' . ($paid ? ' card-vip card-vip-lg' : '') . '">' . $img
-        . '<div class="card-info"><h3>' . e($g['name']) . '</h3>'
-        . '<p class="meta">' . e($g['category']) . '</p>' . $stats . $badges . '</div></a>'
+    return '<article class="card card-v3' . ($paid ? ' card-vip' : '') . '">' . $img
+        . '<div class="card-info-box"><a class="card-main" href="' . e(group_url($g)) . '"><div class="card-info"><h3>' . e($g['name']) . '</h3>'
+        . '<p class="card-summary">' . e(card_summary($g)) . '</p>' . $stats . '</div></a>'
         . '<a class="btn-join-card' . ($paid ? ' btn-join-vip' : '') . '" href="?p=entrar&id=' . (int)$g['id'] . '" rel="nofollow">Entrar no grupo</a></div></article>';
 }
 
