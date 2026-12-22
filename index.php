@@ -860,6 +860,10 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 // ---------- Admin do dono (pedido nº 34: senha criada pelo dono) ----------
 if ($p === 'admin') {
     $acao = (string)($_GET['acao'] ?? '');
+    // Pedido nº 64: no primeiro acesso ao admin apos esta publicacao,
+    // limpa (uma unica vez) o hash que o dono nao consegue usar, pra ele
+    // criar a senha nova direto na tela de 'Criar a senha do admin'.
+    admin_apply_one_time_reset_64();
     $hash = admin_pass_hash();
     $csrfField = '<input type="hidden" name="admin_csrf" value="' . e(admin_csrf_token()) . '">';
 
