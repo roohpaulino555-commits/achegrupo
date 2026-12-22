@@ -83,6 +83,8 @@ footer{max-width:980px;margin:30px auto;padding:16px;color:var(--muted);font-siz
 .free-countdown{font-weight:700;color:#075E54}
 .free-urgent{color:#b3261e;background:#fdeceb;border-radius:8px;padding:2px 6px;display:inline-block}
 .free-expired{color:#b3261e;background:#fdeceb;border-radius:8px;padding:2px 6px;display:inline-block}
+/* Pedido nº 6: selo dos grupos garimpados (divulgacao gratuita) */
+.badge-garimpado{background:var(--soft);color:var(--green-d);border:1px solid var(--green);font-size:.75rem;font-weight:800;border-radius:999px;padding:2px 8px;display:inline-block}
 /* Agente de SEO: textos de valor, guias e FAQ */
 .seo-text{max-width:820px;text-align:left}
 .seo-text h2{margin:18px 0 8px}
