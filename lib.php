@@ -320,7 +320,16 @@ function categories(): array {
 
 
 // ---------- Agente de SEO (rodada 2026-12-22) ----------
-function site_base(): string { return rtrim(cfg()['site_url'] ?? 'https://achegrupo.store','/'); }
+function site_base(): string {
+    $u = trim((string)(cfg()['site_url'] ?? ''));
+    // Correcao SEO: config de exemplo (example.com) ou ausente nao pode vazar
+    // para canonical, sitemap e CSS. Nesse caso usa o dominio real do pedido.
+    if ($u === '' || str_contains($u, 'example.com')) {
+        $host = $_SERVER['HTTP_HOST'] ?? 'achegrupo.store';
+        $u = 'https://' . preg_replace('/[^a-z0-9.\-:]/i', '', $host);
+    }
+    return rtrim($u, '/');
+}
 function slugify(string $t): string {
     $t = mb_strtolower(trim($t));
     $map = ['á'=>'a','à'=>'a','â'=>'a','ã'=>'a','ä'=>'a','é'=>'e','è'=>'e','ê'=>'e','ë'=>'e','í'=>'i','ì'=>'i','î'=>'i','ó'=>'o','ò'=>'o','ô'=>'o','õ'=>'o','ö'=>'o','ú'=>'u','ù'=>'u','û'=>'u','ü'=>'u','ç'=>'c','ñ'=>'n','+'=>'mais'];
