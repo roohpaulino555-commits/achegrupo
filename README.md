@@ -63,6 +63,17 @@ Sem atendimento, sem comprovante, sem ativação manual.
   notificação `free_expiring`/`free_expired`, uma vez por grupo, rodando no
   `cron.php` e nas visitas à home/painel). Grupos aprovados antes da regra
   recebem o prazo no backfill da migração (aprovação + 24h).
+- **Grupos garimpados (pedido nº 6):** 13 grupos reais garimpados em
+  2026-12-21 nos diretórios GruposBrasil e GruposZap (Amizade, Figurinhas,
+  Promoções e Cupons ×2, Vagas de Emprego, Futebol ×2, Jogos ×2, Tecnologia,
+  Música, Filmes e Séries e Vendas), cadastrados com foto e descrição como
+  divulgação **gratuita**, marcados com `source='garimpado'` e o selo
+  "Garimpado · grátis" no cartão (`garimpados_data()`/`seed_garimpados()` em
+  `lib.php`). O cadastro roda uma única vez pelo `seed-garimpados.php`
+  (idempotente, com marcador em `data/`); os links foram normalizados pra
+  forma oficial `chat.whatsapp.com/<código>` e o status do link é verificado
+  na hora do cadastro. Como todo grátis (pedido nº 5), ficam no ar por 24h;
+  permanência longa é de quem paga. Sem apostas, rifas, adulto ou renda fácil.
 - **Admin do dono:** bloqueados pela antifraude, denúncias, destaques
   ativos/vencendo, pagamentos e valores recebidos, visitas e cliques.
 

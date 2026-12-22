@@ -68,6 +68,8 @@ function db(): PDO {
         is_read INTEGER NOT NULL DEFAULT 0, resolved_at TEXT DEFAULT NULL,
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
     // Migracao pedido nº 5: gratis so por 1 dia (24h) a partir da aprovacao.
+    // Migracao pedido nº 6: origem do grupo ('garimpado' = garimpado de diretorios parceiros, gratis).
+    ensure_column($pdo, 'groups_whats', 'source', "TEXT DEFAULT ''");
     ensure_column($pdo, 'groups_whats', 'free_expires_at', "TEXT DEFAULT NULL");
     ensure_column($pdo, 'groups_whats', 'free_warned_at', "TEXT DEFAULT NULL");
     ensure_column($pdo, 'groups_whats', 'free_expired_notified_at', "TEXT DEFAULT NULL");
@@ -554,6 +556,76 @@ function confirm_payment(int $paymentRowId, string $mpPaymentId): void {
     db()->prepare("UPDATE groups_whats SET highlight_until = ? WHERE id = ?")->execute([$until, $row['group_id']]);
 }
 
+// ---------- Pedido nº 6: grupos garimpados (divulgacao gratuita) ----------
+// 13 grupos reais garimpados em 2026-12-21 nos diretorios GruposBrasil e
+// GruposZap (nome, categoria, descricao, foto e link de convite verificado na
+// pagina oficial do WhatsApp), pra popular o site e gerar conteudo inicial.
+// Entram marcados como source='garimpado', aprovados e GRATIS — e, como manda
+// o pedido nº 5, o gratis dura 24h (free_expires_at); permanencia longa e de
+// quem paga. Sem apostas, rifas, adulto ou renda facil (excluidos no garimpo).
+// Links normalizados pra forma oficial chat.whatsapp.com/<codigo> (a origem
+// de alguns era chat.whatsapp.com/invite/<codigo>, que o site nao aceita).
+function garimpados_data(): array {
+    return [
+        ['CONVERSAS', 'Amizade', 'https://chat.whatsapp.com/CaWHXSJ9eARBnSQBrkoa7E', 'https://img.gruposbrasil.com.br/groups/BvBYo3O3bQpR4B2z1tFZVw.webp', 'Grupo destinado a fazer novas amizades e compartilhar bons momentos. Conheça pessoas de todo o Brasil, converse com quem está por perto ou tem interesses parecidos com os seus.'],
+        ['TROCA DE FIGURINHAS', 'Figurinhas', 'https://chat.whatsapp.com/KYBXtua1cDs9s3RDDI6EPW', 'https://img.gruposbrasil.com.br/groups/8mysbv.webp', 'Grupo criado pra trocar figurinhas, conversar, bater papo, ouvir músicas, ver vídeos e fazer amizades. Tem bot e figurinhas próprias.'],
+        ['Achadinhos para Pets - Ofertas e Cupons', 'Promoções e Cupons', 'https://chat.whatsapp.com/D2yZPgMHJ991gzXBUbQpnm', 'https://img.gruposbrasil.com.br/groups/3coa10a.webp', 'Promoções, dicas de produtos para cães e gatos, achadinhos baratos e de qualidade e sugestões úteis pro dia a dia dos pets.'],
+        ['VAGAS HOME OFFICE', 'Vagas de Emprego', 'https://chat.whatsapp.com/FNE5ZbHpHkLAujGSLWD9i8', 'https://img.gruposbrasil.com.br/groups/ib8k8w.webp', 'Ajuda candidatos a encontrar vagas home office reais; vagas postadas de segunda a sexta em horário comercial, com link e fonte.'],
+        ['Futebol notícias', 'Futebol', 'https://chat.whatsapp.com/LjvbMhqImwmGjIN2qubWY8', 'https://img.gruposbrasil.com.br/groups/yj66ss.webp', 'Debates sobre campeonatos nacionais e internacionais, notícias, análises, mercado da bola, memes e zoeira saudável.'],
+        ['Brawl Stars 🇧🇷', 'Jogos', 'https://chat.whatsapp.com/DApIwUM8vhcAv4Rpcc3pBM', 'https://img.gruposbrasil.com.br/groups/mhnek2.webp', 'Jogadores iniciantes e veteranos trocando dicas, estratégias, curiosidades e novidades de atualizações e eventos do Brawl Stars.'],
+        ['FREELAS DEV', 'Tecnologia', 'https://chat.whatsapp.com/EJ3fKoCYR6HJCmkfNwLsx2', 'https://img.gruposbrasil.com.br/groups/ou5qpj.webp', 'Conecta desenvolvedores a oportunidades reais de freelas, networking, vagas, projetos, parcerias e dúvidas técnicas.'],
+        ['LONG LIVE ROCKNROLL', 'Música', 'https://chat.whatsapp.com/IRURiWuBgi5KPSopfccgen', 'https://img.gruposbrasil.com.br/groups/jq387x.webp', "Espaço 100% rock'n'roll e metal: divulgar banda e som autoral, compartilhar shows e festivais e marcar rolês."],
+        ['STRANGERS', 'Filmes e Séries', 'https://chat.whatsapp.com/KWfx32Ml0Mj9iLfVB7b1H0', 'https://img.gruposbrasil.com.br/groups/08rpc4.webp', 'Fãs de Stranger Things: teorias, curiosidades, memes e personagens.'],
+        ['Compras e Vendas Baixada Santista', 'Vendas', 'https://chat.whatsapp.com/CH7u4fBc5Y60ujsR4bszEK', 'https://img.gruposbrasil.com.br/groups/bicbn0.webp', 'Compra e venda na Baixada Santista; postar produtos e serviços com preço, localização e contato.'],
+        ['Ninja do Preço | Promoções', 'Promoções e Cupons', 'https://chat.whatsapp.com/GcgZuTxQaClH7z9G2yHSw5', 'https://images.grupos-zap.com/u06ab6b2232f99c5d54c2a9e763881ee0-4974762212-03b45b016023bf61.webp', 'Ofertas e cupons da Amazon, Mercado Livre, Shopee, Magalu, KaBuM!, Nike e outras lojas.'],
+        ['POKÉMON GO | sociedade shiny', 'Jogos', 'https://chat.whatsapp.com/F6iK3sjdVEd3Sd6e7R0Zum', 'https://images.grupos-zap.com/u1b924f5b0149f266e703541dbf178aed-6895635309-2dfae713a2da26bc.webp', 'Comunidade pra fazer amizades, encontrar parceiros de reides e compartilhar aventuras no Pokémon GO.'],
+        ['FUTEBOL NA VEIA', 'Futebol', 'https://chat.whatsapp.com/DlieBwHTN9w9gSvAw9PbH4', 'https://images.grupos-zap.com/ua5b43322332cfa43f0038ee5c0467e90-536967-1fa7118dd07d43ef.webp', 'Grupo pra falar sobre futebol.'],
+    ];
+}
+
+// Cadastra os garimpados que ainda nao existem (idempotente: confere pelo
+// link de convite; nunca duplica, nunca ressuscita quem ja venceu/apagou —
+// quem ja esta cadastrado e apenas marcado como garimpado, sem renovar o
+// gratis). Os grupos ficam na conta-sistema do AcheGrupo. Retorna quantos
+// foram inseridos nesta chamada.
+function seed_garimpados(bool $probeLinks = true): int {
+    $pdo = db();
+    $st = $pdo->prepare("SELECT id FROM users WHERE email = ?");
+    $st->execute(['garimpados@achegrupo.store']);
+    $uid = $st->fetchColumn();
+    if (!$uid) {
+        $pdo->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,0)")
+            ->execute(['AcheGrupo — grupos garimpados', 'garimpados@achegrupo.store', password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT)]);
+        $uid = (int)$pdo->lastInsertId();
+    } else {
+        $uid = (int)$uid;
+    }
+    $inserted = 0;
+    $now = date('Y-m-d H:i:s');
+    $freeUntil = date('Y-m-d H:i:s', time() + 86400); // pedido nº 5: gratis por 24h
+    foreach (garimpados_data() as [$name, $cat, $url, $photo, $desc]) {
+        $dup = $pdo->prepare("SELECT id, source FROM groups_whats WHERE invite_url = ? LIMIT 1");
+        $dup->execute([$url]);
+        $row = $dup->fetch(PDO::FETCH_ASSOC);
+        if ($row) {
+            if (($row['source'] ?? '') !== 'garimpado') {
+                $pdo->prepare("UPDATE groups_whats SET source='garimpado' WHERE id=?")->execute([(int)$row['id']]);
+            }
+            continue;
+        }
+        $linkStatus = 'unknown'; $checkedAt = null;
+        if ($probeLinks) {
+            $probe = probe_invite($url);
+            $linkStatus = $probe['verdict'] === 'ok' ? 'ok' : ($probe['verdict'] === 'broken' ? 'broken' : 'unknown');
+            $checkedAt = $now;
+        }
+        $pdo->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, clicks, highlight_until, link_status, link_checked_at, free_expires_at, source, created_at) VALUES (?,?,?,?,?,?, '', '', '', '', 0, 'approved', '', 0, NULL, ?, ?, ?, 'garimpado', ?)")
+            ->execute([$uid, $name, $cat, $desc, $url, $photo, $linkStatus, $checkedAt, $freeUntil, $now]);
+        $inserted++;
+    }
+    return $inserted;
+}
+
 function e(?string $s): string { return htmlspecialchars($s ?? '', ENT_QUOTES, 'UTF-8'); }
 function current_user(): ?array {
     if (empty($_SESSION['uid'])) return null;
@@ -576,6 +648,8 @@ function paid_first_order(string $then): string {
 // dourado de Destaque + selo de Verificado.
 // GRATIS: cartao simples/compacto, sem banner na lista e sem nenhum selo.
 function group_card(array $g): string {
+    // Pedido nº 6: grupo garimpado aparece marcado como garimpado/gratis.
+    $srcBadge = (($g['source'] ?? '') === 'garimpado') ? '<span class="badge-garimpado">Garimpado · grátis</span>' : '';
     $photo = $g['photo_url'] ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
     if (is_highlight($g)) {
         $banner = !empty($g['banner_url'])
@@ -586,14 +660,14 @@ function group_card(array $g): string {
             . '<div class="card-info"><h3>' . e($g['name']) . '</h3>'
             . '<p class="meta">' . e($g['category']) . ' · ' . (int)$g['clicks'] . ' cliques</p>'
             . '<p class="link-line">' . link_badge($g, false)
-            . '<span class="badge-gold">★ Destaque</span><span class="badge-verified">✓ Verificado</span></p></div></a>'
+            . '<span class="badge-gold">★ Destaque</span><span class="badge-verified">✓ Verificado</span>' . $srcBadge . '</p></div></a>'
             . '<a class="btn-join" href="?p=entrar&id=' . (int)$g['id'] . '" rel="nofollow">Entrar</a></div></article>';
     }
     return '<article class="card"><a class="card-main" href="' . e(group_url($g)) . '">'
         . '<img class="avatar" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '">'
         . '<div class="card-info"><h3>' . e($g['name']) . '</h3>'
         . '<p class="meta">' . e($g['category']) . ' · ' . (int)$g['clicks'] . ' cliques</p>'
-        . '<p class="link-line">' . link_badge($g, false) . '</p></div></a>'
+        . '<p class="link-line">' . link_badge($g, false) . $srcBadge . '</p></div></a>'
         . '<a class="btn-join" href="?p=entrar&id=' . (int)$g['id'] . '" rel="nofollow">Entrar</a></article>';
 }
 
