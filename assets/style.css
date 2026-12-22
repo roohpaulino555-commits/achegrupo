@@ -136,3 +136,34 @@ section h2{border-left:5px solid var(--green);padding-left:10px;font-size:1.25re
 .bottom-nav a.b-center .b-icon{background:var(--green);color:#fff;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:1.5rem;margin-top:-22px;box-shadow:0 6px 14px rgba(37,211,102,.45);border:3px solid #fff}
 footer{padding-bottom:30px}
 @media(max-width:560px){.hero{border-radius:20px}.cat-icon{width:52px;height:52px}}/* Pedido nº 16: tela de Entrar simples, so login e Criar conta embaixo */.auth-box{max-width:440px}.auth-create{border-top:1px solid var(--line);margin-top:18px;padding-top:16px;text-align:center;display:grid;gap:8px;justify-items:center}.btn-create{background:var(--green);color:#063d24;padding:12px 22px}.auth-alt{text-align:center;margin-top:12px}
+/* Pedido nº 15: ilustracoes (icones SVG) no lugar de emojis + site bonito e organizado */
+.ic{width:1.12em;height:1.12em;vertical-align:-.16em;flex:none}
+.ic-cat{width:30px;height:30px;color:#0a7a42}
+.ic-nav{width:22px;height:22px}
+.ic-h2{width:23px;height:23px;color:#128C7E}
+main{padding:20px 16px 10px}
+main section{margin:0 0 32px}
+section h2{display:flex;align-items:center;gap:9px;margin:28px 0 14px;font-size:1.28rem;letter-spacing:-.01em}
+.hero{padding:26px 18px 16px;margin-top:4px}
+.hero h1{margin:4px 0 16px}
+.cat-row{gap:16px;padding:20px 2px 4px}
+.cat-row a{max-width:76px}
+.cat-icon{background:#e9fbf0;border:1px solid #d7f2df;box-shadow:0 3px 10px rgba(10,122,66,.08)}
+.grid{grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;align-items:stretch}
+.card{height:100%;min-height:80px;padding:12px 14px}
+.card-main{align-items:center}
+.card-info{min-width:0}
+.card-info h3{line-height:1.25}
+.card-info .meta{margin-top:2px}
+.badge-gold,.badge-verified,.badge-link,.badge-expired,.badge-garimpado{display:inline-flex;align-items:center;gap:4px;vertical-align:middle}
+.btn,.btn-sm{display:inline-flex;align-items:center;gap:6px;justify-content:center}
+.bottom-nav .b-icon{display:grid;place-items:center;line-height:1}
+.bottom-nav a.b-center .b-icon .ic{color:#fff;width:24px;height:24px}
+.box{margin:14px auto;padding:22px}
+.empty-state{text-align:center;display:grid;justify-items:center;gap:8px;padding:30px 20px}
+.empty-state .ic-empty{width:74px;height:74px;padding:16px;border-radius:50%;background:#e9fbf0;color:#0a7a42;box-sizing:border-box}
+.notif-box,.benefits-box{margin:16px 0}
+.row{padding:14px 0}
+.express-box,.expired-box,.offer-plans{margin-top:10px}
+footer{margin-top:36px}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.card{min-height:0}section h2{font-size:1.18rem;margin:24px 0 12px}main section{margin:0 0 26px}}
