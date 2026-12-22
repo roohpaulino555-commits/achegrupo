@@ -260,3 +260,17 @@ main,footer,.header-inner,.hero,.box,.grid,.card,.card-body,.seo-text{min-width:
 .card-vip-lg .card-info h3{font-size:1.12rem}
 .card-vip-lg .btn-join-card{font-size:1.08rem;padding:16px 12px}
 @media(max-width:380px){.grid{gap:9px}.card-round,.card-round-img{width:84px;height:84px}.card-vip-lg .card-round,.card-vip-lg .card-round-img{width:112px;height:112px}.btn-join-card{font-size:.92rem;padding:12px 8px}} /* Pedido nº 39: GRADE UNIFORME e cartao enxuto — todos os cartoes do mesmo tamanho, lado a lado (2 colunas no celular, 3 no tablet, 4 no desktop); nome e resuminho cortados em 2 linhas; botao Entrar sempre no fim do cartao (margin-top:auto); VIP nao ocupa mais 2 colunas. */ .grid{grid-template-columns:repeat(2,1fr)!important;gap:12px!important;align-items:stretch!important} @media(min-width:640px){.grid{grid-template-columns:repeat(3,1fr)!important}} @media(min-width:960px){.grid{grid-template-columns:repeat(4,1fr)!important}} .card-v3{display:flex!important;flex-direction:column!important;align-items:stretch!important;height:100%!important;text-align:center} .card-vip-lg{grid-column:auto!important} .card-v3 .card-info-box{margin-top:12px;background:#f2f5f3;border:1px solid #e2e8e5;border-radius:14px;padding:12px 10px;display:flex;flex-direction:column;gap:8px;flex:1} .card-v3 .card-main{display:block;text-align:center;text-decoration:none;color:inherit} .card-v3 .card-info h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.55em} .card-summary{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:.85rem;line-height:1.35;color:#5b6b62;margin:0;min-height:2.7em} .card-v3 .card-stats{display:flex;align-items:center;justify-content:center;gap:4px;margin-top:2px;font-size:.82rem} .card-v3 .btn-join-card{margin-top:auto}
+
+/* Pedido nº 32: carrossel de banners retangulares na inicial (embaixo das
+   categorias, antes dos grupos) + gestao dos banners no admin. Banner largo
+   e baixo (3:1), passa sozinho e com o dedo (rolagem com snap). */
+.banner-carousel{margin:18px 0 6px;max-width:100%}
+.bc-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:16px;scrollbar-width:none;-webkit-overflow-scrolling:touch;box-shadow:0 4px 16px rgba(6,61,36,.10);background:#e9fbf0}
+.bc-track::-webkit-scrollbar{display:none}
+.bc-slide{flex:0 0 100%;scroll-snap-align:start;line-height:0;display:block;min-width:0}
+.bc-slide img{width:100%;aspect-ratio:3/1;object-fit:cover;display:block;background:#e9fbf0}
+.bc-dots{display:flex;gap:6px;justify-content:center;margin-top:8px}
+.bc-dot{width:9px;height:9px;border-radius:50%;border:none;background:#cfe3d6;cursor:pointer;padding:0}
+.bc-dot.on{background:#0a7a42}
+.banner-admin-thumb{width:100%;max-width:420px;aspect-ratio:3/1;object-fit:cover;border-radius:10px;display:block;margin:6px 0;border:1px solid var(--line)}
+.banner-admin-item{border-top:1px solid var(--line);padding:14px 0}
