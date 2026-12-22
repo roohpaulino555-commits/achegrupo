@@ -115,6 +115,26 @@ Sem atendimento, sem comprovante, sem ativação manual.
   `lib.php`. O topo do painel avisa quantos e quais grupos expiraram.
   Pagamento confirmado **limpa o `expired_at`** e o grupo volta ao ar
   (`activate_paid_period()`).
+- **Mesmo grupo só de graça a cada 7 dias (pedido nº 10, substitui o nº 9):**
+  quando a pessoa cadastra, o link fica **salvo** na tabela permanente
+  `free_trial_registry` (código do convite + nome normalizado + foto + dono +
+  `used_at`, com backfill dos grupos já aprovados usando o `created_at`) e o
+  site identifica **aquele grupo inteiro** por ele. Se ela tentar mandar o
+  **mesmo link/grupo de graça antes de 7 dias**, a antifraude **barra**
+  (`find_free_reuse()` em `lib.php`, etapa 7) e mostra o aviso: *"Você só
+  pode mandar o mesmo grupo de graça a cada 7 dias"* — com a data do último
+  uso, quando libera de novo e a saída pelos planos (**prorrogação expressa
+  de +24h por R$ 2,90** ou planos de **7/20/30 dias**). A identificação vale
+  também com **outra conta** ou **link novo do mesmo grupo**: mesmo código
+  de convite em qualquer conta; ou nome normalizado igual + mesmo anunciante
+  (user_id/e-mail); ou nome normalizado igual + mesma foto. **Passados 7
+  dias**, o mesmo grupo pode usar o dia grátis de novo e o registro é
+  atualizado com a nova data (`register_free_use()`, upsert por código).
+  Atualizar o link pelo painel registra o código novo pro mesmo grupo
+  **preservando a data original** (não libera outro grátis nem reinicia a
+  carência) e barra código que seja de outro grupo. Grupo **diferente** da
+  mesma pessoa usa o grátis normalmente — a carência é por grupo, não por
+  pessoa. Textos da regra no cadastro, no painel e na mensagem de aprovação.
 - **Admin do dono:** bloqueados pela antifraude, denúncias, destaques
   ativos/vencendo, pagamentos e valores recebidos, visitas e cliques.
 

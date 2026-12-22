@@ -338,7 +338,9 @@ if ($p === 'cadastrar-grupo') {
             if ($state !== '' && !in_array($state, uf_list(), true)) $state = '';
             $g = ['name' => trim($_POST['name'] ?? ''), 'category' => $_POST['category'] ?? '',
                   'description' => trim($_POST['description'] ?? ''), 'invite_url' => $reg['invite_url'],
-                  'banner_url' => $bannerPath, 'photo_url' => $photoPath, 'rules' => implode('; ', $rules)];
+                  'banner_url' => $bannerPath, 'photo_url' => $photoPath, 'rules' => implode('; ', $rules),
+                  // Pedido nº 10: a antifraude reconhece o mesmo grupo tambem pelo cadastro do anunciante.
+                  'user_id' => (int)$u['id'], 'user_email' => (string)$u['email']];
             if (mb_strlen($g['description']) < 20) {
                 $msg = '<p class="err">Descrição muito curta: mínimo de 20 caracteres, com o objetivo e as regras do grupo.</p>';
             } else {
@@ -352,10 +354,12 @@ if ($p === 'cadastrar-grupo') {
                                $g['category'] === 'Adulto 18+' ? 1 : 0, $status, $reason,
                                $linkStatus, date('Y-m-d H:i:s'), $freeExp]);
                 if ($status === 'approved') {
+                    // Pedido nº 10: registra o uso do dia gratis com a data de hoje (carencia de 7 dias pro mesmo grupo).
+                    register_free_use($g, (int)$u['id'], (string)$u['email'], (int)db()->lastInsertId());
                     notify_email($u['email'], 'Seu grupo foi aprovado no AcheGrupo',
                         "Olá, {$u['name']}!\n\nSeu grupo \"{$g['name']}\" foi aprovado pela análise antifraude do AcheGrupo e já está no ar, grátis por 1 dia (24 horas, até " . date('d/m/Y H:i', time() + 86400) . "). Depois ele sai do ar sozinho; pra manter por mais dias, pague um plano de destaque (7, 20 ou 30 dias) no seu painel.\nVeja em " . (cfg()['site_url'] ?? 'https://achegrupo.store') . "\n");
                     unset($_SESSION['reg']);
-                    $msg = '<p class="ok">Grupo aprovado pela antifraude e já está no ar, grátis por 1 dia (24h). Depois ele sai do ar sozinho — pra manter, pague um plano no seu painel. Avisamos você por e-mail.</p>';
+                    $msg = '<p class="ok">Grupo aprovado pela antifraude e já está no ar, grátis por 1 dia (24h). Depois ele sai do ar sozinho — pra manter, pague um plano no seu painel. Avisamos você por e-mail. Lembre: o mesmo grupo só pode ser divulgado de graça de novo depois de 7 dias.</p>';
                     $step = 1;
                 } else {
                     $msg = '<p class="err">Grupo bloqueado pela antifraude: ' . e($reason) . '</p>';
@@ -388,7 +392,7 @@ if ($p === 'cadastrar-grupo') {
             . '<input name="city" placeholder="Cidade (opcional)">'
             . '<select name="state">' . $ufs . '</select>'
             . '<button class="btn">Publicar grátis</button></form>'
-            . '<p class="meta">Sem banner, o cadastro não conclui. A IA antifraude analisa banner, foto, nome e descrição antes de publicar: link válido, sem golpe/spam. Casa de aposta é bloqueada. Adulto só na categoria Adulto 18+. Você recebe aviso por e-mail quando o grupo for aprovado. <strong>Grátis por apenas 1 dia (24h):</strong> depois o grupo sai do ar sozinho; só continua quem paga um plano (7, 20 ou 30 dias).</p></section>');
+            . '<p class="meta">Sem banner, o cadastro não conclui. A IA antifraude analisa banner, foto, nome e descrição antes de publicar: link válido, sem golpe/spam. Casa de aposta é bloqueada. Adulto só na categoria Adulto 18+. Você recebe aviso por e-mail quando o grupo for aprovado. <strong>Grátis por apenas 1 dia (24h):</strong> depois o grupo sai do ar sozinho; só continua quem paga um plano (7, 20 ou 30 dias). <strong>Mesmo grupo só de graça a cada 7 dias:</strong> o link fica salvo e identifica o seu grupo — recadastrar o mesmo grupo (mesmo com link novo ou outra conta) antes de 7 dias não libera outro dia grátis; nesse caso, utilize os planos (prorrogação expressa de +24h por R$ 2,90 ou plano de 7, 20 ou 30 dias). Passados 7 dias, o mesmo grupo pode usar o dia grátis de novo. Grupo diferente pode usar o grátis normalmente.</p></section>');
         exit;
     }
 
@@ -416,9 +420,17 @@ if ($p === 'atualizar-link' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $dup = db()->prepare("SELECT id FROM groups_whats WHERE invite_url=? AND id!=? AND status!='blocked'");
     $dup->execute([$newUrl, $gid]);
     if ($dup->fetch()) { $_SESSION['painel_err'] = 'Este link já está cadastrado em outro grupo do AcheGrupo.'; header('Location: ?p=painel'); exit; }
+    // Pedido nº 10: link novo que e o codigo de OUTRO grupo ja divulgado nao
+    // pode ser usado aqui (o codigo identifica o grupo inteiro no registro);
+    // e atualizar o link NAO libera outro dia gratis nem reinicia a carencia
+    // de 7 dias (register_free_use preserva a data original deste grupo).
+    $reuse = find_free_reuse(['invite_url' => $newUrl, 'name' => '', 'photo_url' => '', 'user_id' => 0, 'user_email' => ''], $gid);
+    if ($reuse && (int)($reuse['group_id'] ?? 0) !== $gid) { $_SESSION['painel_err'] = 'Este link é de outro grupo que já foi divulgado no AcheGrupo e está na carência de 7 dias do dia grátis. Use o link de convite do seu próprio grupo.'; header('Location: ?p=painel'); exit; }
     $newStatus = ($meta['link_status'] ?? 'unknown') === 'ok' ? 'ok' : 'unknown';
     db()->prepare("UPDATE groups_whats SET invite_url=?, link_status=?, link_checked_at=?, link_down_since=NULL, link_reports_broken=0, link_reports_ok=0 WHERE id=?")
         ->execute([$newUrl, $newStatus, date('Y-m-d H:i:s'), $gid]);
+    // Pedido nº 10: registra o codigo novo como sendo do MESMO grupo, com a data do uso gratis original.
+    register_free_use(['invite_url' => $newUrl, 'name' => $g['name'], 'photo_url' => $g['photo_url'] ?? ''], (int)$u['id'], (string)$u['email'], $gid);
     // Pedido nº 3: link novo aceito (quebrado e rejeitado antes, entao o grupo
     // esta de volta) => a notificacao de link quebrado recebe baixa sozinha.
     // Se a revalidacao futura achar o link novo caido, notifica de novo.
@@ -458,6 +470,7 @@ if ($p === 'painel') {
         . '<p><strong>Grátis (só 1 dia):</strong> fica no ar por apenas 24 horas a partir da aprovação e depois sai do site sozinho. Entra na categoria e nos Recentes, cartão simples, depois dos pagos na busca e na categoria, sem selo e com estatísticas básicas.</p>'
         . '<p><strong>Quem fica é quem paga:</strong> só os grupos com plano pago ativo (7, 20 ou 30 dias) continuam no ar depois do dia grátis.</p>'
         . '<p><strong>⚡ Prorrogação expressa (pedido nº 8):</strong> quando o prazo (grátis ou pago) está acabando, dá pra ganhar <strong>+24 horas por apenas R$ 2,90</strong> — a opção mais barata e rápida, ao lado dos planos de 7/20/30 dias, pelo Mercado Pago com ativação automática.</p>'
+        . '<p><strong>🔒 Mesmo grupo só de graça a cada 7 dias (pedido nº 10):</strong> o link cadastrado fica salvo e identifica o seu grupo. Recadastrar o mesmo grupo antes de 7 dias (mesmo com link novo ou outra conta) não libera outro dia grátis — nesse período, só pagando aqui no painel (prorrogação expressa de +24h por R$ 2,90 ou um plano). Passados 7 dias, o mesmo grupo pode usar o dia grátis de novo. Grupo diferente seu continua podendo usar o grátis.</p>'
         . '<p><strong>⏰ Aviso automático (pedido nº 7):</strong> quando seu prazo está acabando (6h no grátis, 2 dias no pago), você recebe aqui e por e-mail a oferta <strong>“Quer que seu grupo fique mais tempo?”</strong>, com os cliques que o grupo já recebeu e botão direto pro checkout de cada plano — e um lembrete final se o grupo sair do ar.</p>'
         . '<p><strong>★ Destaque (pago):</strong> faixa de Destaques na home, topo da busca e da categoria, selo dourado de Destaque/Verificado, cartão maior com banner, prioridade no Em Alta e nos Grupos relacionados, estatísticas completas e revalidação prioritária do link.</p></div>';
     if (!empty($_SESSION['painel_flash'])) { $h .= '<p class="ok">' . e($_SESSION['painel_flash']) . '</p>'; unset($_SESSION['painel_flash']); }
