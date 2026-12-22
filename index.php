@@ -158,7 +158,7 @@ if ($p === 'home') {
     };
     if ($cat === 'Adulto 18+') {
         // Pedido nº 49 (item 4): aviso de responsabilidade na area adulta.
-        $search .= '<section class="box"><p><strong>Aviso:</strong> o AcheGrupo é apenas um diretório de links: não administra, não participa e não modera o conteúdo interno dos grupos listados. O conteúdo de cada grupo é responsabilidade exclusiva dos donos e administradores dele. Nenhuma imagem de grupo +18 é exibida aqui. Viu algo errado? Use o botão <strong>Denunciar</strong> na página do grupo — denúncias da área +18 têm análise prioritária e qualquer suspeita envolvendo menor de idade causa remoção imediata e banimento de quem cadastrou.</p></section>';
+        $search .= '<section class="box"><p><strong>Aviso:</strong> o AcheGrupo é apenas um diretório de links: não administra e não participa dos grupos listados. O conteúdo de cada grupo é responsabilidade exclusiva dos donos e administradores dele. Nenhuma imagem de grupo +18 é exibida aqui. Viu algo errado? Use o botão <strong>Denunciar</strong> na página do grupo. Qualquer suspeita envolvendo menor de idade causa remoção imediata e banimento de quem cadastrou.</p></section>';
     }
     if ($q !== '' || $cat !== '') {
         // Pedido nº 4: na busca e na categoria, pago sempre antes do gratis.
@@ -192,7 +192,7 @@ if ($p === 'home') {
         layout($cs['title'], $body, ['description'=>$cs['description'],'canonical'=>category_url($cat),'schema'=>$schema,'robots'=> $cat==='Adulto 18+' ? 'noindex,follow' : 'index,follow']);
     } else {
         $faqHtml = '<section class="box seo-text"><h2>Como o AcheGrupo funciona</h2>'
-            . '<p>O AcheGrupo é um diretório de <strong>grupos de WhatsApp</strong>: quem procura encontra grupos por categoria — figurinhas, amizade, vagas de emprego, promoções, futebol, jogos e muito mais — e entra em 1 clique pelo link oficial de convite. Quem tem um grupo divulga grátis, passa pela análise antifraude e, se quiser ficar mais tempo e aparecer primeiro, destaca pelo Mercado Pago com ativação automática.</p>'
+            . '<p>O AcheGrupo é um diretório de <strong>grupos de WhatsApp</strong>: quem procura encontra grupos por categoria — figurinhas, amizade, vagas de emprego, promoções, futebol, jogos e muito mais — e entra em 1 clique pelo link oficial de convite. Quem tem um grupo divulga grátis por 24 horas, aparece nas listas, na busca e nas categorias e, se quiser ficar mais tempo e aparecer primeiro, destaca pelo Mercado Pago com ativação automática.</p>'
             . '<h2>Perguntas frequentes sobre grupos de WhatsApp</h2>';
         $faqSchema = [];
         foreach (faq_home() as [$fq,$fa]) { $faqHtml .= '<h3>' . e($fq) . '</h3><p>' . e($fa) . '</p>'; $faqSchema[] = ['@type'=>'Question','name'=>$fq,'acceptedAnswer'=>['@type'=>'Answer','text'=>$fa]]; }
@@ -278,17 +278,17 @@ if ($p === 'grupo') {
         . '<input name="reason" required placeholder="Motivo da denúncia"><button class="btn-ghost">Denunciar</button></form>';
     if (!empty($g['is_adult'])) {
         $adultBox = '<div class="detail-section"><h2>Aviso — grupo Adulto 18+</h2>'
-            . '<p>O AcheGrupo é apenas um diretório: <strong>não administra, não participa e não modera o conteúdo interno deste grupo</strong>. O conteúdo do grupo é responsabilidade exclusiva dos donos e administradores dele. Nenhuma imagem deste grupo é exibida no AcheGrupo. Conteúdo envolvendo menor de idade é proibido: qualquer suspeita causa <strong>remoção imediata do grupo e banimento de quem o cadastrou</strong>.</p></div>';
+            . '<p>O AcheGrupo é apenas um diretório: <strong>não administra e não participa deste grupo</strong>. O conteúdo do grupo é responsabilidade exclusiva dos donos e administradores dele. Nenhuma imagem deste grupo é exibida no AcheGrupo. Conteúdo envolvendo menor de idade é proibido: qualquer suspeita causa <strong>remoção imediata do grupo e banimento de quem o cadastrou</strong>.</p></div>';
         $reportForm = '<form method="post" action="?p=denunciar" class="report"><input type="hidden" name="id" value="' . (int)$g['id'] . '">'
             . '<select name="reason" required><option value="">Denunciar este grupo +18…</option>'
             . '<option value="Suspeita envolvendo menor de idade">Suspeita envolvendo menor de idade (remoção imediata)</option>'
             . '<option value="Conteúdo explícito ou ilegal">Conteúdo explícito ou ilegal</option>'
             . '<option value="Golpe ou spam">Golpe ou spam</option>'
             . '<option value="Outro motivo">Outro motivo</option></select>'
-            . '<button class="btn-ghost">Denunciar (análise prioritária)</button></form>';
+            . '<button class="btn-ghost">Denunciar</button></form>';
     }
     $promo = '<div class="detail-promo"><h2>Tem um grupo de WhatsApp?</h2>'
-        . '<p>Divulgue seu grupo também no AcheGrupo: é grátis por 24 horas, passa pela análise antifraude e pode receber destaque pra aparecer primeiro.</p>'
+        . '<p>Divulgue seu grupo também no AcheGrupo: é grátis por 24 horas, aparece nas listas e na busca e pode receber destaque pra aparecer primeiro.</p>'
         . '<a class="btn big" href="?p=cadastrar-grupo">Divulgue seu grupo também</a></div>';
     $body = '<a class="detail-back" href="' . e(category_url($g['category'])) . '">&larr; Ver mais grupos de ' . e($g['category']) . '</a>'
         . '<section class="box detail detail-v2">' . $flash . $detailHead
@@ -406,16 +406,16 @@ if ($p === 'denunciar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $e) {
         db()->prepare("INSERT INTO reports (group_id, reason) VALUES (?, ?)")->execute([$gid, $reason]);
     }
-    layout('Denúncia enviada', '<section class="box"><p>Denúncia registrada' . ($priority ? ' com <strong>análise prioritária</strong>' : '') . '.' . ($removed ? ' A suspeita envolvendo menor de idade causou a <strong>remoção imediata</strong> do grupo e o banimento de quem o cadastrou.' : '') . ' Obrigado.</p><p><a href="?p=home">Voltar</a></p></section>', ['robots'=>'noindex,follow']); exit;
+    layout('Denúncia enviada', '<section class="box"><p>Denúncia registrada.' . ($removed ? ' A suspeita envolvendo menor de idade causou a <strong>remoção imediata</strong> do grupo e o banimento de quem o cadastrou.' : '') . ' Obrigado.</p><p><a href="?p=home">Voltar</a></p></section>', ['robots'=>'noindex,follow']); exit;
 }
 
 // Pedido nº 49 (item 6): TERMOS DE USO, cobrindo tambem a area adulta.
 if ($p === 'termos') {
     $termos = '<section class="box seo-text"><h1>Termos de uso do AcheGrupo</h1>'
-        . '<h2>1. O que é o AcheGrupo</h2><p>O AcheGrupo é um diretório de links de convite para grupos de WhatsApp. O AcheGrupo não administra, não participa e não modera o conteúdo interno dos grupos listados: cada grupo é responsabilidade exclusiva dos seus donos e administradores.</p>'
-        . '<h2>2. Cadastro de grupos</h2><p>Quem cadastra um grupo declara ser responsável por ele, garante que o link é oficial e aceita a análise antifraude automática. Casa de aposta, golpe e spam são bloqueados. O cadastro aprovado fica visível grátis por 24 horas; a permanência e o destaque seguem os planos pagos pelo Mercado Pago, com ativação automática.</p>'
-        . '<h2>3. Área Adulto 18+</h2><p>Grupos da categoria Adulto 18+ ficam somente dentro da área separada Adulto 18+, atrás de confirmação de maioridade ("Você tem 18 anos ou mais?"), e nunca aparecem na página inicial, nos destaques nem nas listas gerais. Nenhuma foto, banner ou outra imagem de grupo +18 é exibida no AcheGrupo: são mostrados apenas nome, descrição (sem conteúdo explícito) e link. É proibido qualquer conteúdo envolvendo menor de idade: qualquer suspeita causa remoção imediata do grupo e banimento permanente de quem o cadastrou, sem aviso prévio. Todo grupo +18 tem botão Denunciar com análise prioritária.</p>'
-        . '<h2>4. Denúncias e remoção</h2><p>Qualquer visitante pode denunciar um grupo na página dele. Denúncias da área +18 têm análise prioritária. O AcheGrupo pode remover grupos e banir contas que violem estes termos, a qualquer momento e sem aviso prévio.</p>'
+        . '<h2>1. O que é o AcheGrupo</h2><p>O AcheGrupo é um diretório de links de convite para grupos de WhatsApp. O AcheGrupo não administra e não participa dos grupos listados: cada grupo é responsabilidade exclusiva dos seus donos e administradores.</p>'
+        . '<h2>2. Cadastro de grupos</h2><p>Quem cadastra um grupo declara ser responsável por ele e garante que o link é o convite oficial. O grupo cadastrado fica visível grátis por 24 horas, aparecendo nas listas, na busca e na categoria; a permanência e o destaque seguem os planos pagos pelo Mercado Pago, com ativação automática. Casa de aposta, golpe e spam não são permitidos.</p>'
+        . '<h2>3. Área Adulto 18+</h2><p>Grupos da categoria Adulto 18+ ficam somente dentro da área separada Adulto 18+, atrás de confirmação de maioridade ("Você tem 18 anos ou mais?"), e nunca aparecem na página inicial, nos destaques nem nas listas gerais. Nenhuma foto, banner ou outra imagem de grupo +18 é exibida no AcheGrupo: são mostrados apenas nome, descrição (sem conteúdo explícito) e link. É proibido qualquer conteúdo envolvendo menor de idade: qualquer suspeita causa remoção imediata do grupo e banimento permanente de quem o cadastrou, sem aviso prévio. Todo grupo +18 tem botão Denunciar.</p>'
+        . '<h2>4. Denúncias e remoção</h2><p>Qualquer visitante pode denunciar um grupo na página dele. O AcheGrupo pode remover grupos e banir contas que violem estes termos, a qualquer momento e sem aviso prévio.</p>'
         . '<h2>5. Responsabilidade</h2><p>Ao entrar em um grupo pelo link, você sai do AcheGrupo e passa a estar sujeito às regras daquele grupo e aos termos do WhatsApp. O AcheGrupo não se responsabiliza por conteúdo, conversas, negociações ou danos ocorridos dentro dos grupos.</p>'
         . '<p><a href="?p=home">Voltar ao início</a></p></section>';
     layout('Termos de uso', $termos, ['robots'=>'noindex,follow']);
@@ -534,8 +534,8 @@ if ($p === 'cadastrar-grupo') {
                 if ($status === 'approved') {
                     // Pedido nº 10: registra o uso do dia gratis com a data de hoje (carencia de 7 dias pro mesmo grupo).
                     register_free_use($g, (int)$u['id'], (string)$u['email'], $newGroupId);
-                    notify_email($u['email'], 'Seu grupo foi aprovado no AcheGrupo',
-                        "Olá, {$u['name']}!\n\nSeu grupo \"{$g['name']}\" foi aprovado pela análise antifraude do AcheGrupo e já está no ar, grátis por 1 dia (24 horas, até " . date('d/m/Y H:i', time() + 86400) . "). Depois ele sai do ar sozinho. " . plan_benefits_text() . "Pra manter por mais dias, pague um plano de destaque no seu painel (" . expiry_plans_text() . ").\nVeja em " . (cfg()['site_url'] ?? 'https://achegrupo.store') . "\n");
+                    notify_email($u['email'], 'Seu grupo já está no ar no AcheGrupo',
+                        "Olá, {$u['name']}!\n\nSeu grupo \"{$g['name']}\" já está no ar no AcheGrupo, grátis por 1 dia (24 horas, até " . date('d/m/Y H:i', time() + 86400) . "). Depois ele sai do ar sozinho. " . plan_benefits_text() . "Pra manter por mais dias, pague um plano de destaque no seu painel (" . expiry_plans_text() . ").\nVeja em " . (cfg()['site_url'] ?? 'https://achegrupo.store') . "\n");
                     unset($_SESSION['reg']);
                     // Pedido nº 26 (etapa 2): E NESTE MOMENTO — ao cadastrar o
                     // grupo — que aparece a mensagenzinha das 24h gratis, com
@@ -544,15 +544,15 @@ if ($p === 'cadastrar-grupo') {
                     foreach (plans() as $dPlan26 => $pricePlan26) {
                         $offerForms26 .= '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . $newGroupId . '"><input type="hidden" name="days" value="' . (int)$dPlan26 . '"><button class="btn-sm btn">' . (int)$dPlan26 . ' dias — R$ ' . number_format($pricePlan26, 2, ',', '.') . '</button></form>';
                     }
-                    $msg = '<p class="ok">Grupo aprovado pela antifraude e já está no ar! <strong>Esse grupo ficará disponível por 24 horas grátis</strong> (até ' . date('d/m/Y H:i', time() + 86400) . '). Depois ele sai do ar sozinho. Avisamos você por e-mail. Lembre: o mesmo grupo só pode ser divulgado de graça de novo depois de 7 dias.</p>'
+                    $msg = '<p class="ok">Seu grupo já está no ar! <strong>Ele ficará divulgado de graça por 24 horas</strong> (até ' . date('d/m/Y H:i', time() + 86400) . '). Depois ele sai do ar sozinho. Avisamos você por e-mail. Lembre: o mesmo grupo só pode ser divulgado de graça de novo depois de 7 dias.</p>'
                         . plan_benefits_html() . '<div class="express-box"><strong>Quer que seu grupo fique mais tempo?</strong><br><span class="meta">Escolha um plano e pague pelo Mercado Pago (ativação automática, sem atendimento):</span><div class="offer-plans">' . $offerForms26 . '</div></div>';
                     $step = 1;
                 } else {
-                    $msg = '<p class="err">Grupo bloqueado pela antifraude: ' . e($reason) . '</p>';
+                    $msg = '<p class="err">Este grupo não pôde ser publicado: ' . e($reason) . '</p>';
                 }
             }
         }
-        if ($msg !== '' && !str_contains($msg, 'aprovado')) $step = 2;
+        if ($msg !== '' && !str_contains($msg, 'já está no ar')) $step = 2;
     }
 
     if ($step === 2 && !empty($_SESSION['reg'])) {
@@ -575,7 +575,7 @@ if ($p === 'cadastrar-grupo') {
             . '<span class="btn-join-card">Entrar no grupo</span></div></article></div>';
         $previewScript = '<script>(function(){var n=document.getElementById("regName"),d=document.getElementById("regDescription"),c=document.getElementById("regCategory"),f=document.getElementById("regPhoto"),pn=document.getElementById("pvName"),ps=document.getElementById("pvSummary"),pp=document.getElementById("pvPhoto");if(!n||!pn)return;var defPhoto=pp.getAttribute("src");function summ(){var s=(d?d.value:"").replace(/\s+/g," ").trim();if(s.length>=10){var parts=s.split(/[.!?,;:]/);var first=(parts[0]||s).trim();if(first.length>=4)s=first;}if(s.length<10){var cat=c?c.value:"";s=cat?("Grupo de "+cat+" no WhatsApp"):"Grupo no WhatsApp";}var w=s.split(/\s+/).filter(Boolean);if(w.length>5)w=w.slice(0,5);return w.join(" ").replace(/[ .,;:!?]+$/,"");}function upd(){pn.textContent=(n.value||"").trim()||"Nome do grupo";ps.textContent=summ();}[n,d,c].forEach(function(el){if(el){el.addEventListener("input",upd);el.addEventListener("change",upd);}});if(f){f.addEventListener("change",function(){if(f.files&&f.files[0]){pp.src=URL.createObjectURL(f.files[0]);}else{pp.src=defPhoto;}});}upd();})();</script>';
         layout('Divulgar meu grupo — etapa 2', '<section class="box"><p class="steps">Etapa 1 ' . icon_svg('check') . ' Link validado · <strong>Etapa 2 de 2</strong></p><h1>Banner e dados do grupo</h1>' . plan_benefits_html() . $msg
-            . '<p class="meta">Link validado: ' . e($reg['invite_url']) . ' · <a href="?p=cadastrar-grupo&recomecar=1">trocar o link</a></p>'
+            . '<p class="meta">Seu link: ' . e($reg['invite_url']) . ' · <a href="?p=cadastrar-grupo&recomecar=1">trocar o link</a></p>'
             . '<form method="post" enctype="multipart/form-data"><input type="hidden" name="step" value="2">'
             . '<label>Banner do grupo * (horizontal 2:1, até 10 MB — recorte e otimização automáticos)<input type="file" name="banner" accept="image/jpeg,image/png,image/webp" required></label>'
             . $fetchedPhoto
@@ -590,7 +590,7 @@ if ($p === 'cadastrar-grupo') {
             . '<select name="state">' . $ufs . '</select>'
             . $previewCard
             . '<button class="btn">Publicar grátis</button></form>' . $previewScript
-            . '<p class="meta">Sem banner, o cadastro não conclui. A IA antifraude analisa banner, foto, nome e descrição antes de publicar: link válido, sem golpe/spam. Casa de aposta é bloqueada. Adulto só na categoria Adulto 18+. Você recebe aviso por e-mail quando o grupo for aprovado. <strong>Grátis por apenas 1 dia (24h):</strong> depois o grupo sai do ar sozinho; só continua quem paga um plano (' . expiry_plans_text() . '). <strong>Mesmo grupo só de graça a cada 7 dias:</strong> o link fica salvo e identifica o seu grupo — recadastrar o mesmo grupo (mesmo com link novo ou outra conta) antes de 7 dias não libera outro dia grátis; nesse caso, utilize os planos' . (express_active() ? ' (prorrogação expressa de +' . express_hours() . 'h por R$ ' . number_format(express_price(), 2, ',', '.') . ' ou um plano de destaque)' : '') . '. Passados 7 dias, o mesmo grupo pode usar o dia grátis de novo. Grupo diferente pode usar o grátis normalmente.</p></section>');
+            . '<p class="meta">Sem banner, o cadastro não conclui. <strong>Grátis por apenas 1 dia (24h):</strong> seu grupo fica divulgado de graça, aparece nas listas, na busca e na categoria e ganha visibilidade pra quem procura exatamente esse tema; depois ele sai do ar sozinho; só continua quem paga um plano (' . expiry_plans_text() . '). <strong>Mesmo grupo só de graça a cada 7 dias:</strong> antes de 7 dias, outro dia grátis do mesmo grupo não é liberado; nesse caso, utilize os planos' . (express_active() ? ' (prorrogação expressa de +' . express_hours() . 'h por R$ ' . number_format(express_price(), 2, ',', '.') . ' ou um plano de destaque)' : '') . '. Passados 7 dias, o mesmo grupo pode usar o dia grátis de novo. Grupo diferente pode usar o grátis normalmente.</p></section>');
         exit;
     }
 
@@ -598,7 +598,7 @@ if ($p === 'cadastrar-grupo') {
         . '<form method="post"><input type="hidden" name="step" value="1">'
         . '<input name="invite_url" required placeholder="Cole o link de convite https://chat.whatsapp.com/...">'
         . '<button class="btn">Validar link e continuar</button></form>'
-        . '<p class="meta">O site valida o link e busca o nome e a foto do grupo automaticamente. Na próxima etapa você envia o banner (obrigatório) e completa o cadastro: a foto do grupo é pedida quadrada (1:1), pro redondinho do anúncio, e você vê uma prévia do anúncio antes de publicar.</p></section>');
+        . '<p class="meta">Na próxima etapa você envia o banner (obrigatório) e completa o cadastro: a foto do grupo é pedida quadrada (1:1), pro redondinho do anúncio, e você vê uma prévia de como seu grupo vai aparecer nas listas antes de publicar. Divulgado, seu grupo fica no ar grátis por 24 horas e ganha visibilidade pra quem procura esse tema.</p></section>');
     exit;
 }
 
