@@ -210,3 +210,23 @@ footer{margin-top:36px}
 .stats-line strong{color:var(--ink)}
 .btn-join-xl{font-size:1.25rem;padding:20px 18px;border-radius:16px;box-shadow:0 8px 20px rgba(18,140,126,.35)}
 @media(max-width:560px){.detail-head{gap:12px}.detail-photo{width:96px;height:96px;border-radius:20px}.detail-name{font-size:1.25rem}.btn-join-big{font-size:1.08rem;padding:15px}}
+
+
+/* Pedido nº 22: responsivo travado — sem deslizar pros lados */
+html,body{overflow-x:hidden!important;width:100%;max-width:100%}
+body{position:relative}
+*,*::before,*::after{box-sizing:border-box}
+img,video,iframe,embed,object,table,svg{max-width:100%}
+pre,code{max-width:100%;overflow-x:auto}
+main,footer,.header-inner,.hero,.box,.grid,.card,.card-body,.seo-text{min-width:0;max-width:100%}
+.grid{grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))}
+.chips,.cat-row{max-width:100%}
+.search,.row,.detail-head,.stats-line,.link-line,.offer-plans,.expired-actions{flex-wrap:wrap}
+.search input,.update-link input,.box input,.box select,.box textarea{min-width:0;max-width:100%}
+.card-info,.meta,.box,.seo-text p,.seo-text li{overflow-wrap:break-word}
+.card-info h3{overflow-wrap:anywhere}
+.top-nav{min-width:0;flex-wrap:wrap;justify-content:flex-end}
+.brand{min-width:0;flex-shrink:1}
+.brand-logo{max-width:42vw;height:auto;max-height:44px;object-fit:contain}
+.banner-top,.card-banner,.card-photo-img{max-width:100%}
+@media(max-width:560px){.grid{grid-template-columns:1fr}.header-inner{flex-wrap:wrap}.brand-logo{max-height:36px}}
