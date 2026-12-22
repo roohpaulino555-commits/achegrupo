@@ -74,6 +74,14 @@ Sem atendimento, sem comprovante, sem ativação manual.
   forma oficial `chat.whatsapp.com/<código>` e o status do link é verificado
   na hora do cadastro. Como todo grátis (pedido nº 5), ficam no ar por 24h;
   permanência longa é de quem paga. Sem apostas, rifas, adulto ou renda fácil.
+- **Segunda leva de garimpados (pedido nº 36):** mais 50 grupos garimpados em
+  2026-12-22 (GruposBrasil 18, BuscaGrupos 10, GruposdeWhats 10, GruposZap 9,
+  AllGrupos 3), sem repetir os 13 da primeira leva, nas mesmas condições:
+  `source='garimpado'` só interno (sem tag pública, pedido nº 21), grátis por
+  24h. Dados em `garimpados2_data()`/`seed_garimpados2()` (`lib.php`), cadastro
+  único pelo `seed-garimpados2.php` (marcador próprio em `data/`). Antes de
+  inserir, cada convite é **revalidado** na página oficial do WhatsApp: quem
+  falhar fica de fora; duplicado de link já existente no banco é barrado.
 - **Prorrogação expressa (pedido nº 8):** quando o prazo (grátis ou pago)
   está acabando, o painel mostra a oferta "Quer que seu grupo fique mais
   tempo?" com os cliques do grupo e a opção mais barata e rápida ao lado dos

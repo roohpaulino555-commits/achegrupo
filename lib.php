@@ -1157,6 +1157,109 @@ function seed_garimpados(bool $probeLinks = true): int {
     return $inserted;
 }
 
+// ---------- Pedido nº 36: segunda leva de grupos garimpados ----------
+// Mais 50 grupos reais garimpados em 2026-12-22 (secao 'Segunda leva' do
+// arquivo de garimpo): GruposBrasil 18, BuscaGrupos 10, GruposdeWhats 10,
+// GruposZap 9, AllGrupos 3. Entram igual a primeira leva (pedido nº 6):
+// source='garimpado' (so interno, sem tag publica - pedido nº 21), aprovados
+// e gratis por 24h (free_expires_at, pedido nº 5). Antes de inserir, cada
+// convite e REVALIDADO na pagina oficial do WhatsApp: quem estiver quebrado
+// (revogado/expirado/lotado) fica de fora. Duplicado de link ja existente no
+// banco nunca entra de novo. Categorias mapeadas pras categorias do site.
+function garimpados2_data(): array {
+    return [
+        ['#1 Clube dos Achadinhos', 'Achadinhos', 'https://chat.whatsapp.com/GvkfMYeoASm3VQ2MkAbBPv', 'https://images.grupos-zap.com/uaff9ca78c3e83dad841a010b0c845fcd-4542984021-5635f99765043912.webp', 'Ofertas da Shopee, Shein, Aliexpress e muito mais; promoções todos os dias.'],
+        ['ROBLOX', 'Jogos', 'https://chat.whatsapp.com/CJmwEfaHK2e1hRAxovKoNf', 'https://images.grupos-zap.com/u3c1a45d497c90e166f2cc61ae8909a89-3053013253-e602095735e1cf63.webp', 'Grupo para conectar jogadores de Roblox e conhecer pessoas que jogam.'],
+        ['BATALHA DEBATES', 'Divulgação', 'https://chat.whatsapp.com/JJ5G6JvL4jyGPuidNosBFp', 'https://images.grupos-zap.com/u59c0b1e74e775a55cf6456fc885927fe-2522486768-c20b0bd95b27d5a6.webp', 'Batalha de debates: discussões competitivas e argumentação.'],
+        ['Impressão 3D - Dibradores de Camadas', 'Tecnologia', 'https://chat.whatsapp.com/CCBgu0iWZN7IvHYjDCls3E', 'https://images.grupos-zap.com/u941bcee22f9194533b204479ba93c410-9788444870-4efe1e588db9d46d.webp', 'Grupo para compartilhar conhecimentos e discussões sobre impressão 3D.'],
+        ['Feira Digital MG', 'Vendas', 'https://chat.whatsapp.com/H5q43i69hdz2JEe4uri4e5', 'https://images.grupos-zap.com/udf5e330681377f5f65a02f62e19e7d31-0869415925-db120b4a15e3b055.webp', 'Grupo voltado a vendas, compras e trocas.'],
+        ['AMIGOS & AMIGAS', 'Amizade', 'https://chat.whatsapp.com/Kne49l7hVrHDmBXpbeHl73', 'https://images.grupos-zap.com/u3abc59232221cb69dafde1e4da76da5f-8374665947-aaaef7d943d26204.webp', 'Grupo de amizade; regras proíbem conteúdo adulto e menores.'],
+        ['Roxy Chat', 'Figurinhas', 'https://chat.whatsapp.com/KglwguV5aSuBwvs2MecH6J', 'https://images.grupos-zap.com/uf570fdb104a35f35aa658dab95fe4f46-6346867835-34ec5587e9f99133.webp', 'Mundo de figurinhas: compartilhar figurinhas, memes e pacotes engraçados.'],
+        ['NA SINTONIA DAS FIGURINHAS', 'Figurinhas', 'https://chat.whatsapp.com/Cwx5lQzgNdN6EQgjWGMHVa', 'https://images.grupos-zap.com/uc81a9389856f818a9efe2c0205a308c5-6168633693-1583197233e242c6.webp', 'Figurinhas, música e bate-papo.'],
+        ['Clube das Crocheteiras | Bolsas, Receitas & Gráficos', 'Educação e Cursos', 'https://chat.whatsapp.com/DEc1sIJjMce4KAOJlVE8oM', 'https://images.grupos-zap.com/ue5c31745727d359a9ac9ad5d54e97d3c-4615626964-afc5df0413a8f76f.webp', 'Espaço para crocheteiras compartilharem receitas, gráficos e inspirações para bolsas.'],
+        ['Garimpo Nacional', 'Achadinhos', 'https://chat.whatsapp.com/BjJXvRGwAxhC7zLegLkiUH', 'https://buscagrupos.com.br/assets/img/grupos/grupo_10002607_1797898504.webp', 'As melhores ofertas, achadinhos, promoções e cupons da Shopee, Shein, Mercado Livre e Aliexpress.'],
+        ['ACHADINHOS SHOPEE', 'Achadinhos', 'https://chat.whatsapp.com/DTh7FXat9hA6Jdx5J6Vh6V', 'https://buscagrupos.com.br/assets/img/grupos/grupo_10002558_1797291021.webp', 'Achadinhos da Shopee com promoções e cupons de desconto todos os dias.'],
+        ['ACHADINHOS DA TEMU', 'Achadinhos', 'https://chat.whatsapp.com/DlMsvvznFnCB7YxFsHdUUD', 'https://buscagrupos.com.br/assets/img/grupos/grupo_9946911_1790942427.webp', 'Ofertas da Temu todos os dias: cupons, promoções e achadinhos.'],
+        ['Ponto das Figurinhas', 'Figurinhas', 'https://chat.whatsapp.com/EaXWyHdBRl65h5snF2x8j8', 'https://buscagrupos.com.br/assets/img/grupos/grupo_9963321_1787974880.webp', 'Grupo de figurinhas para WhatsApp, novas figurinhas diariamente.'],
+        ['Promoções Infantil e Mamães', 'Promoções e Cupons', 'https://chat.whatsapp.com/JuxotUmgdokB241HEOW7MM', 'https://buscagrupos.com.br/assets/img/grupos/grupo_9960892_1793146518.webp', 'Desapego infantil e para mamães: roupas, brinquedos e artigos infantis.'],
+        ['Aluguéis São Paulo e Região', 'Cidades', 'https://chat.whatsapp.com/C1MP5tepo6pKlMNcXbNsgU', 'https://buscagrupos.com.br/assets/img/grupos/grupo_10002606_1797880815.webp', 'Comunidade de aluguéis em São Paulo e região metropolitana, com anúncio organizado, foto e bairro.'],
+        ['BR Grupo de Desconto Promocional VIP', 'Promoções e Cupons', 'https://chat.whatsapp.com/J4cGhQEiVhr7X7lCP3AUKz', 'https://buscagrupos.com.br/assets/img/grupos/grupo_10002610_1797924605.webp', 'Grupo de ofertas e achadinhos para casa: produtos, utensílios de cozinha e organizadores.'],
+        ['CURSO DE BARBEIROS GRATUITO', 'Educação e Cursos', 'https://chat.whatsapp.com/Hfp5FD2oLvo6Do9p9zZ40K', 'https://buscagrupos.com.br/assets/img/grupos/grupo_10002604_1797861315.webp', 'Dicas de barbearia; curso gratuito de barbeiros.'],
+        ['REPASSES RJ VIP1', 'Vendas', 'https://chat.whatsapp.com/HKMOxzWlNz63na35e1JDS1', 'https://buscagrupos.com.br/assets/img/grupos/grupo_9948965_1791818440.webp', 'Grupo de veículos de repasse no Rio de Janeiro.'],
+        ['Compras e Vendas SSA', 'Vendas', 'https://chat.whatsapp.com/DRTrFcJhV9c0yD8UISbi83', 'https://buscagrupos.com.br/assets/img/grupos/grupo_9948744_1793716223.webp', 'Grupo de compras e vendas em Salvador, Bahia.'],
+        ['Achadinhos da Vitória', 'Achadinhos', 'https://chat.whatsapp.com/HI9uwMuCbLIJDU2kMNZre3', 'https://allgrupos.com.br/uploads/crop_cc2c478fdfba48ed76a00fc6f1283053.jpg', 'Ofertas e promoções com os melhores preços da internet.'],
+        ['CLUBE DAS FERRAMENTAS & AUTO', 'Vendas', 'https://chat.whatsapp.com/ByLDdhIPEDp7keggF2WoKs', 'https://allgrupos.com.br/uploads/crop_1e522fed32abd7720358c97a504e92f3.jpg', 'Grupo de compras e vendas de produtos e serviços de mecânica e automotivo.'],
+        ['Grupo VIP de Ofertas BuskShop', 'Promoções e Cupons', 'https://chat.whatsapp.com/J40qiYluzsABERCXaMlMte', 'https://allgrupos.com.br/uploads/crop_32374a40cef714533a16217af798e994.jpg', 'Grupo criado para compartilhar ofertas e promoções de todo o Brasil.'],
+        ['Pagode & Samba • RJ', 'Música', 'https://chat.whatsapp.com/KWgthQybcSYCryUTYuiB4Z', 'https://img.gruposbrasil.com.br/groups/aa7f7q.webp', 'O melhor grupo de pagode e samba do Rio de Janeiro; principais eventos da cena.'],
+        ['GymElite Domain', 'Academia e Fitness', 'https://chat.whatsapp.com/DY5nvofpw4WAlZFdM2H5iM', 'https://img.gruposbrasil.com.br/groups/73xkjc.webp', 'Espaço para amantes do fitness.'],
+        ['Amizades & Zueiras', 'Amizade', 'https://chat.whatsapp.com/CfUEnreJqIYJPYgLIxrwgb', 'https://img.gruposbrasil.com.br/groups/8wvsnv.webp', 'Grupo de amizade e zoeira; regras proíbem menores de 18 e conteúdo adulto.'],
+        ['Festas Eletrônicas RJ', 'Música', 'https://chat.whatsapp.com/FWMsWxiwBTg65qVZ4GTfEO', 'https://img.gruposbrasil.com.br/groups/3coah5.webp', 'Grupo de quem vive a cena eletrônica no Rio: divulgação diária de festas, eventos e rolês.'],
+        ['Grupo de freelancer e CLT', 'Vagas de Emprego', 'https://chat.whatsapp.com/JSfFwxc82pRG46Z65SaMD1', 'https://img.gruposbrasil.com.br/groups/79mt09.webp', 'Vagas de emprego todos os dias, para freelancers e CLT.'],
+        ['LGBTQIA+', 'Namoro', 'https://chat.whatsapp.com/Hi911UO0A2q8GA0iQdZbIU', 'https://img.gruposbrasil.com.br/groups/w6sykd.webp', 'Espaço seguro e diverso para a comunidade LGBTQIA+; proibido conteúdo adulto.'],
+        ['Achadinhos Da Shopee', 'Achadinhos', 'https://chat.whatsapp.com/JBe93ANIB0I7ADWyuNwB1Q', 'https://img.gruposbrasil.com.br/groups/7qfy2q.webp', 'Ofertas imperdíveis e promoções da Shopee.'],
+        ['EA SPORTS FC MOBILE 26', 'Jogos', 'https://chat.whatsapp.com/HiU7rwCD95E1zfcZPG8c3v', 'https://img.gruposbrasil.com.br/groups/yjo4nu.webp', 'Jogos, ligas, torneios, desafios, debates, resumos e análises de EA Sports FC Mobile 26.'],
+        ['Corinthians Mil Grau', 'Futebol', 'https://chat.whatsapp.com/CQ9KUUWYSqkCTNl2CCEwTU', 'https://img.gruposbrasil.com.br/groups/pdggp6.webp', 'Grupo da Fiel: zoeira, notícias e debates sobre o Corinthians.'],
+        ['TIME DO AMOR', 'Futebol', 'https://chat.whatsapp.com/KmE79aPcsg5Ft6Oiacjbrj', 'https://img.gruposbrasil.com.br/groups/id6od1.webp', 'Grupo de palmeirenses: força do Palmeiras, jogos e resenha.'],
+        ['FutNext BR', 'Futebol', 'https://chat.whatsapp.com/BBQ568e3NNTLGEcO8vkbTR', 'https://img.gruposbrasil.com.br/groups/dsa3dv.webp', 'Diversão e opinião sobre futebol, com alegria e sem briga.'],
+        ['X1 EFOOTBALL MOBILE', 'Jogos', 'https://chat.whatsapp.com/Elay5gOSRt58qpQSeBqQCa', 'https://img.gruposbrasil.com.br/groups/27t9vd.webp', 'Arena focada 100% em X1 de eFootball Mobile.'],
+        ['BloxUP BR', 'Jogos', 'https://chat.whatsapp.com/DQEk4kA3mDA21kkL2Mro0j', 'https://img.gruposbrasil.com.br/groups/rdtgst.webp', 'Comunidade de Roblox/Blox Fruits: do noob à lenda no celular.'],
+        ['SHADOW CRAFT', 'Jogos', 'https://chat.whatsapp.com/ESVi5EHtU8GKlnRzAVK9oz', 'https://img.gruposbrasil.com.br/groups/4suyq2.webp', 'Servidor de Minecraft semi-anarquia, com PvP.'],
+        ['PORTAL TELECOM - VENDAS ISP - BR', 'Tecnologia', 'https://chat.whatsapp.com/GCYtfFwivkoH2dElhwiosM', 'https://img.gruposbrasil.com.br/groups/ppylh9.webp', 'Grupo colaborativo para provedores de internet do Brasil: networking, soluções técnicas e gestão de ISPs.'],
+        ['AMD RYZEN', 'Tecnologia', 'https://chat.whatsapp.com/I4g2KjH5unMGyAqHKXJgco', 'https://img.gruposbrasil.com.br/groups/4bu2s9.webp', 'Comunidade de hardware e games AMD Ryzen.'],
+        ['Só Eletrofunk', 'Música', 'https://chat.whatsapp.com/DPsLZbXtCwm68dTl996Zsc', 'https://img.gruposbrasil.com.br/groups/u7y6rm.webp', 'Músicas Eletrofunk em faixas e links de CDs personalizados.'],
+        ['Rock Nation', 'Música', 'https://chat.whatsapp.com/BBGuNy9RC2m1ruoYG1tdP2', 'https://img.gruposbrasil.com.br/groups/d1rm58.webp', 'Grupo para amantes de músicas Pop/rock: ideias, vídeos e músicas sobre rock.'],
+        ['Links de notícias', 'Divulgação', 'https://chat.whatsapp.com/Ia67AxbcKjXH9Q87SPEwUU', 'https://fagbmezuyjmvuhzelomu.supabase.co/storage/v1/object/public/group-images/Ia67AxbcKjXH9Q87SPEwUU.jpg', 'Grupo público para convivência e troca de informações; regras proíbem apostas e jogos de sorte.'],
+        ['Sintonia Espiritual', 'Divulgação', 'https://chat.whatsapp.com/CKEdrcRpZEb4xU1JueaQbt', 'https://fagbmezuyjmvuhzelomu.supabase.co/storage/v1/object/public/group-images/CKEdrcRpZEb4xU1JueaQbt.jpg', 'Cartomancia e tarot como prática cultural e de entretenimento; conversas sobre autocuidado e bem-estar.'],
+        ['Mercado pra você', 'Promoções e Cupons', 'https://chat.whatsapp.com/Fj5jK1h3WvdHkMMVeXloEx', 'https://fagbmezuyjmvuhzelomu.supabase.co/storage/v1/object/public/group-images/Fj5jK1h3WvdHkMMVeXloEx.jpg', 'Grupo de ofertas e promoções de e-commerce (Mercado Livre, Shopee, Shein e outros).'],
+        ['AMIZADE CÓSMICA', 'Amizade', 'https://chat.whatsapp.com/Cmfck74hpulJq83zd8Y0zU', 'https://fagbmezuyjmvuhzelomu.supabase.co/storage/v1/object/public/group-images/Cmfck74hpulJq83zd8Y0zU.jpg', 'Grupo de amizade e conexões.'],
+        ['Comunidade Névoa Sangrenta', 'Jogos', 'https://chat.whatsapp.com/KlejLLxhTStARTckUWVSrQ', 'https://fagbmezuyjmvuhzelomu.supabase.co/storage/v1/object/public/group-images/KlejLLxhTStARTckUWVSrQ.jpg', 'Comunidade de Dead by Daylight: jogadores se encontram para partidas.'],
+        ['O fim dos tempos', 'Educação e Cursos', 'https://chat.whatsapp.com/H2aT757Xltd2iTJ2BeJa9R', 'https://fagbmezuyjmvuhzelomu.supabase.co/storage/v1/object/public/group-images/H2aT757Xltd2iTJ2BeJa9R.jpg', 'Análise acadêmica e cultural de narrativas escatológicas, sem previsões.'],
+        ['DIÁRIO PANTHERS FF', 'Jogos', 'https://chat.whatsapp.com/Lr6mCpb3UgfHuhCriBh3xk', 'https://fagbmezuyjmvuhzelomu.supabase.co/storage/v1/object/public/group-images/Lr6mCpb3UgfHuhCriBh3xk.jpg', 'Comunidade de Free Fire (Panthers).'],
+        ['Geral Eletro PromoBR - #07', 'Promoções e Cupons', 'https://chat.whatsapp.com/Hh8P27wpXeF5q25sO6WiIw', 'https://fagbmezuyjmvuhzelomu.supabase.co/storage/v1/object/public/group-images/Hh8P27wpXeF5q25sO6WiIw.jpg', 'Informações sobre produtos tecnológicos e ofertas de fontes verificadas (Amazon, Mercado Livre, Shopee, Shein).'],
+        ['Branco Branco Vagas Operacionais BRASIL', 'Vagas de Emprego', 'https://chat.whatsapp.com/GPsp3y7sb6fH8mSKe4H6Ct', 'https://fagbmezuyjmvuhzelomu.supabase.co/storage/v1/object/public/group-images/GPsp3y7sb6fH8mSKe4H6Ct.jpg', 'Informações sobre vagas operacionais (auxiliar de limpeza, agente de higienização, técnico de campo); grupo apenas informativo.'],
+        ['Multiverso Geek', 'Filmes e Séries', 'https://chat.whatsapp.com/KujxYz3YM9uBq73z6XLwsq', 'https://pps.whatsapp.net/v/t61.24694-24/425272976_790655293096539_6278232110571237694_n.jpg?ccb=11-4&oh=01_Q5Aa3gF9yUYZK1jvEXjvtQRvs_DzcFP4TvdMPOhOatDwAn9TbQ&oe=697A6FAD&_nc_sid=5e03e0&_nc_cat=100', 'Comentários sobre lançamentos de séries, filmes e jogos; quadrinhos, sagas e universos de ficção.'],
+    ];
+}
+
+// Igual ao seed_garimpados, mas com a trava extra do pedido nº 36: convite
+// que falhar na revalidacao NAO e inserido. Retorna [inseridos, pulados].
+function seed_garimpados2(): array {
+    $pdo = db();
+    $st = $pdo->prepare("SELECT id FROM users WHERE email = ?");
+    $st->execute(['garimpados@achegrupo.store']);
+    $uid = $st->fetchColumn();
+    if (!$uid) {
+        $pdo->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,0)")
+            ->execute(['AcheGrupo — grupos garimpados', 'garimpados@achegrupo.store', password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT)]);
+        $uid = (int)$pdo->lastInsertId();
+    } else {
+        $uid = (int)$uid;
+    }
+    $inserted = 0; $skipped = 0;
+    $now = date('Y-m-d H:i:s');
+    $freeUntil = date('Y-m-d H:i:s', time() + 86400); // gratis por 24h, igual a 1a leva
+    foreach (garimpados2_data() as [$name, $cat, $url, $photo, $desc]) {
+        $dup = $pdo->prepare("SELECT id, source FROM groups_whats WHERE invite_url = ? LIMIT 1");
+        $dup->execute([$url]);
+        $row = $dup->fetch(PDO::FETCH_ASSOC);
+        if ($row) {
+            if (($row['source'] ?? '') !== 'garimpado') {
+                $pdo->prepare("UPDATE groups_whats SET source='garimpado' WHERE id=?")->execute([(int)$row['id']]);
+            }
+            $skipped++;
+            continue;
+        }
+        $probe = probe_invite($url);
+        if ($probe['verdict'] === 'broken') { $skipped++; continue; } // revalidacao falhou: fica de fora
+        $linkStatus = $probe['verdict'] === 'ok' ? 'ok' : 'unknown';
+        $pdo->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, clicks, highlight_until, link_status, link_checked_at, free_expires_at, source, created_at) VALUES (?,?,?,?,?,?, '', '', '', '', 0, 'approved', '', 0, NULL, ?, ?, ?, 'garimpado', ?)")
+            ->execute([$uid, $name, $cat, $desc, $url, $photo, $linkStatus, $now, $freeUntil, $now]);
+        register_free_use(['invite_url' => $url, 'name' => $name, 'photo_url' => $photo], $uid, 'garimpados@achegrupo.store', (int)$pdo->lastInsertId());
+        $inserted++;
+    }
+    return [$inserted, $skipped];
+}
+
 function e(?string $s): string { return htmlspecialchars($s ?? '', ENT_QUOTES, 'UTF-8'); }
 // ---------- Pedido nº 15: icones desenhados (SVG) no lugar de emojis ----------
 // Nenhum emoji na interface: tudo e icone SVG em linha (traco, estilo unico,
