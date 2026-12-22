@@ -30,12 +30,13 @@ function layout(string $title, string $body): void {
 
 function fetch_groups(string $where, array $params, string $order, int $limit = 60): array {
     // Pedido nº 2: grupo com link quebrado sai de todas as listas ate o dono atualizar o link.
-    $st = db()->prepare("SELECT * FROM groups_whats WHERE status='approved' AND (link_status IS NULL OR link_status != 'broken') AND $where ORDER BY $order LIMIT $limit");
+    $st = db()->prepare("SELECT * FROM groups_whats WHERE status='approved' AND (link_status IS NULL OR link_status != 'broken') AND " . visible_sql() . " AND $where ORDER BY $order LIMIT $limit");
     $st->execute($params);
     return $st->fetchAll(PDO::FETCH_ASSOC);
 }
 
 if ($p === 'home') {
+    process_free_expiry(20); // pedido nº 5: avisos de dia gratis acabando / grupo saiu do ar
     revalidate_due_links(2); // pedido nº 2: revalidacao periodica durante as visitas
     bump('visit');
     $q = trim($_GET['q'] ?? '');
@@ -95,6 +96,8 @@ if ($p === 'grupo') {
     $g = $st->fetch(PDO::FETCH_ASSOC);
     if (!$g) { layout('Não encontrado', '<section class="box"><p>Grupo não encontrado.</p></section>'); exit; }
     if ($g['is_adult'] && empty($_SESSION['adult_ok'])) { header('Location: ?p=home&cat=' . urlencode('Adulto 18+')); exit; }
+    // Pedido nº 5: gratis vencido (e sem plano pago ativo) = grupo fora do ar.
+    if (!is_visible_on_site($g)) { layout('Grupo fora do ar', '<section class="box"><h1>Este grupo saiu do ar</h1><p>O dia grátis de divulgação deste grupo acabou e ele não tem plano pago ativo. Quem é o dono pode reativar pelo painel, pagando um plano de destaque (7, 20 ou 30 dias) pelo Mercado Pago.</p><p><a href="?p=home">Ver outros grupos</a></p></section>'); exit; }
     $gold = is_highlight($g) ? '<span class="badge-gold">★ Destaque até ' . e(date('d/m/Y', strtotime($g['highlight_until']))) . '</span> <span class="badge-verified">✓ Verificado</span>' : '';
     $banner = !empty($g['banner_url']) ? '<img class="banner-top" src="' . e($g['banner_url']) . '" alt="Banner do grupo">' : '';
     $place = trim(($g['city'] ?? '') . (($g['city'] ?? '') && ($g['state'] ?? '') ? '/' : '') . ($g['state'] ?? ''));
@@ -174,9 +177,10 @@ if ($p === 'link-voto' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 if ($p === 'entrar') {
-    $st = db()->prepare("SELECT invite_url, link_status FROM groups_whats WHERE id=? AND status='approved'");
+    $st = db()->prepare("SELECT * FROM groups_whats WHERE id=? AND status='approved'");
     $st->execute([(int)($_GET['id'] ?? 0)]);
     $row = $st->fetch(PDO::FETCH_ASSOC);
+    if ($row && !is_visible_on_site($row)) { layout('Grupo fora do ar', '<section class="box"><p class="err">Este grupo saiu do ar: o dia grátis acabou e não há plano pago ativo.</p><p><a href="?p=home">Ver outros grupos</a></p></section>'); exit; }
     if ($row && ($row['link_status'] ?? '') === 'broken') {
         layout('Link não funcionando', '<section class="box"><p class="err">O link de convite deste grupo não está funcionando no momento.</p><p><a href="?p=grupo&id=' . (int)($_GET['id'] ?? 0) . '">Voltar ao grupo</a></p></section>'); exit;
     }
@@ -273,16 +277,18 @@ if ($p === 'cadastrar-grupo') {
             } else {
                 [$status, $reason] = antifraud($g);
                 $linkStatus = $status === 'approved' ? ($reg['link_status'] ?? 'unknown') : 'unknown';
-                db()->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, link_status, link_checked_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+                // Pedido nº 5: aprovado entra gratis por apenas 1 dia (24h).
+                $freeExp = $status === 'approved' ? date('Y-m-d H:i:s', time() + 86400) : null;
+                db()->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, link_status, link_checked_at, free_expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
                     ->execute([$u['id'], $g['name'], $g['category'], $g['description'], $g['invite_url'], $photoPath, $bannerPath,
                                $g['rules'], trim($_POST['city'] ?? ''), $state,
                                $g['category'] === 'Adulto 18+' ? 1 : 0, $status, $reason,
-                               $linkStatus, date('Y-m-d H:i:s')]);
+                               $linkStatus, date('Y-m-d H:i:s'), $freeExp]);
                 if ($status === 'approved') {
                     notify_email($u['email'], 'Seu grupo foi aprovado no AcheGrupo',
-                        "Olá, {$u['name']}!\n\nSeu grupo \"{$g['name']}\" foi aprovado pela análise antifraude do AcheGrupo e já está no ar, grátis.\nVeja em " . (cfg()['site_url'] ?? 'https://achegrupo.store') . "\n");
+                        "Olá, {$u['name']}!\n\nSeu grupo \"{$g['name']}\" foi aprovado pela análise antifraude do AcheGrupo e já está no ar, grátis por 1 dia (24 horas, até " . date('d/m/Y H:i', time() + 86400) . "). Depois ele sai do ar sozinho; pra manter por mais dias, pague um plano de destaque (7, 20 ou 30 dias) no seu painel.\nVeja em " . (cfg()['site_url'] ?? 'https://achegrupo.store') . "\n");
                     unset($_SESSION['reg']);
-                    $msg = '<p class="ok">Grupo aprovado pela antifraude e já está no ar, grátis. Avisamos você por e-mail.</p>';
+                    $msg = '<p class="ok">Grupo aprovado pela antifraude e já está no ar, grátis por 1 dia (24h). Depois ele sai do ar sozinho — pra manter, pague um plano no seu painel. Avisamos você por e-mail.</p>';
                     $step = 1;
                 } else {
                     $msg = '<p class="err">Grupo bloqueado pela antifraude: ' . e($reason) . '</p>';
@@ -315,7 +321,7 @@ if ($p === 'cadastrar-grupo') {
             . '<input name="city" placeholder="Cidade (opcional)">'
             . '<select name="state">' . $ufs . '</select>'
             . '<button class="btn">Publicar grátis</button></form>'
-            . '<p class="meta">Sem banner, o cadastro não conclui. A IA antifraude analisa banner, foto, nome e descrição antes de publicar: link válido, sem golpe/spam. Casa de aposta é bloqueada. Adulto só na categoria Adulto 18+. Você recebe aviso por e-mail quando o grupo for aprovado.</p></section>');
+            . '<p class="meta">Sem banner, o cadastro não conclui. A IA antifraude analisa banner, foto, nome e descrição antes de publicar: link válido, sem golpe/spam. Casa de aposta é bloqueada. Adulto só na categoria Adulto 18+. Você recebe aviso por e-mail quando o grupo for aprovado. <strong>Grátis por apenas 1 dia (24h):</strong> depois o grupo sai do ar sozinho; só continua quem paga um plano (7, 20 ou 30 dias).</p></section>');
         exit;
     }
 
@@ -373,6 +379,7 @@ if ($p === 'notif-ler' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 if ($p === 'painel') {
     $u = current_user();
     if (!$u) { header('Location: ?p=entrar-conta'); exit; }
+    process_free_expiry(50); // pedido nº 5: gera avisos de acabando/saiu do ar deste painel
     revalidate_due_links(2);
     $st = db()->prepare("SELECT * FROM groups_whats WHERE user_id=? ORDER BY created_at DESC");
     $st->execute([$u['id']]);
@@ -380,7 +387,8 @@ if ($p === 'painel') {
     $h = '<section class="box"><h1>Meu painel</h1><p class="meta">Gerencie seus grupos: links, cliques, status do link e plano/vencimento.</p>'
         // Pedido nº 4: beneficios claros de quem paga, visiveis no painel.
         . '<div class="benefits-box"><h2>Grátis x Destaque</h2>'
-        . '<p><strong>Grátis:</strong> entra na categoria e nos Recentes, cartão simples, depois dos pagos na busca e na categoria, sem selo e com estatísticas básicas.</p>'
+        . '<p><strong>Grátis (só 1 dia):</strong> fica no ar por apenas 24 horas a partir da aprovação e depois sai do site sozinho. Entra na categoria e nos Recentes, cartão simples, depois dos pagos na busca e na categoria, sem selo e com estatísticas básicas.</p>'
+        . '<p><strong>Quem fica é quem paga:</strong> só os grupos com plano pago ativo (7, 20 ou 30 dias) continuam no ar depois do dia grátis.</p>'
         . '<p><strong>★ Destaque (pago):</strong> faixa de Destaques na home, topo da busca e da categoria, selo dourado de Destaque/Verificado, cartão maior com banner, prioridade no Em Alta e nos Grupos relacionados, estatísticas completas e revalidação prioritária do link.</p></div>';
     if (!empty($_SESSION['painel_flash'])) { $h .= '<p class="ok">' . e($_SESSION['painel_flash']) . '</p>'; unset($_SESSION['painel_flash']); }
     if (!empty($_SESSION['painel_err'])) { $h .= '<p class="err">' . e($_SESSION['painel_err']) . '</p>'; unset($_SESSION['painel_err']); }
@@ -417,13 +425,26 @@ if ($p === 'painel') {
         $planLine = is_highlight($g)
             ? 'Plano: ★ Destaque ativo · Vencimento: ' . e(date('d/m/Y H:i', strtotime($g['highlight_until'])))
             : (!empty($g['highlight_until']) ? 'Plano: Grátis · Destaque vencido em ' . e(date('d/m/Y H:i', strtotime($g['highlight_until']))) : 'Plano: Grátis · sem destaque ativo');
+        // Pedido nº 5: contagem regressiva do dia gratis / aviso de fora do ar.
+        $freeLine = '';
+        if ($g['status'] === 'approved' && !is_highlight($g)) {
+            $exp = free_expires_ts($g);
+            if ($exp !== null && $exp > time()) {
+                $urgent = ($exp - time()) <= 6 * 3600;
+                $freeLine = '<br><span class="' . ($urgent ? 'free-countdown free-urgent' : 'free-countdown') . '">⏳ Dia grátis: ' . e(free_countdown_text($g)) . ' · sai do ar em ' . e(date('d/m/Y H:i', $exp)) . ($urgent ? ' — pague agora pra manter seu grupo no ar!' : '') . '</span>';
+            } elseif ($exp !== null) {
+                $freeLine = '<br><span class="free-countdown free-expired">⛔ Dia grátis encerrado em ' . e(date('d/m/Y H:i', $exp)) . ' — este grupo SAIU DO AR. Pague um plano pra ele voltar e ficar no ar.</span>';
+            }
+        } elseif ($g['status'] === 'approved' && is_highlight($g)) {
+            $freeLine = '<br><span class="free-countdown">✓ Pago: seu grupo fica no ar até o vencimento do plano (' . e(date('d/m/Y H:i', strtotime($g['highlight_until']))) . ').</span>';
+        }
         $downSince = (($g['link_status'] ?? '') === 'broken' && !empty($g['link_down_since'])) ? ' · caiu em ' . e(date('d/m/Y H:i', strtotime($g['link_down_since']))) : '';
         $h .= '<div class="row" id="grupo-' . (int)$g['id'] . '"><div><strong>' . e($g['name']) . '</strong>'
             . (is_highlight($g) ? ' <span class="badge-gold">★ Destaque</span> <span class="badge-verified">✓ Verificado</span>' : '')
             . '<br><span class="meta">' . e($g['category'])
             . ' · ' . e($g['status']) . '</span><br>' . panel_stats_html($g) . '<span class="meta">'
             . ($g['status'] === 'blocked' ? ' — ' . e($g['block_reason']) : '')
-            . '<br>' . $planLine
+            . '<br>' . $planLine . $freeLine
             . '</span><br>Status do link: ' . link_badge($g, true) . $downSince
             . (($g['link_status'] ?? '') === 'broken' && $g['status'] === 'approved'
                 ? '<form method="post" action="?p=atualizar-link" class="update-link"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input name="invite_url" required placeholder="Novo link https://chat.whatsapp.com/..."><button class="btn-sm btn">Atualizar link (sem custo)</button></form>'
@@ -432,7 +453,7 @@ if ($p === 'painel') {
         if ($g['status'] === 'approved') {
             $h .= '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><select name="days">';
             foreach (plans() as $d => $price) $h .= '<option value="' . $d . '">' . $d . ' dias — R$ ' . number_format($price, 2, ',', '.') . '</option>';
-            $h .= '</select><button class="btn-sm btn">Destacar pelo Mercado Pago</button></form>';
+            $h .= '</select><button class="btn-sm btn">' . (is_visible_on_site($g) ? 'Pagar e manter no ar (Mercado Pago)' : 'Pagar e voltar ao ar (Mercado Pago)') . '</button></form>';
         }
         $h .= '</div>';
     }

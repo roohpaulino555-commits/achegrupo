@@ -49,6 +49,20 @@ Sem atendimento, sem comprovante, sem ativação manual.
   prioridade na revalidação de link (a cada 6h, contra 24h do grátis). A home
   e as primeiras posições são sempre de quem paga (`paid_first_order()` e
   `group_card()`/`panel_stats_html()` em `lib.php`).
+- **Grátis só por 1 dia (pedido nº 5):** todo grupo aprovado — inclusive os
+  garimpados de outros sites, que entram pela mesma aprovação — fica visível
+  por apenas **24 horas** a partir da aprovação (`free_expires_at` em
+  `lib.php`) e depois **some do site sozinho**: listas, busca, página do
+  grupo e botão Entrar (`visible_sql()`/`is_visible_on_site()`). Os únicos
+  que ficam são os **pagos**, pelo prazo do plano (`highlight_until`: 7, 20
+  ou 30 dias); pagar depois que o grátis venceu faz o grupo voltar pelo
+  prazo do plano. No painel, cada grupo grátis mostra a **contagem
+  regressiva** do dia grátis e o botão **"Pagar e manter no ar (Mercado
+  Pago)"**; o sistema avisa no painel e por e-mail quando faltam **6h ou
+  menos** e quando o grupo **sai do ar** (`process_free_expiry()`, tipos de
+  notificação `free_expiring`/`free_expired`, uma vez por grupo, rodando no
+  `cron.php` e nas visitas à home/painel). Grupos aprovados antes da regra
+  recebem o prazo no backfill da migração (aprovação + 24h).
 - **Admin do dono:** bloqueados pela antifraude, denúncias, destaques
   ativos/vencendo, pagamentos e valores recebidos, visitas e cliques.
 
@@ -66,7 +80,7 @@ Sem atendimento, sem comprovante, sem ativação manual.
      (mercadopago.com.br → Suas integrações → Credenciais);
    - `admin_email`: e-mail do dono — a conta com esse e-mail vira admin.
    O `config.php` NÃO vai para o GitHub (está no `.gitignore`).
-5. Cron no hPanel chamando `cron.php` (sugerido: a cada hora) — expira
+5. Cron no hPanel chamando `cron.php` (sugerido: a cada hora) — processa os avisos do dia grátis de 24h (pedido nº 5), expira
    destaques vencidos e revalida os links de convite (pedido nº 2). Sem cron,
    o site também revalida de forma limitada durante as visitas.
 

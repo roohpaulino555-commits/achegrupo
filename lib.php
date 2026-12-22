@@ -67,6 +67,17 @@ function db(): PDO {
         title TEXT NOT NULL, body TEXT NOT NULL,
         is_read INTEGER NOT NULL DEFAULT 0, resolved_at TEXT DEFAULT NULL,
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+    // Migracao pedido nº 5: gratis so por 1 dia (24h) a partir da aprovacao.
+    ensure_column($pdo, 'groups_whats', 'free_expires_at', "TEXT DEFAULT NULL");
+    ensure_column($pdo, 'groups_whats', 'free_warned_at', "TEXT DEFAULT NULL");
+    ensure_column($pdo, 'groups_whats', 'free_expired_notified_at', "TEXT DEFAULT NULL");
+    try {
+        if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+            $pdo->exec("UPDATE groups_whats SET free_expires_at = DATE_ADD(created_at, INTERVAL 1 DAY) WHERE free_expires_at IS NULL AND status='approved'");
+        } else {
+            $pdo->exec("UPDATE groups_whats SET free_expires_at = datetime(created_at, '+1 day') WHERE free_expires_at IS NULL AND status='approved'");
+        }
+    } catch (Throwable $e) { /* backfill tenta de novo na proxima carga */ }
     return $pdo;
 }
 
@@ -321,6 +332,79 @@ function bump(string $kind): void {
         db()->prepare("INSERT INTO analytics (day, kind, total) VALUES (?, ?, 1)
             ON DUPLICATE KEY UPDATE total = total + 1")->execute([$day, $kind]);
     }
+}
+
+// ---------- Pedido nº 5: gratis por apenas 1 dia (24h); quem fica e quem paga ----------
+// Todo grupo aprovado (inclusive garimpado de outros sites, que entra pela
+// mesma aprovacao) fica visivel de graca por 24h a partir da aprovacao
+// (free_expires_at). Depois SOME do site sozinho: listas, busca, pagina do
+// grupo e botao Entrar. So continua visivel quem esta PAGO, pelo prazo do
+// plano (highlight_until: 7/20/30 dias). Pagar apos o gratis vencer faz o
+// grupo voltar pelo prazo do plano.
+function free_expires_ts(array $g): ?int {
+    if (!empty($g['free_expires_at'])) return strtotime($g['free_expires_at']);
+    if (!empty($g['created_at'])) return strtotime($g['created_at']) + 86400;
+    return null;
+}
+function is_visible_on_site(array $g): bool {
+    if (($g['status'] ?? '') !== 'approved') return false;
+    if (is_highlight($g)) return true;
+    $exp = free_expires_ts($g);
+    return $exp !== null && $exp > time();
+}
+function free_countdown_text(array $g): string {
+    $exp = free_expires_ts($g);
+    if ($exp === null) return '';
+    $left = $exp - time();
+    if ($left <= 0) return 'dia grátis encerrado';
+    $h = intdiv($left, 3600); $m = intdiv($left % 3600, 60);
+    return $h > 0 ? "restam {$h}h {$m}min do dia grátis" : "restam {$m}min do dia grátis";
+}
+function visible_sql(string $alias = ''): string {
+    $now = date('Y-m-d H:i:s');
+    $dayAgo = date('Y-m-d H:i:s', time() - 86400);
+    $a = $alias !== '' ? $alias . '.' : '';
+    return "(($a" . "highlight_until IS NOT NULL AND {$a}highlight_until > '$now') OR ({$a}free_expires_at IS NOT NULL AND {$a}free_expires_at > '$now') OR ({$a}free_expires_at IS NULL AND {$a}created_at > '$dayAgo'))";
+}
+function notify_owner_free(array $g, string $type, string $title, string $body): bool {
+    $st = db()->prepare("SELECT u.id, u.email, u.name FROM users u JOIN groups_whats gw ON gw.user_id=u.id WHERE gw.id=?");
+    $st->execute([(int)$g['id']]);
+    $owner = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$owner) return false;
+    $dup = db()->prepare("SELECT id FROM notifications WHERE group_id=? AND type=? LIMIT 1");
+    $dup->execute([(int)$g['id'], $type]);
+    if ($dup->fetch()) return false;
+    db()->prepare("INSERT INTO notifications (user_id, group_id, type, source, title, body) VALUES (?,?,?, 'sistema', ?, ?)")
+        ->execute([(int)$owner['id'], (int)$g['id'], $type, $title, $body]);
+    $panelUrl = (cfg()['site_url'] ?? 'https://achegrupo.store') . '/?p=painel';
+    notify_email($owner['email'], $title, "Olá, {$owner['name']}!\n\n{$body}\n\nPague e mantenha seu grupo no ar: {$panelUrl}\n");
+    return true;
+}
+function process_free_expiry(int $limit = 100): int {
+    $now = date('Y-m-d H:i:s');
+    $st = db()->prepare("SELECT * FROM groups_whats WHERE status='approved' ORDER BY free_expires_at ASC LIMIT " . (int)$limit);
+    $st->execute();
+    $n = 0;
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $g) {
+        if (is_highlight($g)) continue;
+        $exp = free_expires_ts($g);
+        if ($exp === null) continue;
+        if ($exp > time() && ($exp - time()) <= 6 * 3600 && empty($g['free_warned_at'])) {
+            if (notify_owner_free($g, 'free_expiring', 'Seu dia grátis no AcheGrupo está acabando',
+                'O dia grátis do grupo "' . $g['name'] . '" acaba em breve: ' . free_countdown_text($g) . ' (sai do ar em ' . date('d/m/Y H:i', $exp) . '). Depois disso ele some do site sozinho. Pra manter o grupo no ar, pague um plano de destaque (7, 20 ou 30 dias) pelo Mercado Pago no seu painel — a ativação é automática.')) {
+                db()->prepare("UPDATE groups_whats SET free_warned_at=? WHERE id=?")->execute([$now, (int)$g['id']]);
+                $n++;
+            }
+        }
+        if ($exp <= time() && empty($g['free_expired_notified_at'])) {
+            if (notify_owner_free($g, 'free_expired', 'Seu grupo saiu do ar no AcheGrupo',
+                'O dia grátis do grupo "' . $g['name'] . '" acabou em ' . date('d/m/Y H:i', $exp) . ' e ele saiu do ar (não aparece mais nas listas, na busca nem na página do grupo). Pra voltar e ficar no ar por mais dias, pague um plano de destaque (7, 20 ou 30 dias) pelo Mercado Pago no seu painel — a ativação é automática.')) {
+                db()->prepare("UPDATE groups_whats SET free_expired_notified_at=? WHERE id=?")->execute([$now, (int)$g['id']]);
+                $n++;
+            }
+        }
+    }
+    return $n;
 }
 
 function expire_highlights(): void {
