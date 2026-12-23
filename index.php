@@ -655,7 +655,7 @@ if ($p === 'definir-senha-codigo') {
         . '<p class="meta auth-alt"><a href="?p=entrar-conta">Voltar pra entrar</a></p></section>');
     exit;
 }
-if ($p === 'sair') { session_destroy(); header('Location: ?p=home'); exit; }
+if ($p === 'sair') { admin_remember_revoke_current(); session_destroy(); header('Location: ?p=home'); exit; }
 
 if($p==='criar-conta'){$err='';if($_SERVER['REQUEST_METHOD']==='POST'){$hash=password_hash($_POST['password']??'',PASSWORD_DEFAULT);$isAdmin=mb_strtolower(trim($_POST['email']??''))===mb_strtolower(admin_email())?1:0;try{db()->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,?)")->execute([trim($_POST['name']??''),trim($_POST['email']??''),$hash,$isAdmin]);session_regenerate_id(true);$_SESSION['uid']=(int)db()->lastInsertId();header('Location: ?p=painel');exit;}catch(Throwable $e){$err='Este e-mail já tem conta. Faça login.';}}layout('Criar conta — AcheGrupo','<section class="box auth-box"><img class="auth-logo" src="' . e(site_base()) . '/assets/logo-achegrupo-empilhada.webp?v=50" alt="AcheGrupo" width="900" height="587"><h1>Criar conta grátis</h1>'.($err?'<p class="err">'.e($err).'</p>':'').'<form method="post"><label>Seu nome<input name="name" required placeholder="Seu nome" autocomplete="name"></label><label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha<input name="password" type="password" required placeholder="Senha" autocomplete="new-password"></label><button class="btn big">Criar conta</button></form><p class="meta auth-alt">Já tem conta? <a href="?p=entrar-conta">Entrar</a></p></section>');exit;}// ---------- Cadastro de grupo em 2 etapas + banner obrigatorio + antifraude ----------
 if ($p === 'cadastrar-grupo') {
@@ -1149,6 +1149,7 @@ if ($p === 'admin') {
                     admin_clear_fails(); // libera o bloqueio do admin (nº 51, item 2)
                     login_clear_fails(admin_email()); // e a trava da conta neste aparelho
                     admin_login_owner_user(); // o link do e-mail ja provou que e o dono
+                    admin_remember_revoke_all(); // nº 106: senha nova revoga os 'manter conectado' antigos
                     admin_session_start();
                     header('Location: ?p=admin'); exit;
                 }
@@ -1185,10 +1186,16 @@ if ($p === 'admin') {
             . '<p class="meta auth-alt"><a href="?p=admin">Voltar pro acesso ao admin</a></p></section>'); exit;
     }
 
+    // Pedido nº 106: sessao longa do admin — com o cookie seguro de
+    // 'manter conectado' valido (30 dias), o dono entra direto, sem
+    // digitar a senha de novo. O Sair (acao=sair) NAO passa por aqui:
+    // ele revoga o token na hora (admin_session_end).
+    if ($acao !== 'sair' && !admin_session_ok()) admin_remember_try();
+
     // Pedido nº 44 (URGENTE): porta do admin SO pro dono.
     if ($acao === 'sair') { admin_session_end(); header('Location: ?p=home'); exit; }
     if (!is_owner_user()) {
-        admin_session_end();
+        admin_session_end(false);
         // Pedido nº 51: deslogado vai pro login da CONTA com o aviso das
         // duas senhas e volta pro admin depois (antes ia seco pra tela de
         // entrar, sem explicar nada).
@@ -1249,7 +1256,7 @@ if ($p === 'admin') {
                 $err = 'Senha incorreta. Confira e tente de novo.';
             }
         }
-        layout('Admin', '<section class="box auth-box"><h1>Admin — AcheGrupo</h1><p class="meta">Área restrita ao dono do site. Digite a <strong>senha do ADMIN</strong> pra entrar — é a senha que você criou pro painel (nº 34), diferente da senha da sua conta.</p>'
+        layout('Admin', '<section class="box auth-box"><h1>Admin — AcheGrupo</h1><p class="meta">Área restrita ao dono do site. Digite a <strong>senha do ADMIN</strong> pra entrar — é a senha que você criou pro painel (nº 34), diferente da senha da sua conta. <strong>Depois de entrar, você fica conectado neste aparelho por até 30 dias</strong> (pedido nº 106), sem precisar digitar a senha a cada visita; o botão Sair encerra na hora.</p>'
             . ($err ? '<p class="err">' . e($err) . '</p>' : '')
             . '<form method="post" action="?p=admin">' . $csrfField
             . '<label>Senha do admin<input name="password" type="password" required placeholder="Senha" autocomplete="current-password"></label>'
@@ -1290,6 +1297,7 @@ if ($p === 'admin') {
             else {
                 $newPw = (string)$_POST['password'];
                 setting_set('admin_pass_hash', password_hash($newPw, PASSWORD_DEFAULT));
+                if (admin_verify_stored($newPw)) { admin_remember_revoke_all(); admin_remember_issue(); } // nº 106: revoga os demais aparelhos e renova o deste
                 $passMsg = admin_verify_stored($newPw)
                     ? '<p class="ok">Senha do admin alterada e conferida! Use a nova senha no próximo acesso.</p>'
                     : '<p class="err">Não foi possível gravar a nova senha. Tente de novo.</p>';
@@ -1988,6 +1996,7 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
         $h .= '<h2>Segurança</h2>' . $mailTestMsg
             . '<p class="meta">Trava do admin: ' . (admin_is_locked()?'BLOQUEADO até '.e(date('d/m/Y H:i',admin_locked_until())):'liberado') . ' · Tentativas registradas: ' . e((string)(setting_get('admin_fail_count')??'0')) . '</p>'
             . '<p class="meta">Recuperação: <a href="?p=admin&acao=esqueci">Esqueci minha senha</a> (link de uso único, 1h, só pro e-mail do dono). CSRF: padronizado em todos os formulários do admin, incluindo Planos e Shopee (nº 76, G8). HTTPS forçado e proteções do nº 35 seguem no servidor.</p>'
+            . '<p class="meta">Sessão longa (nº 106): depois de entrar, o admin fica conectado neste aparelho por até <strong>30 dias</strong> (cookie seguro httpOnly com token próprio, guardado só como hash e renovado automaticamente). O botão Sair revoga o token deste aparelho na hora; trocar ou redefinir a senha revoga os tokens de todos os aparelhos.</p>'
             . '<details open><summary><strong>Trocar a senha do admin</strong></summary>'
             . '<form method="post" action="?p=admin&aba=seguranca">' . $csrfField
             . '<label>Senha atual<input name="current_password" type="password" required autocomplete="current-password"></label>'

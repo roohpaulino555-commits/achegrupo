@@ -147,6 +147,11 @@ function db(): PDO {
     // guardados so como hash) — o esqueci-senha da conta nem existia.
     $pdo->exec("CREATE TABLE IF NOT EXISTS user_reset_tokens (
         token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires INTEGER NOT NULL DEFAULT 0)");
+    // Pedido nº 106: tokens do 'manter conectado' do ADMIN (30 dias).
+    // No banco vai SO o hash SHA-256 do token; o token cru vai SO no
+    // cookie httpOnly do aparelho do dono. Um token por aparelho.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS admin_remember_tokens (
+        token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL DEFAULT 0)");
     $ai = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
         ? 'INT PRIMARY KEY AUTO_INCREMENT' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
     $pdo->exec("CREATE TABLE IF NOT EXISTS users (
@@ -1025,9 +1030,106 @@ function admin_session_start(): void {
     session_regenerate_id(true);
     $_SESSION['admin_ok'] = true;
     $_SESSION['admin_at'] = time();
+    // Pedido nº 106: logou no admin = fica logado neste aparelho por
+    // ate 30 dias (cookie proprio de 'manter conectado', abaixo).
+    admin_remember_issue();
 }
-function admin_session_end(): void {
+function admin_session_end(bool $forgetDevice = true): void {
     unset($_SESSION['admin_ok'], $_SESSION['admin_at']);
+    // Pedido nº 106: o Sair encerra NA HORA — revoga o token deste
+    // aparelho e apaga o cookie, sem esperar os 30 dias.
+    if ($forgetDevice) admin_remember_revoke_current();
+}
+// ---------- Pedido nº 106: sessao longa do ADMIN (manter conectado) ----------
+// O dono nao digita a senha do admin a cada visita: ao entrar, o site
+// emite um token aleatorio proprio (64 hex), guarda SO o hash dele na
+// tabela admin_remember_tokens (validade 30 dias) e entrega o token cru
+// num cookie httpOnly + Secure (no HTTPS) + SameSite=Lax, so do admin.
+// Numa visita nova sem sessao, admin_remember_try() confere o cookie
+// contra o hash, exige que a conta seja a do dono (admin_email) e reabre
+// a sessao do admin — renovando (girando) o token quando faltam menos
+// de 15 dias pra vencer (a validade volta pra 30 dias). Trocar/redefinir
+// a senha revoga TODOS os tokens; o botao Sair revoga o deste aparelho.
+// A trava por tentativas erradas da tela de login NAO muda.
+function admin_remember_ttl(): int { return 30 * 24 * 3600; }
+function admin_remember_cookie_name(): string { return 'achegrupo_admin_remember'; }
+function admin_remember_is_https(): bool { return !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'; }
+function admin_remember_set_cookie(string $raw, int $expires): void {
+    if (headers_sent()) return;
+    setcookie(admin_remember_cookie_name(), $raw, ['expires' => $expires, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax', 'secure' => admin_remember_is_https()]);
+}
+function admin_remember_clear_cookie(): void {
+    if (headers_sent()) return;
+    setcookie(admin_remember_cookie_name(), '', ['expires' => time() - 3600, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax', 'secure' => admin_remember_is_https()]);
+}
+function admin_owner_user_id(): int {
+    try {
+        $st = db()->prepare("SELECT id FROM users WHERE LOWER(email) = LOWER(?)");
+        $st->execute([admin_email()]);
+        $id = $st->fetchColumn();
+        return $id === false ? 0 : (int)$id;
+    } catch (Throwable $e) { return 0; }
+}
+function admin_remember_issue(): void {
+    try {
+        $uid = !empty($_SESSION['uid']) ? (int)$_SESSION['uid'] : admin_owner_user_id();
+        if ($uid <= 0) return;
+        db()->prepare("DELETE FROM admin_remember_tokens WHERE expires <= ?")->execute([time()]);
+        $raw = bin2hex(random_bytes(32));
+        $exp = time() + admin_remember_ttl();
+        db()->prepare("INSERT INTO admin_remember_tokens (token_hash, user_id, expires, created_at) VALUES (?,?,?,?)")
+            ->execute([hash('sha256', $raw), $uid, $exp, time()]);
+        admin_remember_set_cookie($raw, $exp);
+    } catch (Throwable $e) { /* sem token, o login normal da sessao continua valendo */ }
+}
+function admin_remember_revoke_current(): void {
+    try {
+        $raw = (string)($_COOKIE[admin_remember_cookie_name()] ?? '');
+        if ($raw !== '') db()->prepare("DELETE FROM admin_remember_tokens WHERE token_hash = ?")->execute([hash('sha256', $raw)]);
+    } catch (Throwable $e) {}
+    admin_remember_clear_cookie();
+}
+function admin_remember_revoke_all(): void {
+    try {
+        $uid = admin_owner_user_id();
+        if ($uid > 0) db()->prepare("DELETE FROM admin_remember_tokens WHERE user_id = ?")->execute([$uid]);
+    } catch (Throwable $e) {}
+}
+function admin_remember_try(): bool {
+    try {
+        $raw = (string)($_COOKIE[admin_remember_cookie_name()] ?? '');
+        if ($raw === '' || !preg_match('/^[a-f0-9]{64}$/', $raw)) return false;
+        // Sessao aberta com OUTRA conta: nao troca de conta sozinho.
+        if (!empty($_SESSION['uid']) && !is_owner_user()) return false;
+        $st = db()->prepare("SELECT user_id, expires FROM admin_remember_tokens WHERE token_hash = ?");
+        $st->execute([hash('sha256', $raw)]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) { admin_remember_clear_cookie(); return false; }
+        if ((int)$row['expires'] <= time()) {
+            db()->prepare("DELETE FROM admin_remember_tokens WHERE token_hash = ?")->execute([hash('sha256', $raw)]);
+            admin_remember_clear_cookie();
+            return false;
+        }
+        $st = db()->prepare("SELECT id, email, banned FROM users WHERE id = ?");
+        $st->execute([(int)$row['user_id']]);
+        $u = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$u || !empty($u['banned']) || mb_strtolower(trim((string)$u['email'])) !== mb_strtolower(admin_email())) {
+            db()->prepare("DELETE FROM admin_remember_tokens WHERE token_hash = ?")->execute([hash('sha256', $raw)]);
+            admin_remember_clear_cookie();
+            return false;
+        }
+        session_regenerate_id(true);
+        $_SESSION['uid'] = (int)$u['id'];
+        $_SESSION['admin_ok'] = true;
+        $_SESSION['admin_at'] = time();
+        // Renovacao: faltando menos de 15 dias, gira o token e a
+        // validade volta a ser de 30 dias a partir de agora.
+        if ((int)$row['expires'] - time() < 15 * 24 * 3600) {
+            db()->prepare("DELETE FROM admin_remember_tokens WHERE token_hash = ?")->execute([hash('sha256', $raw)]);
+            admin_remember_issue();
+        }
+        return true;
+    } catch (Throwable $e) { return false; }
 }
 function admin_csrf_token(): string {
     if (empty($_SESSION['admin_csrf'])) $_SESSION['admin_csrf'] = bin2hex(random_bytes(32));
