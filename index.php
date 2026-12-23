@@ -51,7 +51,7 @@ function layout(string $title, string $body, array $seo = []): void {
     // antes nao havia og:image e o WhatsApp/redes pegavam a primeira foto
     // de grupo da pagina (imagem de 'achadinhos', que nao e a logo).
     $ogImage = ($seo['image'] ?? '') ?: site_base() . '/assets/logo-achegrupo-og.webp?v=50';
-    $head = '<meta name="description" content="' . e($desc) . '">'
+    $head = '<meta name="google-site-verification" content="mF55c19G7Uu6BV37yQJ7sMCJuzfwQJgyKqwusUqMv9A" />' . '<meta name="description" content="' . e($desc) . '">'
         . '<meta name="robots" content="' . e($robots) . '">'
         . '<link rel="canonical" href="' . e($canonical) . '">'
         . '<meta name="theme-color" content="#128C7E">'
