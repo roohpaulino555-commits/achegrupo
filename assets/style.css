@@ -381,3 +381,13 @@ img[width][height]{height:auto}
 .type-caret{display:inline-block;width:3px;height:.92em;background:#0a7a42;margin-left:4px;border-radius:2px;vertical-align:-.08em;animation:heroTypeBlink .75s step-end infinite}
 @keyframes heroTypeBlink{0%,100%{opacity:1}50%{opacity:0}}
 @media(prefers-reduced-motion:reduce){.type-caret{animation:none}}
+
+/* Pedido nº 102: botao Publicar gratis NUNCA sobreposto a previa —
+   previa fora do formulario, com altura livre e sem capturar cliques;
+   botao em barra propria, largura total, acima de qualquer camada. */
+.pv-wrap{margin:22px 0 10px;clear:both}
+.pv-card{height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important;pointer-events:none}
+.publish-bar{margin:18px 0 4px;clear:both}
+.btn-publish{display:block;width:100%;padding:17px 18px;font-size:1.1rem;position:relative;z-index:5;text-align:center}
+.reg-error{display:none;background:#fdeceb;color:#7a1a14;border:1px solid #f2b8b5;border-radius:12px;padding:12px 14px;font-weight:600;margin:0 0 12px;line-height:1.5}
+.btn-publish-free{background:#fff;color:#0a7a42!important;border:2px solid #25D366}
