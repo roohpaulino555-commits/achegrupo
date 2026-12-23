@@ -99,7 +99,7 @@ if ($p === 'categoria') {
 if ($p === 'guia') {
     $slug = (string)($_GET['slug'] ?? '');
     $all = guides();
-    if (!isset($all[$slug])) { layout('Guia não encontrado', '<section class="box"><h1>Guia não encontrado</h1><p><a href="?p=home">Voltar ao início</a></p></section>', ['robots'=>'noindex,follow']); exit; }
+    if (!isset($all[$slug])) { http_response_code(404); layout('Guia não encontrado', '<section class="box"><h1>Guia não encontrado</h1><p><a href="?p=home">Voltar ao início</a></p></section>', ['robots'=>'noindex,follow']); exit; }
     [$gTitle,$gDesc,$gHtml] = $all[$slug];
     $links = '';
     foreach ($all as $gs => $gv) { if ($gs !== $slug) $links .= '<li><a href="' . e(site_base()) . '/guia/' . $gs . '/">' . e($gv[0]) . '</a></li>'; }

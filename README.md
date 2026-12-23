@@ -1,5 +1,10 @@
 # AcheGrupo — Diretório de grupos de WhatsApp
 
+## Pedido nº 69 — SEO: guias de Promoções e Futebol + 404 real de guia
+- Novos guias em `guides()` (`lib.php`), no mesmo formato dos guias de Figurinhas e Vagas: `/guia/grupos-de-whatsapp-de-promocoes-e-cupons/` (ligado à categoria Promoções e Cupons, com alerta anti-golpe de cupom) e `/guia/grupos-de-whatsapp-de-futebol/` (ligado à categoria Futebol, sem aposta: casa de aposta segue bloqueada).
+- Como `sitemap.php` lista todos os `guides()`, os 2 guias novos entram no sitemap automaticamente.
+- Guia inexistente (`?p=guia` com slug fora de `guides()`) agora responde HTTP 404 de verdade (`http_response_code(404)` em `index.php`), em vez de 200 com "Guia não encontrado".
+
 ## Pedido nº 49 — Cuidados com grupos +18
 - Grupos +18 só aparecem dentro da área/categoria Adulto 18+ (nunca na home, destaques ou listas gerais; sitemap também os exclui).
 - Portão de idade: tela "Você tem 18 anos ou mais?" antes da lista e também antes da página do grupo e do botão Entrar — sem confirmar, nada adulto é entregue.
