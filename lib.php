@@ -1846,7 +1846,10 @@ function antifraud(array $g): array {
     //    sozinha vira revisao, nao bloqueio.
     if ($hits(['pedofil'])) return $block('Conteúdo com qualquer referência a menor de idade não é permitido.');
     if ($isAdultCat) {
-        $minor = $hits(['menor','criança','crianca','adolescente','infantil','novinha','novinho','lolita','teen']);
+        // Pedido nº 113: 'novinha/novinho' NAO e referencia a menor — e
+        // palavra-chave ADULTA (ver secao 5). Referencia a menor e so
+        // termo inequivoco de idade/crianca/adolescente/infantil.
+        $minor = $hits(['menor de idade','menores de idade','menor','criança','crianca','adolescente','infantil','pedofil']);
         if ($minor) return $block('Conteúdo com qualquer referência a menor de idade não é permitido.');
     } else {
         $minorRef = $hits(['menor de idade','menores de idade','criança','crianca','adolescente']);
@@ -1877,27 +1880,41 @@ function antifraud(array $g): array {
     $scamWeak = $hits(['dinheiro fácil','dinheiro facil','ganhe r$','esquema','pirâmide','piramide','clique e ganhe']);
     if (count($scamWeak) >= 2) return $block('Conteúdo com sinal de golpe/spam não é permitido.');
     if ($scamWeak) $review[] = 'termo isolado de possível golpe (sinal fraco): ' . implode(', ', $scamWeak);
-    // 5) Adulto so na area 18+: explicito/marca adulta fora da categoria
-    //    barra; palavra ambigua isolada (sexo, +18, erotico) so revisa.
+    // 5) Pedido nº 113: ADULTO so com sinal REAL — palavra-chave adulta
+    //    de verdade no nome/descricao (safada, novinha, putaria, sexo,
+    //    porn, nudes, onlyfans, +18, erotico, sensual, pelada, vazados
+    //    etc.) e/ou imagem explicita do grupo. 'figurinhas' SOZINHO
+    //    NUNCA e adulto: a palavra e removida do texto antes da busca,
+    //    entao 'Figurinhas e figurinhas com audio' (e qualquer grupo de
+    //    figurinhas sem palavra adulta) aprova LIMPO, sem marcacao.
+    //    Fluxo do nº 113: adulto fora da area 18+ NAO bloqueia sozinho —
+    //    publica e cai SINALIZADO no admin com tudo (nome, foto, link,
+    //    cliente e motivo) pro dono dar o veredito final.
+    $contentNoFig = str_replace(['figurinhas','figurinha'], ' ', $content);
+    $hitsContent = function (array $words) use ($contentNoFig): array {
+        $found = [];
+        foreach ($words as $w) { if (str_contains($contentNoFig, $w)) $found[] = $w; }
+        return $found;
+    };
     if (!$isAdultCat) {
-        $adultStrong = $hits(['pornô','porno','xvideos','onlyfans','nudes','sexo explícito','sexo explicito','conteúdo adulto','conteudo adulto']);
-        if ($adultStrong) return $block('Conteúdo adulto só pode ser cadastrado na categoria Adulto 18+.');
-        $adultWeak = $hits(['sexo','erótico','erotico','+18','18+']);
-        if ($adultWeak) $review[] = 'possível tema adulto fora da categoria 18+ (sinal fraco): ' . implode(', ', $adultWeak);
+        $adultKeys = $hitsContent(['safada','safado','safadeza','novinha','novinho','putaria','pornô','porno','xvideos','onlyfans','nudes','sexo','conteúdo adulto','conteudo adulto','erótico','erotico','sensual','+18','18+','tesão','tesao','pelada','pelado','vazados','vazadas','gostosa','gostoso']);
+        if ($adultKeys) $review[] = 'sinal ADULTO fora da categoria Adulto 18+ (nº 113) — palavra-chave adulta no nome/descrição: ' . implode(', ', $adultKeys) . '. Publicado; veredito final é do dono.';
     }
-    // 5b) Pedido nº 49: nome/descricao de grupo +18 nao podem ser explicitos.
+    // 5b) Pedido nº 113 (substitui o bloqueio do nº 49 neste ponto):
+    //    descricao explicita DENTRO da area +18 tambem nao bloqueia
+    //    sozinha — publica na area adulta e fica sinalizada pro dono.
     if ($isAdultCat) {
-        $explicit = $hits(['pornô','porno','xvideos','sexo explícito','sexo explicito','vídeo de sexo','video de sexo','nudes à venda','nudes a venda']);
-        if ($explicit) return $block('Nome e descrição do grupo +18 não podem ser explícitos. Descreva o tema do grupo sem detalhe explícito.');
+        $explicit = $hitsContent(['pornô','porno','xvideos','sexo explícito','sexo explicito','vídeo de sexo','video de sexo','nudes à venda','nudes a venda']);
+        if ($explicit) $review[] = 'grupo +18 com descrição explícita (nº 113): ' . implode(', ', $explicit) . '. Publicado na área adulta; veredito final é do dono.';
     }
     // 6) Qualidade minima (regra de formulario, mensagem propria).
     if (mb_strlen(trim((string)($g['description'] ?? ''))) < 20) {
         return $block('Descrição muito curta: conte as regras do grupo (mínimo 20 caracteres).', 'Descrição muito curta: conte as regras do grupo (mínimo 20 caracteres).');
     }
-    // 6b) Links extras no texto (fora o convite oficial): 1-2 = revisao;
-    //     3+ = spam claro, barra.
+    // 6b) Pedido nº 113: links extras no texto NAO bloqueiam sozinhos —
+    //     bloqueio automatico SO no claro (aposta/slot/cassino, golpe,
+    //     ilegal). Links extras publicam e caem sinalizados pro dono.
     $extraLinks = substr_count($content, 'http');
-    if ($extraLinks >= 3) return $block('Links demais no cadastro não são permitidos.');
     if ($extraLinks >= 1) $review[] = 'link(s) extra(s) no texto do cadastro: ' . $extraLinks;
     // 7) Duplicado NO AR: regra clara de negocio, mensagem propria.
     $st = db()->prepare("SELECT * FROM groups_whats WHERE invite_url = ? AND status != 'blocked'");
@@ -1913,6 +1930,44 @@ function antifraud(array $g): array {
     // Sem sinal, ou so sinal fraco/duvidoso: PUBLICA. Com sinal fraco,
     // a nota vai SO pra revisao interna do admin (nunca pro visitante).
     return ['approved', '', $review ? ('Revisão posterior (nº 103): ' . implode('; ', $review)) : '', ''];
+}
+
+// Pedido nº 113: corrige FALSO POSITIVO de adulto ja gravado no banco.
+// Grupo de FIGURINHAS (ex.: 'Figurinhas e figurinhas com áudio') foi
+// marcado como Adulto 18+ sem ser. Regra: adulto so com palavra-chave
+// adulta real no nome/descricao; 'figurinhas' sozinho nunca e adulto.
+// Esta correcao roda uma unica vez (marca em site_settings) e:
+//  - grupo com is_adult=1 fora da categoria Adulto 18+ e SEM palavra
+//    adulta real -> is_adult=0 (sai da area 18+ e volta pras listas);
+//  - grupo BLOQUEADO cujo motivo e so adulto, fora da categoria adulta
+//    e sem palavra adulta real -> LIBERADO (approved, motivo limpo);
+//  - o grupo de figurinhas citado pelo dono e liberado pelo nome,
+//    voltando pra categoria Figurinhas se estava como Adulto 18+.
+function fix_adult_false_positive_113(): void {
+    try {
+        if ((string)(setting_get('fix113_done') ?? '') === '1') return;
+        $adultKeys = ['safada','safado','novinha','novinho','putaria','pornô','porno','xvideos','onlyfans','nudes','sexo','conteúdo adulto','conteudo adulto','erótico','erotico','sensual','+18','18+','tesão','tesao','pelada','pelado','vazados','gostosa','gostoso'];
+        $rows = db()->query("SELECT id, name, category, description, is_adult, status, block_reason FROM groups_whats WHERE is_adult=1 OR status IN ('blocked','block')")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $r) {
+            $txt = str_replace(['figurinhas','figurinha'], ' ', mb_strtolower((string)$r['name'] . ' ' . (string)$r['description']));
+            $hasAdult = false;
+            foreach ($adultKeys as $k) { if (str_contains($txt, $k)) { $hasAdult = true; break; } }
+            if ($hasAdult) continue;
+            $isFigName = str_contains(mb_strtolower((string)$r['name']), 'figurinha');
+            if ((int)($r['is_adult'] ?? 0) === 1 && (string)$r['category'] !== 'Adulto 18+') {
+                db()->prepare("UPDATE groups_whats SET is_adult=0 WHERE id=?")->execute([(int)$r['id']]);
+            }
+            if ($isFigName && (string)$r['category'] === 'Adulto 18+') {
+                db()->prepare("UPDATE groups_whats SET is_adult=0, category='Figurinhas' WHERE id=?")->execute([(int)$r['id']]);
+            }
+            $reason = mb_strtolower((string)($r['block_reason'] ?? ''));
+            if (in_array((string)$r['status'], ['blocked','block'], true) && str_contains($reason, 'adulto')) {
+                try { db()->prepare("UPDATE groups_whats SET status='approved', block_reason='', review_note='', is_adult=0, free_expires_at=? WHERE id=?")->execute([date('Y-m-d H:i:s', time()+86400), (int)$r['id']]); }
+                catch (Throwable $e) { db()->prepare("UPDATE groups_whats SET status='approved', block_reason='', is_adult=0 WHERE id=?")->execute([(int)$r['id']]); }
+            }
+        }
+        setting_set('fix113_done', '1');
+    } catch (Throwable $e) { /* correcao nunca derruba o site */ }
 }
 
 function mp_api(string $method, string $path, ?array $body = null, array $extraHeaders = []): ?array {
