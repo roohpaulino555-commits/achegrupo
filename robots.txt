@@ -10,4 +10,16 @@ Disallow: /?p=entrar%26
 Disallow: /data/
 Disallow: /uploads/
 
+Disallow: /?p=criar-conta
+Disallow: /?p=esqueci-senha
+Disallow: /?p=redefinir-senha
+Disallow: /?p=definir-senha-codigo
+Disallow: /?p=atualizar-link
+Disallow: /?p=excluir-grupo
+Disallow: /?p=denunciar
+Disallow: /?p=link-voto
+Disallow: /?p=shopee
+Disallow: /?p=entrar&id=
+Disallow: /?p=home&q=
+
 Sitemap: https://achegrupo.store/sitemap.xml
