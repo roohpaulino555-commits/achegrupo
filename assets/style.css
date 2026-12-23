@@ -347,3 +347,19 @@ body .card-vip-lg{grid-column:auto!important}
 .faq-a{margin:0!important;padding:0 16px 16px;color:#44564c;line-height:1.6;border-top:1px solid #edf0ee;padding-top:12px}
 .faq-more{margin-top:14px!important}
 @media(max-width:560px){.faq-q{padding:14px 14px;font-size:.98rem}.faq-a{padding:0 14px 14px;padding-top:12px}}
+
+/* Pedido nº 68 (SEO/CLS, tarefa #33): espaco reservado com proporcao fixa
+   pra TODA imagem, junto dos width/height no HTML — a pagina nao pula
+   enquanto as fotos carregam (lazy-load mantido). */
+.card-round-img{aspect-ratio:1/1}
+.card-round{aspect-ratio:1/1}
+.detail-photo-lg{aspect-ratio:1/1}
+.avatar{aspect-ratio:1/1}
+.banner-top{aspect-ratio:2/1}
+.bc-slide img{aspect-ratio:3/1}
+.banner-admin-thumb{aspect-ratio:3/1}
+.auth-logo{aspect-ratio:900/587}
+.brand-logo{aspect-ratio:1200/365}
+img[width][height]{height:auto}
+.card-round-img,.detail-photo-lg{height:auto}
+.card-round .card-round-img{height:100%}
