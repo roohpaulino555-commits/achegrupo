@@ -165,6 +165,17 @@ function db(): PDO {
     $pdo->exec("CREATE TABLE IF NOT EXISTS users (
         id $ai, name TEXT NOT NULL, email TEXT UNIQUE NOT NULL,
         pass_hash TEXT NOT NULL, is_admin INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+    // Pedido nº 125: AFILIADOS 'Compartilhe e ganhe' — tabela de convites.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS referrals125 (
+        id $ai, referrer_user_id INTEGER NOT NULL DEFAULT 0,
+        referred_user_id INTEGER NOT NULL DEFAULT 0, ref_code TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'registered', reward_minutes INTEGER NOT NULL DEFAULT 0,
+        bonus_hours INTEGER NOT NULL DEFAULT 0, first_group_id INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, rewarded_at TEXT DEFAULT NULL)");
+    try { $pdo->exec("CREATE UNIQUE INDEX idx_ref125_referred ON referrals125(referred_user_id)"); } catch (Throwable $e) {}
+    ensure_column($pdo, 'users', 'affiliate_code', "TEXT DEFAULT ''");
+    ensure_column($pdo, 'users', 'affiliate_balance_minutes', "INTEGER NOT NULL DEFAULT 0");
+    ensure_column($pdo, 'users', 'referred_by', "INTEGER NOT NULL DEFAULT 0");
     $pdo->exec("CREATE TABLE IF NOT EXISTS groups_whats (
         id $ai, user_id INTEGER NOT NULL, name TEXT NOT NULL,
         category TEXT NOT NULL, description TEXT NOT NULL, invite_url TEXT NOT NULL,
@@ -1407,6 +1418,67 @@ function save_plans_config(array $cfg): void {
     setting_set("plan_express_hours", (string)max(1, (int)$cfg['express']['hours']));
     setting_set("plan_express_price", number_format((float)$cfg['express']['price'], 2, '.', ''));
     setting_set("plan_express_active", !empty($cfg['express']['active']) ? '1' : '0');
+}
+// ---------- Pedido nº 125: AFILIADOS 'Compartilhe e ganhe' ----------
+// Premio CONFIGURAVEL pelo dono no admin (site_settings affiliate_reward_minutes,
+// padrao 20 min) por convidado que publicar o PRIMEIRO grupo aprovado.
+// Convidado nao paga nada e ganha +6h no primeiro anuncio gratis.
+// Teto de ganho do afiliado: 48h/mes (2880 min). Saldo em minutos fica em
+// users.affiliate_balance_minutes, acumula no Meu Painel e e usado quando
+// o dono do saldo quiser, como tempo de destaque do grupo dele.
+function affiliate_reward_minutes(): int { $v=(int)(setting_get('affiliate_reward_minutes') ?? 20); if($v<1)$v=20; if($v>1440)$v=1440; return $v; }
+function affiliate_bonus_hours(): int { return 6; }
+function affiliate_cap_minutes(): int { return 48*60; }
+function affiliate_fmt_minutes(int $m): string { if($m<=0) return '0 min'; $h=intdiv($m,60); $r=$m%60; if($h>0 && $r>0) return $h.'h '.$r.'min'; if($h>0) return $h.'h'; return $m.' min'; }
+function affiliate_code_for_user(int $uid): string {
+    if($uid<=0) return '';
+    try { $st=db()->prepare("SELECT affiliate_code FROM users WHERE id=?"); $st->execute([$uid]); $c=trim((string)($st->fetchColumn() ?: '')); if($c!=='') return $c;
+        $c='AG'.strtoupper(substr(hash('sha256','achegrupo-aff-'.$uid.'-'.bin2hex(random_bytes(4))),0,6)).$uid;
+        db()->prepare("UPDATE users SET affiliate_code=? WHERE id=?")->execute([$c,$uid]); return $c;
+    } catch(Throwable $e){ return 'AG'.$uid; }
+}
+function affiliate_link_for_user(int $uid): string { $code=affiliate_code_for_user($uid); return site_base().'/?p=criar-conta&ref='.urlencode($code); }
+function affiliate_user_by_code(string $code): ?array { $code=trim($code); if($code==='') return null; try{$st=db()->prepare("SELECT * FROM users WHERE affiliate_code=?"); $st->execute([$code]); $u=$st->fetch(PDO::FETCH_ASSOC); return $u?:null;}catch(Throwable $e){return null;} }
+function affiliate_balance_minutes(int $uid): int { try{$st=db()->prepare("SELECT affiliate_balance_minutes FROM users WHERE id=?"); $st->execute([$uid]); return max(0,(int)($st->fetchColumn()?:0));}catch(Throwable $e){return 0;} }
+function affiliate_month_earned(int $uid): int { try{$st=db()->prepare("SELECT COALESCE(SUM(reward_minutes),0) FROM referrals125 WHERE referrer_user_id=? AND status='rewarded' AND rewarded_at>=?"); $st->execute([$uid,date('Y-m-01 00:00:00')]); return (int)$st->fetchColumn();}catch(Throwable $e){return 0;} }
+function affiliate_stats(int $uid): array { $out=['invited'=>0,'published'=>0,'earned_total'=>0]; try{$st=db()->prepare("SELECT COUNT(*) c, COALESCE(SUM(CASE WHEN status='rewarded' THEN 1 ELSE 0 END),0) pub, COALESCE(SUM(reward_minutes),0) earn FROM referrals125 WHERE referrer_user_id=?"); $st->execute([$uid]); $r=$st->fetch(PDO::FETCH_ASSOC); if($r){$out=['invited'=>(int)$r['c'],'published'=>(int)$r['pub'],'earned_total'=>(int)$r['earn']];}}catch(Throwable $e){} return $out; }
+function affiliate_register_referral(int $referrerId, int $referredId, string $code): void {
+    if($referrerId<=0||$referredId<=0||$referrerId===$referredId) return;
+    try{ db()->prepare("INSERT INTO referrals125 (referrer_user_id,referred_user_id,ref_code,status) VALUES (?,?,?,'registered')")->execute([$referrerId,$referredId,$code]);
+        db()->prepare("UPDATE users SET referred_by=? WHERE id=?")->execute([$referrerId,$referredId]);
+    }catch(Throwable $e){}
+}
+function affiliate_on_first_group(int $referredId, int $groupId): void {
+    // So o PRIMEIRO grupo aprovado do convidado rende premio e bonus.
+    try{
+        $cnt=db()->prepare("SELECT COUNT(*) FROM groups_whats WHERE user_id=? AND status='approved'"); $cnt->execute([$referredId]); if((int)$cnt->fetchColumn()!==1) return;
+        $st=db()->prepare("SELECT * FROM referrals125 WHERE referred_user_id=?"); $st->execute([$referredId]); $ref=$st->fetch(PDO::FETCH_ASSOC); if(!$ref||($ref['status']??'')==='rewarded') return;
+        $referrerId=(int)$ref['referrer_user_id']; if($referrerId<=0) return;
+        // Bonus do convidado: +6h no primeiro anuncio gratis (soma no free_expires_at).
+        $gst=db()->prepare("SELECT * FROM groups_whats WHERE id=?"); $gst->execute([$groupId]); $g=$gst->fetch(PDO::FETCH_ASSOC);
+        if($g && ($g['source']??'')!=='garimpado'){
+            $base=free_expires_ts($g); $base=($base!==null && $base>time())?$base:time();
+            db()->prepare("UPDATE groups_whats SET free_expires_at=?, expired_at=NULL WHERE id=?")->execute([date('Y-m-d H:i:s',$base+affiliate_bonus_hours()*3600),$groupId]);
+        }
+        // Premio do afiliado, respeitando o teto de 48h no mes.
+        $remaining=affiliate_cap_minutes()-affiliate_month_earned($referrerId); if($remaining<0)$remaining=0;
+        $reward=min(affiliate_reward_minutes(),$remaining);
+        db()->prepare("UPDATE referrals125 SET status='rewarded', reward_minutes=?, bonus_hours=?, first_group_id=?, rewarded_at=? WHERE id=?")->execute([$reward,affiliate_bonus_hours(),$groupId,date('Y-m-d H:i:s'),(int)$ref['id']]);
+        if($reward>0){ db()->prepare("UPDATE users SET affiliate_balance_minutes=COALESCE(affiliate_balance_minutes,0)+? WHERE id=?")->execute([$reward,$referrerId]);
+            try{ db()->prepare("INSERT INTO notifications (user_id,group_id,type,source,title,body) VALUES (?,?, 'affiliate_reward','sistema',?,?)")->execute([$referrerId,$groupId,'Você ganhou '.affiliate_fmt_minutes($reward).' de destaque!','Um convidado seu publicou o primeiro grupo e você ganhou '.affiliate_fmt_minutes($reward).' de saldo no Compartilhe e ganhe. Use quando quiser no seu painel.']); }catch(Throwable $e){}
+        }
+    }catch(Throwable $e){}
+}
+function affiliate_use_balance(int $uid, int $groupId, int $minutes): bool {
+    if($minutes<=0) return false; $bal=affiliate_balance_minutes($uid); if($bal<$minutes) return false;
+    $st=db()->prepare("SELECT * FROM groups_whats WHERE id=? AND user_id=? AND status='approved'"); $st->execute([$groupId,$uid]); $g=$st->fetch(PDO::FETCH_ASSOC); if(!$g) return false;
+    $secs=$minutes*60;
+    if(is_highlight($g)){ $until=date('Y-m-d H:i:s',strtotime($g['highlight_until'])+$secs); db()->prepare("UPDATE groups_whats SET highlight_until=?, expired_at=NULL WHERE id=?")->execute([$until,$groupId]); }
+    elseif(!empty($g['highlight_until']) && strtotime($g['highlight_until'])<=time()){ $until=date('Y-m-d H:i:s',time()+$secs); db()->prepare("UPDATE groups_whats SET highlight_until=?, highlight_warned_at=NULL, highlight_expired_notified_at=NULL, expired_at=NULL WHERE id=?")->execute([$until,$groupId]); }
+    else { $base=free_expires_ts($g); $base=($base!==null && $base>time())?$base:time(); // expirado: saldo vira destaque a partir de agora
+        if($base<=time()){ $until=date('Y-m-d H:i:s',time()+$secs); db()->prepare("UPDATE groups_whats SET highlight_until=?, expired_at=NULL WHERE id=?")->execute([$until,$groupId]); }
+        else { $until=date('Y-m-d H:i:s',$base+$secs); db()->prepare("UPDATE groups_whats SET highlight_until=?, expired_at=NULL WHERE id=?")->execute([$until,$groupId]); } }
+    db()->prepare("UPDATE users SET affiliate_balance_minutes=affiliate_balance_minutes-? WHERE id=?")->execute([$minutes,$uid]); return true;
 }
 // ---------- Pedido nº 32: carrossel de BANNERS na inicial + gestao no admin ----------
 // Banners do PROPRIO dono (avisos e anuncios dele): retangulares, largos e

@@ -8,6 +8,10 @@ require __DIR__ . '/lib.php';
 security_headers(); // pedido nº 35: cabecalhos de seguranca em toda pagina
 $c = cfg();
 $p = $_GET['p'] ?? 'home';
+// Pedido nº 125: convite de afiliado — guarda o codigo da URL (?ref=) na
+// sessao e num cookie de 30 dias, pra valer no cadastro da conta mesmo
+// se a pessoa sair e voltar antes de criar a conta.
+if (!empty($_GET['ref'])) { $_SESSION['aff_ref'] = trim((string)$_GET['ref']); setcookie('achegrupo_ref', trim((string)$_GET['ref']), ['expires'=>time()+30*86400,'path'=>'/','samesite'=>'Lax','secure'=>(!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS']!=='off'),'httponly'=>false]); }
 fix_adult_false_positive_113(); // pedido nº 113: libera falso positivo de adulto (roda 1 vez)
 expire_highlights();
 shopee_apply_link_78(); // pedido nº 78: uma unica vez, semeia o link de aplicativo oficial e liga a estrategia do nº 77
@@ -58,7 +62,7 @@ function layout(string $title, string $body, array $seo = []): void {
     $canonical = $seo['canonical'] ?? site_base() . '/';
     $robots = $seo['robots'] ?? 'index,follow';
     // Pedido n 100 (SEO): TODAS as telas internas/conta/erro/expirado sao noindex.
-    if (in_array($title, ['Meu painel','Admin','Sua conta','Divulgar meu grupo','Divulgar meu grupo — etapa 2','Pagamento','Erro','Acesso negado','Entrar — AcheGrupo','Criar conta — AcheGrupo','Esqueci minha senha — AcheGrupo','Redefinir senha — AcheGrupo','Definir senha — AcheGrupo','Definir a senha da conta — AcheGrupo'], true)) $robots = 'noindex,nofollow';
+    if (in_array($title, ['Meu painel','Admin','Sua conta','Compartilhe e ganhe','Divulgar meu grupo','Divulgar meu grupo — etapa 2','Pagamento','Erro','Acesso negado','Entrar — AcheGrupo','Criar conta — AcheGrupo','Esqueci minha senha — AcheGrupo','Redefinir senha — AcheGrupo','Definir senha — AcheGrupo','Definir a senha da conta — AcheGrupo'], true)) $robots = 'noindex,nofollow';
     $isNoindex = str_starts_with($robots, 'noindex');
     // Pedido nº 50: logo certa em todo lugar. Sem imagem propria da pagina,
     // o compartilhamento usa a logo oficial EMPILHADA (cartao 1200x630) —
@@ -534,8 +538,12 @@ if ($p === 'entrar-conta') {
             try {
                 db()->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,?)")
                     ->execute([trim($_POST['name']), trim($_POST['email']), $hash, $isAdmin]);
+                $newUid125b = (int)db()->lastInsertId();
+                $refCode125b = trim((string)($_SESSION['aff_ref'] ?? ($_COOKIE['achegrupo_ref'] ?? '')));
+                $refUser125b = $refCode125b !== '' ? affiliate_user_by_code($refCode125b) : null;
+                if ($refUser125b) affiliate_register_referral((int)$refUser125b['id'], $newUid125b, $refCode125b);
                 session_regenerate_id(true); // pedido nº 35: sessao nova no cadastro
-                $_SESSION['uid'] = (int)db()->lastInsertId();
+                $_SESSION['uid'] = $newUid125b;
                 user_remember_issue(); // pedido nº 118: conta nova ja nasce 'manter conectado' (30 dias)
                 header('Location: ' . $destAfterLogin); exit;
             } catch (Throwable $e) { $err = 'Este e-mail já tem conta. Faça login.'; }
@@ -688,7 +696,7 @@ if ($p === 'definir-senha-codigo') {
 }
 if ($p === 'sair') { user_remember_revoke_current(); admin_remember_revoke_current(); session_destroy(); header('Location: ?p=home'); exit; } // nº 118: Sair revoga o 'manter conectado' do cliente deste aparelho na hora
 
-if($p==='criar-conta'){$err='';if($_SERVER['REQUEST_METHOD']==='POST'){$hash=password_hash($_POST['password']??'',PASSWORD_DEFAULT);$isAdmin=mb_strtolower(trim($_POST['email']??''))===mb_strtolower(admin_email())?1:0;try{db()->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,?)")->execute([trim($_POST['name']??''),trim($_POST['email']??''),$hash,$isAdmin]);session_regenerate_id(true);$_SESSION['uid']=(int)db()->lastInsertId();user_remember_issue();header('Location: ?p=painel');exit;}catch(Throwable $e){$err='Este e-mail já tem conta. Faça login.';}}layout('Criar conta — AcheGrupo','<section class="box auth-box"><img class="auth-logo" src="' . e(site_base()) . '/assets/logo-achegrupo-empilhada.webp?v=50" alt="AcheGrupo" width="900" height="587"><h1>Criar conta grátis</h1>'.($err?'<p class="err">'.e($err).'</p>':'').'<form method="post"><label>Seu nome<input name="name" required placeholder="Seu nome" autocomplete="name"></label><label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha<input name="password" type="password" required placeholder="Senha" autocomplete="new-password"></label><button class="btn big">Criar conta</button></form><p class="meta auth-alt">Já tem conta? <a href="?p=entrar-conta">Entrar</a></p></section>');exit;}// ---------- Cadastro de grupo em 2 etapas + banner obrigatorio + antifraude ----------
+if($p==='criar-conta'){$err='';$refCode125=trim((string)($_SESSION['aff_ref']??($_COOKIE['achegrupo_ref']??($_GET['ref']??''))));$refUser125=$refCode125!==''?affiliate_user_by_code($refCode125):null;if($_SERVER['REQUEST_METHOD']==='POST'){$hash=password_hash($_POST['password']??'',PASSWORD_DEFAULT);$isAdmin=mb_strtolower(trim($_POST['email']??''))===mb_strtolower(admin_email())?1:0;try{db()->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,?)")->execute([trim($_POST['name']??''),trim($_POST['email']??''),$hash,$isAdmin]);$newUid125=(int)db()->lastInsertId();if($refUser125) affiliate_register_referral((int)$refUser125['id'],$newUid125,$refCode125);session_regenerate_id(true);$_SESSION['uid']=$newUid125;user_remember_issue();header('Location: ?p=painel');exit;}catch(Throwable $e){$err='Este e-mail já tem conta. Faça login.';}}layout('Criar conta — AcheGrupo','<section class="box auth-box"><img class="auth-logo" src="' . e(site_base()) . '/assets/logo-achegrupo-empilhada.webp?v=50" alt="AcheGrupo" width="900" height="587"><h1>Criar conta grátis</h1>'.($refUser125?'<p class="ok"><strong>Você entrou pelo convite de um afiliado!</strong> Ao publicar seu primeiro grupo, você ganha <strong>+'.affiliate_bonus_hours().' horas</strong> no primeiro anúncio grátis — sem pagar nada.</p>':'').($err?'<p class="err">'.e($err).'</p>':'').'<form method="post"><label>Seu nome<input name="name" required placeholder="Seu nome" autocomplete="name"></label><label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha<input name="password" type="password" required placeholder="Senha" autocomplete="new-password"></label><button class="btn big">Criar conta</button></form><p class="meta auth-alt">Já tem conta? <a href="?p=entrar-conta">Entrar</a></p></section>');exit;}// ---------- Cadastro de grupo em 2 etapas + banner obrigatorio + antifraude ----------
 if ($p === 'cadastrar-grupo') {
     $u = current_user();
     if (!$u) { header('Location: ?p=entrar-conta'); exit; }
@@ -778,6 +786,8 @@ if ($p === 'cadastrar-grupo') {
                 if ($status === 'approved') {
                     // Pedido nº 10: registra o uso do dia gratis com a data de hoje (carencia de 7 dias pro mesmo grupo).
                     register_free_use($g, (int)$u['id'], (string)$u['email'], $newGroupId);
+                    // Pedido nº 125: primeiro grupo do convidado = premio pro afiliado + bonus +6h neste grupo.
+                    affiliate_on_first_group((int)$u['id'], $newGroupId);
                     notify_email($u['email'], 'Seu grupo já está no ar no AcheGrupo',
                         "Olá, {$u['name']}!\n\nSeu grupo \"{$g['name']}\" já está no ar no AcheGrupo, grátis por 1 dia (24 horas, até " . date('d/m/Y H:i', time() + 86400) . "). Depois ele sai do ar sozinho. " . plan_benefits_text() . "Pra manter por mais dias, pague um plano de destaque no seu painel (" . expiry_plans_text() . ").\nVeja em " . (cfg()['site_url'] ?? 'https://achegrupo.store') . "\n");
                     unset($_SESSION['reg']);
@@ -995,6 +1005,48 @@ if ($p === 'editar-grupo' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Location: ?p=painel'); exit;
 }
 
+// ---------- Pedido nº 125: pagina COMPARTILHE E GANHE (mockup v3) ----------
+// Icones grandes, blocos uniformes: saldo, Como funciona (valor SEMPRE
+// configurado, nunca fixo), Seu link (copiar/compartilhar), Seus resultados
+// e o aviso do bonus do convidado (+6h) e do teto (48h/mes).
+if ($p === 'usar-saldo-afiliado' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $u = current_user(); if (!$u) { header('Location: ?p=entrar-conta'); exit; }
+    $gid125 = (int)($_POST['group_id'] ?? 0); $mins125 = (int)($_POST['minutes'] ?? 0);
+    $bal125 = affiliate_balance_minutes((int)$u['id']);
+    if ($mins125 <= 0) $mins125 = $bal125;
+    if ($mins125 > $bal125) $mins125 = $bal125;
+    if ($gid125 > 0 && $mins125 > 0 && affiliate_use_balance((int)$u['id'], $gid125, $mins125)) {
+        $_SESSION['painel_flash'] = 'Saldo usado: ' . affiliate_fmt_minutes($mins125) . ' de destaque aplicados no seu grupo. Novo saldo: ' . affiliate_fmt_minutes(affiliate_balance_minutes((int)$u['id'])) . '.';
+    } else { $_SESSION['painel_err'] = 'Não foi possível usar o saldo: confira o grupo e se você tem saldo suficiente.'; }
+    header('Location: ?p=painel'); exit;
+}
+if ($p === 'compartilhar') {
+    $u = current_user(); if (!$u) { header('Location: ?p=entrar-conta'); exit; }
+    $bal125 = affiliate_balance_minutes((int)$u['id']); $stats125 = affiliate_stats((int)$u['id']); $reward125 = affiliate_reward_minutes();
+    $link125 = affiliate_link_for_user((int)$u['id']);
+    $myG125 = []; $stG125 = db()->prepare("SELECT id,name FROM groups_whats WHERE user_id=? AND status='approved' ORDER BY created_at DESC"); $stG125->execute([(int)$u['id']]); $myG125 = $stG125->fetchAll(PDO::FETCH_ASSOC);
+    $useForm125 = '';
+    if ($bal125 > 0 && $myG125) {
+        $opts125=''; foreach($myG125 as $mg125) $opts125.='<option value="'.(int)$mg125['id'].'">'.e((string)$mg125['name']).'</option>';
+        $useForm125 = '<form method="post" action="?p=usar-saldo-afiliado" class="cg125-use"><label>Grupo<select name="group_id">'.$opts125.'</select></label><label>Minutos (vazio = tudo)<input type="number" name="minutes" min="1" max="'.$bal125.'" placeholder="'. $bal125 .'"></label><button class="cg125-btn" type="submit">Usar meu saldo</button></form>';
+    } elseif ($bal125 > 0) { $useForm125 = '<p class="meta" style="text-align:center">Você tem saldo guardado. Publique um grupo para usar o saldo nele.</p>'; }
+    else { $useForm125 = '<a class="cg125-btn cg125-btn-a" href="?p=painel">Usar meu saldo <span>&rsaquo;</span></a>'; }
+    $wa125 = 'https://wa.me/?text=' . urlencode('Divulgue seu grupo de WhatsApp grátis no AcheGrupo e ganhe +6 horas no primeiro anúncio: ' . $link125);
+    $style125 = '<style>.cg125{max-width:520px;margin:0 auto}.cg125-hero{text-align:center;padding:10px 6px 18px}.cg125-hero h1{font-size:2rem;line-height:1.12;margin:0 0 8px;color:#12211a}.cg125-hero h1 em{font-style:normal;color:#12a150}.cg125-hero p{color:#5b6b62;margin:0;line-height:1.5}.cg125-ic{width:84px;height:84px;border-radius:50%;background:#e2f7e9;color:#12a150;display:grid;place-items:center;margin:0 auto 12px}.cg125-ic .ic{width:44px;height:44px}.cg125-saldo{background:linear-gradient(135deg,#12a150,#0a7a42);color:#fff;border-radius:20px;padding:22px;margin:0 0 16px;box-shadow:0 8px 22px rgba(18,161,80,.28)}.cg125-saldo small{font-size:1rem;opacity:.92}.cg125-saldo strong{display:block;font-size:2.6rem;line-height:1.05;margin:4px 0}.cg125-saldo p{margin:0 0 14px;opacity:.92}.cg125-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;background:#fff;color:#0a7a42;font-weight:800;font-size:1.05rem;padding:15px;border:none;border-radius:13px;cursor:pointer;text-decoration:none;box-sizing:border-box}.cg125-card{background:#fff;border:1px solid #e7ede9;border-radius:18px;padding:20px;margin:0 0 16px;box-shadow:0 3px 12px rgba(6,61,36,.05)}.cg125-card h2{font-size:1.25rem;margin:0 0 16px;border:none;padding:0;display:flex;align-items:center;gap:10px;color:#12211a}.cg125-card h2 .cg125-ic2{width:52px;height:52px;flex:none;border-radius:50%;background:#e2f7e9;color:#12a150;display:grid;place-items:center}.cg125-card h2 .cg125-ic2 .ic{width:27px;height:27px}.cg125-step{display:flex;align-items:center;gap:14px;margin:0 0 16px;font-size:1.02rem;line-height:1.4}.cg125-step:last-child{margin-bottom:0}.cg125-num{flex:none;width:46px;height:46px;border-radius:50%;background:#12a150;color:#fff;font-weight:900;font-size:1.25rem;display:grid;place-items:center}.cg125-step strong{color:#12a150}.cg125-linkbox{display:flex;align-items:center;gap:8px;background:#f4faf6;border:1.5px solid #d7f2df;border-radius:12px;padding:12px 14px;overflow:hidden}.cg125-linkbox span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:#24352b}.cg125-actions{display:flex;gap:10px;margin-top:14px}.cg125-actions button,.cg125-actions a{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:800;font-size:1rem;padding:14px 8px;border-radius:12px;cursor:pointer;text-decoration:none}.cg125-copy{background:#fff;color:#0a7a42;border:2px solid #12a150}.cg125-share{background:#12a150;color:#fff!important;border:2px solid #12a150}.cg125-results{display:flex;text-align:center}.cg125-result{flex:1}.cg125-result+.cg125-result{border-left:1px solid #edf1ee}.cg125-result strong{display:block;font-size:1.9rem;color:#12211a;line-height:1.1}.cg125-result span{color:#5b6b62;font-size:.92rem;line-height:1.3;display:block}.cg125-note{background:#eafaf0;border:1px solid #cdeed8;border-radius:16px;padding:16px 18px;line-height:1.55;color:#24352b;margin:0 0 16px}.cg125-note strong{color:#0a7a42}.cg125-use{display:grid;gap:10px;margin-top:14px}.cg125-use label{font-weight:700;display:grid;gap:5px;color:#fff}.cg125-use select,.cg125-use input{padding:12px;border-radius:11px;border:none;font:inherit;width:100%;box-sizing:border-box}.cg125-use .cg125-btn{margin-top:2px}</style>';
+    $body125 = $style125 . '<div class="cg125"><div class="cg125-hero"><span class="cg125-ic">' . icon_svg('users') . '</span><h1>Compartilhe e<br><em>ganhe destaque</em></h1><p>Convide quem tem grupo e ganhe<br>tempo de destaque grátis</p></div>'
+        . '<div class="cg125-saldo"><small>Seu saldo de destaque</small><strong>' . e(affiliate_fmt_minutes($bal125)) . '</strong><p>guardados pra usar quando quiser</p>' . $useForm125 . '</div>'
+        . '<div class="cg125-card"><h2><span class="cg125-ic2">' . icon_svg('check-circle') . '</span>Como funciona</h2>'
+        . '<div class="cg125-step"><span class="cg125-num">1</span><span>Você compartilha seu link</span></div>'
+        . '<div class="cg125-step"><span class="cg125-num">2</span><span>A pessoa publica o primeiro grupo dela</span></div>'
+        . '<div class="cg125-step"><span class="cg125-num">3</span><span>Você ganha <strong>' . (int)$reward125 . ' minutos de destaque</strong></span></div></div>'
+        . '<div class="cg125-card"><h2><span class="cg125-ic2">' . icon_svg('message') . '</span>Seu link de convite</h2><div class="cg125-linkbox"><span id="cg125Link">' . e($link125) . '</span></div><div class="cg125-actions"><button type="button" class="cg125-copy" id="cg125Copy">Copiar link</button><a class="cg125-share" href="' . e($wa125) . '" target="_blank" rel="noopener">Compartilhar</a></div><p class="meta" id="cg125Copied" style="display:none;margin-top:10px">Link copiado!</p></div>'
+        . '<div class="cg125-card"><h2><span class="cg125-ic2">' . icon_svg('trophy') . '</span>Seus resultados</h2><div class="cg125-results"><div class="cg125-result"><strong>' . (int)$stats125['published'] . '</strong><span>convites que<br>renderam</span></div><div class="cg125-result"><strong>' . e(affiliate_fmt_minutes((int)$stats125['earned_total'])) . '</strong><span>ganhas<br>no total</span></div></div><p class="meta" style="text-align:center;margin-top:12px">' . (int)$stats125['invited'] . ' pessoa(s) entraram pelo seu link · ' . e(affiliate_fmt_minutes(affiliate_month_earned((int)$u['id']))) . ' ganhas neste mês</p></div>'
+        . '<div class="cg125-note">Quem entra pelo seu link ganha <strong>+' . affiliate_bonus_hours() . ' horas</strong> no primeiro anúncio grátis. Limite de <strong>48h por mês</strong> em prêmios. O convidado não paga nada.</div>'
+        . '<p style="text-align:center"><a href="?p=painel">Voltar ao Meu Painel</a></p></div>'
+        . '<script>(function(){var b=document.getElementById("cg125Copy"),l=document.getElementById("cg125Link"),ok=document.getElementById("cg125Copied");if(!b||!l)return;b.addEventListener("click",function(){var t=l.textContent.trim();function done(){if(ok)ok.style.display="block";b.textContent="Copiado!";}if(navigator.share && false){} if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done).catch(function(){fallback();});}else fallback();function fallback(){var ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand("copy");done();}catch(e){}ta.remove();}});})();</script>';
+    layout('Compartilhe e ganhe', $body125, ['robots'=>'noindex,follow']); exit;
+}
+
 if ($p === 'painel') {
     $u = current_user();
     if (!$u) { header('Location: ?p=entrar-conta'); exit; }
@@ -1023,6 +1075,8 @@ if ($p === 'painel') {
     $publishedCount = 0; $totalClicks = 0;
     foreach ($rows as $gr) { if (($gr['status'] ?? '') === 'approved') $publishedCount++; $totalClicks += (int)($gr['clicks'] ?? 0); }
     $h .= '<div class="mp-summary"><div class="mp-stat"><span class="mp-stat-ic">' . icon_svg('users') . '</span><div><strong>' . $publishedCount . '</strong><span>grupos<br>publicados</span></div></div><div class="mp-divider"></div><div class="mp-stat"><span class="mp-stat-ic">' . icon_svg('zap') . '</span><div><strong>' . number_format($totalClicks, 0, ',', '.') . '</strong><span>cliques<br>no total</span></div></div></div>';
+    // Pedido nº 125: saldo de afiliado acumulado, visivel no Meu Painel.
+    $h .= '<div class="mp-summary" style="background:linear-gradient(120deg,#e2f7e9,#d9f5e3)"><div class="mp-stat"><span class="mp-stat-ic">' . icon_svg('clock') . '</span><div><strong>' . e(affiliate_fmt_minutes(affiliate_balance_minutes((int)$u['id']))) . '</strong><span>saldo Compartilhe<br>e ganhe</span></div></div><div class="mp-divider"></div><div class="mp-stat"><div><a class="mp-btn mp-btn-primary" href="?p=compartilhar">Compartilhar e ganhar</a><p class="meta" style="margin:6px 0 0">Ganhe ' . (int)affiliate_reward_minutes() . ' min por convidado que publicar o primeiro grupo</p></div></div></div>';
     $down = array_filter($rows, fn($g) => ($g['link_status'] ?? '') === 'broken');
     if ($down) {
         $h .= '<div class="alert-link-down"><strong>' . icon_svg('alert') . ' Link quebrado:</strong> ' . count($down) . ' grupo(s) seu(s) está(ão) com o link de convite não funcionando e saiu(íram) das listas: '
@@ -1092,7 +1146,9 @@ if ($p === 'painel') {
         $primary = '';
         if ($isPremium) $primary = '<a class="mp-btn mp-btn-primary" href="#planos-' . (int)$g['id'] . '">' . icon_svg('refresh') . ' Prolongar</a>';
         elseif ($isExpired) $primary = '<a class="mp-btn mp-btn-primary" href="#planos-' . (int)$g['id'] . '">' . icon_svg('star') . ' Fazer upgrade</a>';
-        elseif ($isOnAir) $primary = '<a class="mp-btn mp-btn-primary" href="#planos-' . (int)$g['id'] . '">' . icon_svg('star') . ' Destacar meu grupo</a>';
+        elseif ($isOnAir) $primary = '<a class="mp-btn mp-btn-primary" href="#planos-' . (int)$g['id'] . '">' . icon_svg('star') . ' DESTACAR</a>';
+        // Pedido nº 125: grupo ativo ganha tambem o botao COMPARTILHAR E GANHAR.
+        if ($isOnAir) $primary .= '<a class="mp-btn" style="background:#e2f7e9;color:#0a7a42!important" href="?p=compartilhar">' . icon_svg('users') . ' COMPARTILHAR E GANHAR</a>';
         $catOpts = '';
         foreach (categories() as $ct) $catOpts .= '<option value="' . e($ct) . '"' . ($ct === $g['category'] ? ' selected' : '') . '>' . e($ct) . '</option>';
         $editHtml = '<details class="mp-edit"><summary class="mp-btn mp-btn-ghost mp-btn-small">' . ' Editar</summary><form class="mp-edit-form" method="post" action="?p=editar-grupo"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><label>Nome do grupo<input name="name" required value="' . e($g['name']) . '"></label><label>Categoria<select name="category">' . $catOpts . '</select></label><label>Descrição<textarea name="description" rows="3">' . e((string)($g['description'] ?? '')) . '</textarea></label><label>Regras<input name="rules" value="' . e((string)($g['rules'] ?? '')) . '" placeholder="Regras separadas por ;"></label><button class="mp-btn mp-btn-primary" type="submit">Salvar alterações</button></form></details>';
@@ -1641,6 +1697,13 @@ if ($p === 'admin') {
         }
     }
     if (($_GET['free_cooldown'] ?? '') === 'ok') $freeCooldownMsg = '<p class="ok">Intervalo salvo! O site já está usando o novo intervalo no cálculo e na caixinha do mesmo link.</p>';
+    // Pedido nº 125: salvar os minutos do premio de afiliado.
+    $affMsg125 = '';
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_affiliate_reward'])) {
+        if (!admin_csrf_ok()) { $affMsg125 = '<p class="err">Sessão vencida (CSRF). Nada foi salvo.</p>'; }
+        else { $m125 = (int)($_POST['affiliate_reward_minutes'] ?? 0); if ($m125 < 1 || $m125 > 1440) { $affMsg125 = '<p class="err">Minutos inválidos: use de 1 a 1440. Nada foi salvo.</p>'; } else { setting_set('affiliate_reward_minutes', (string)$m125); header('Location: ?p=admin&aba=afiliados&aff=ok'); exit; } }
+    }
+    if (($_GET['aff'] ?? '') === 'ok') $affMsg125 = '<p class="ok">Prêmio salvo! A página Compartilhe e ganhe já mostra o novo valor.</p>';
     // Pedido nº 25: salvar os planos configuraveis (preco, duracao, ativo).
     $planMsg = '';
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_plans']) && !admin_csrf_ok()) {
@@ -1772,6 +1835,7 @@ if ($p === 'admin') {
                     try { db()->prepare("UPDATE groups_whats SET status='approved', block_reason='', review_note='' WHERE id=?")->execute([$gidA]); }
                     catch (Throwable $e) { db()->prepare("UPDATE groups_whats SET status='approved', block_reason='' WHERE id=?")->execute([$gidA]); }
                 }
+                affiliate_on_first_group((int)($gA['user_id'] ?? 0), $gidA); // nº 125: aprovacao manual tambem rende o premio
             }
             elseif ($actA === 'clear_review') {
                 // Pedido nº 103: revisao feita, grupo segue publicado, so a marcacao sai.
@@ -1815,7 +1879,7 @@ if ($p === 'admin') {
     // ===== Pedido nº 45: AREA ADMINISTRATIVA COMPLETA, em ABAS =====
     // Pedido nº 76: reorganizada nas 4 areas SaaS (mapa do nº 75, §7).
 $abaAdmin = (string)($_GET['aba'] ?? 'visao');
-    $validAbas76 = ['visao','analises','clientes','grupos','categorias','denuncias','antifraude','planos','banners','pagamentos','email','shopee','gerais','integracoes','administradores','seguranca'];
+    $validAbas76 = ['visao','analises','clientes','grupos','categorias','denuncias','antifraude','planos','banners','pagamentos','email','shopee','gerais','integracoes','administradores','seguranca','afiliados'];
     if (!in_array($abaAdmin, $validAbas76, true)) $abaAdmin = 'visao';
     $nowStr = date('Y-m-d H:i:s');
     // Pedido nº 76 (G7): COUNT real (sem LIMIT) e consultas SO da area aberta.
@@ -1893,7 +1957,7 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
     $areas76 = [
         ['Visão Geral', [['visao','Visão Geral'],['analises','Análises']]],
         ['Operação', [['grupos','Grupos'],['clientes','Clientes'],['categorias','Categorias'],['denuncias','Denúncias' . ($reportsOpenCount ? ' (' . $reportsOpenCount . ')' : '')],['antifraude','Antifraude' . (($blockedCount+$pendingCount) ? ' (' . ($blockedCount+$pendingCount) . ')' : '')]]],
-        ['Comercial', [['planos','Planos'],['banners','Banners'],['pagamentos','Pagamentos'],['shopee','Shopee']]],
+        ['Comercial', [['planos','Planos'],['banners','Banners'],['pagamentos','Pagamentos'],['shopee','Shopee'],['afiliados','Afiliados']]],
         ['Configurações', [['email','E-mail'],['gerais','Gerais'],['integracoes','Integrações'],['administradores','Administradores'],['seguranca','Segurança']]],
     ];
     // Pedido nº 79: visual do admin igual à referência do dono (estrutura do nº 76 fica).
@@ -2197,6 +2261,19 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
             . '<div class="stat-cards"><div class="stat-card"><strong>' . $cntShopee . '</strong><span>Shopee — 1º clique (abre o app)</span></div>'
             . '<div class="stat-card"><strong>' . $cntGrupo . '</strong><span>Grupo — 2º clique (vai pro convite)</span></div></div>'
             . '<p class="meta">Os mesmos cliques aparecem separados na aba Análises, em &ldquo;Origem dos cliques&rdquo;. Estado agora: <strong>' . (shopee_strategy_active() ? 'ATIVA (ligada, link de aplicativo preenchido, cookie de ' . (int)shopee_cookie_hours() . 'h)' : 'DESLIGADA (Entrar vai direto pro grupo)') . '</strong>.</p>';
+    } elseif ($abaAdmin === 'afiliados') {
+        // Pedido nº 125: configuracao do premio + lista de afiliados.
+        $affRows125 = [];
+        try { $affRows125 = db()->query("SELECT u.id, u.name, u.email, COALESCE(u.affiliate_balance_minutes,0) bal, COUNT(r.id) invited, COALESCE(SUM(CASE WHEN r.status='rewarded' THEN 1 ELSE 0 END),0) published, COALESCE(SUM(r.reward_minutes),0) earned FROM users u LEFT JOIN referrals125 r ON r.referrer_user_id=u.id GROUP BY u.id HAVING invited>0 OR bal>0 ORDER BY bal DESC, published DESC, invited DESC")->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { $affRows125 = []; }
+        $totInv125 = 0; $totPub125 = 0; try { $totInv125 = (int)db()->query("SELECT COUNT(*) FROM referrals125")->fetchColumn(); $totPub125 = (int)db()->query("SELECT COUNT(*) FROM referrals125 WHERE status='rewarded'")->fetchColumn(); } catch (Throwable $e) {}
+        $h .= '<h2>Afiliados — Compartilhe e ganhe</h2>' . $affMsg125
+            . '<p class="meta">Prêmio por convidado que publicar o primeiro grupo. O convidado não paga nada e ganha +' . affiliate_bonus_hours() . 'h no primeiro anúncio grátis. Teto de 48h/mês por afiliado. O texto da página do cliente usa sempre o valor configurado aqui — nunca um valor fixo.</p>'
+            . '<form method="post" action="?p=admin&aba=afiliados">' . $csrfField . '<p><label>Minutos de destaque por convite que publicar o primeiro grupo<br><input type="number" name="affiliate_reward_minutes" min="1" max="1440" step="1" required style="width:140px" value="' . (int)affiliate_reward_minutes() . '"></label> <span class="meta">Padrão: 20 minutos.</span></p><p><button class="btn" type="submit" name="save_affiliate_reward" value="1">Salvar minutos do prêmio</button></p></form>'
+            . '<div class="stat-cards"><div class="stat-card"><strong>' . $totInv125 . '</strong><span>Pessoas que entraram por convite</span></div><div class="stat-card"><strong>' . $totPub125 . '</strong><span>Convites que renderam prêmio (publicaram o 1º grupo)</span></div></div>'
+            . '<h2>Cada afiliado: saldo e pessoas que trouxe</h2><div class="admin-wrap"><table class="admin-table"><tr><th>Afiliado</th><th>E-mail</th><th>Saldo (minutos)</th><th>Saldo</th><th>Pessoas que trouxe</th><th>Publicaram o 1º grupo</th><th>Total ganho</th></tr>';
+        foreach ($affRows125 as $ar125) $h .= '<tr><td><strong>' . e((string)$ar125['name']) . '</strong></td><td>' . e((string)$ar125['email']) . '</td><td><strong>' . (int)$ar125['bal'] . '</strong></td><td>' . e(affiliate_fmt_minutes((int)$ar125['bal'])) . '</td><td>' . (int)$ar125['invited'] . '</td><td>' . (int)$ar125['published'] . '</td><td>' . e(affiliate_fmt_minutes((int)$ar125['earned'])) . '</td></tr>';
+        if (!$affRows125) $h .= '<tr><td colspan="7">Nenhum afiliado com convite ou saldo ainda. Quando alguém trouxer uma pessoa, ela aparece aqui.</td></tr>';
+        $h .= '</table></div>';
     } elseif ($abaAdmin === 'banners') {
         $h .= '<h2>Banners da página inicial (carrossel)</h2>'
             . '<p class="meta">Os banners aparecem num carrossel retangular (largo e baixo) logo abaixo do cabeçalho da página inicial, acima do título e da busca, antes das categorias e dos grupos. Ele passa sozinho e a pessoa também passa com o dedo. Use pros seus avisos e anúncios: o link é opcional (só preencher quando o banner for um anúncio). Salvou aqui, muda na inicial na hora.</p>'
