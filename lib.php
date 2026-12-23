@@ -1714,17 +1714,14 @@ function antifraud(array $g): array {
         foreach (['menor','criança','crianca','adolescente','infantil','pedofil','novinha','novinho','lolita','teen'] as $w) {
             if (str_contains($text, $w)) return ['block', 'Conteúdo com qualquer referência a menor de idade não é permitido.'];
         }
-        // Nome/descricao do grupo adulto nao podem ser explicitos: no site
-        // so aparecem nome, descricao e link (foto/banner nunca exibidos).
+        // Nome/descricao do grupo adulto nao podem ser explicitos.
         foreach (['pornô','porno','xvideos','sexo explícito','sexo explicito','vídeo de sexo','video de sexo','nudes à venda','nudes a venda'] as $w) {
             if (str_contains($text, $w)) return ['block', 'Nome e descrição do grupo +18 não podem ser explícitos. Descreva o tema do grupo sem detalhe explícito.'];
         }
         // Imagem de grupo +18 passa pela moderacao do cadastro (upload
         // validado, tipo/dimensao conferidos em process_image_upload) e,
-        // aprovada ou nao, NUNCA e exibida no site: a exibicao publica usa
-        // public_photo()/adult_placeholder() e ignora foto e banner +18.
-        // Foto remota (buscada do link de convite) e descartada no cadastro
-        // de grupo +18 (ver index.php, etapa 2).
+        // desde o pedido nº 99, E exibida na area Adulto (cartao e pagina
+        // do grupo, via public_photo()), atras da confirmacao de maioridade.
     }
     // 5) Qualidade minima anti-spam
     if (mb_strlen(trim($g['description'])) < 20) return ['block', 'Descrição muito curta: conte as regras do grupo (mínimo 20 caracteres).'];
@@ -2015,9 +2012,8 @@ function seed_garimpados2(): array {
 // source='garimpado' (so interno, pedido nº 21) e FIXOS (garimpado_fixed_
 // until, pedido nº 37), igual as levas 1 e 2. Valem todas as regras do
 // pedido nº 49: so aparecem dentro da area Adulto, atras da confirmacao de
-// maioridade, fora da home/destaques/busca geral/sitemap, e a foto NUNCA e
-// exibida (public_photo devolve o selo neutro 18+); a foto gravada e so a
-// do convite/origem, como registro. Descricoes nao explicitas, sem nenhuma
+// maioridade, fora da home/destaques/busca geral/sitemap, e, desde o pedido nº 99,
+// a foto E exibida dentro da area Adulto (public_photo devolve a foto real). Descricoes nao explicitas, sem nenhuma
 // referencia a menor de idade. Na insercao, cada convite e REVALIDADO com
 // probe_invite: revogado/quebrado fica de fora; duplicado nunca entra.
 function garimpados3_data(): array {
@@ -2153,15 +2149,16 @@ function current_user(): ?array {
     if ($u && !empty($u['banned'])) return null;
     return $u;
 }
-// Pedido nº 49 (item 3): NADA EXPLICITO NO SITE — foto e banner de grupo
-// +18 NUNCA sao exibidos (nem no cartao, nem na pagina do grupo, nem no
-// Open Graph). Grupo adulto aparece so com nome, descricao e link, com
-// este selo neutro 18+ no lugar de qualquer imagem do cadastro.
+// Pedido nº 49 (item 3) — SUPERADO pelo pedido nº 99: foto e banner de
+// grupo +18 nao eram exibidos. Pedido nº 99 (dono): MOSTRAR as imagens
+// dos grupos +18. A foto real do cadastro agora e exibida no cartao e na
+// pagina do grupo, como nos demais grupos — sempre dentro da area
+// Adulto, atras da confirmacao de maioridade (portao do nº 49 segue).
+// adult_placeholder() fica so como reserva, sem uso na exibicao publica.
 function adult_placeholder(): string {
     return 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#3a3f4a"/><text x="48" y="60" font-size="26" font-weight="bold" text-anchor="middle" fill="#fff" font-family="sans-serif">18+</text></svg>');
 }
 function public_photo(array $g): string {
-    if (!empty($g['is_adult'])) return adult_placeholder();
     return (string)($g['photo_url'] ?? '');
 }
 // Pedido nº 49 (item 5): denuncia citando MENOR dispara remocao imediata.

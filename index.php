@@ -139,7 +139,7 @@ if ($p === 'home') {
         // lista nem grupo adulto.
         layout('Adulto 18+', '<section class="box"><h1>Área Adulto 18+</h1>'
             . '<p><strong>Você tem 18 anos ou mais?</strong></p>'
-            . '<p>Esta área reúne grupos destinados somente a adultos. Nenhuma imagem de grupo +18 é exibida no AcheGrupo: você verá apenas nome, descrição e link de cada grupo.</p>'
+            . '<p>Esta área reúne grupos destinados somente a adultos. Você verá a foto, o nome, a descrição e o link de cada grupo.</p>'
             . '<form method="post" action="?p=maioridade"><button class="btn">Sim, tenho 18 anos ou mais</button></form>'
             . '<p><a class="btn-ghost" href="?p=home">Não tenho 18 anos — voltar</a></p>'
             . '<p class="meta">Ao confirmar, você aceita os <a href="?p=termos">Termos de uso</a>, incluindo as regras da área adulta.</p></section>', ['robots'=>'noindex,follow']);
@@ -186,7 +186,7 @@ if ($p === 'home') {
     };
     if ($cat === 'Adulto 18+') {
         // Pedido nº 49 (item 4): aviso de responsabilidade na area adulta.
-        $search .= '<section class="box"><p><strong>Aviso:</strong> o AcheGrupo é apenas um diretório de links: não administra e não participa dos grupos listados. O conteúdo de cada grupo é responsabilidade exclusiva dos donos e administradores dele. Nenhuma imagem de grupo +18 é exibida aqui. Viu algo errado? Use o botão <strong>Denunciar</strong> na página do grupo. Qualquer suspeita envolvendo menor de idade causa remoção imediata e banimento de quem cadastrou.</p></section>';
+        $search .= '<section class="box"><p><strong>Aviso:</strong> o AcheGrupo é apenas um diretório de links: não administra e não participa dos grupos listados. O conteúdo de cada grupo é responsabilidade exclusiva dos donos e administradores dele. As imagens dos grupos +18 são exibidas nesta área, só para quem confirmou a maioridade. Viu algo errado? Use o botão <strong>Denunciar</strong> na página do grupo. Qualquer suspeita envolvendo menor de idade causa remoção imediata e banimento de quem cadastrou.</p></section>';
     }
     if ($q !== '' || $cat !== '') {
         // Pedido nº 4: na busca e na categoria, pago sempre antes do gratis.
@@ -259,7 +259,8 @@ if ($p === 'grupo') {
     // Pedido nº 20: quem esta PAGANDO aparece como VIP, com selo forte e
     // grande (substitui o selo antigo de Destaque nesta pagina).
     $gold = is_highlight($g) ? vip_badge(true) . ' <span class="badge-verified">' . icon_svg('check') . ' Verificado</span> <span class="meta">Destaque VIP até ' . e(date('d/m/Y', strtotime($g['highlight_until']))) . '</span>' : '';
-    $banner = (!empty($g['is_adult']) || empty($g['banner_url'])) ? '' : '<img class="banner-top" width="1200" height="600" src="' . e($g['banner_url']) . '" alt="Banner do grupo de WhatsApp ' . e($g['name']) . '" fetchpriority=\"high">';
+    // Pedido nº 99: banner de grupo +18 tambem e exibido (antes era oculto).
+    $banner = empty($g['banner_url']) ? '' : '<img class="banner-top" width="1200" height="600" src="' . e($g['banner_url']) . '" alt="Banner do grupo de WhatsApp ' . e($g['name']) . '" fetchpriority=\"high">';
     $place = trim(($g['city'] ?? '') . (($g['city'] ?? '') && ($g['state'] ?? '') ? '/' : '') . ($g['state'] ?? ''));
     // Pedido nº 43: a secao REGRAS aparece SEMPRE, organizada no seu bloco.
     // Com regras cadastradas, lista as do dono; sem regras cadastradas,
@@ -311,7 +312,7 @@ if ($p === 'grupo') {
         . '<input name="reason" required placeholder="Motivo da denúncia"><button class="btn-ghost">Denunciar</button></form>';
     if (!empty($g['is_adult'])) {
         $adultBox = '<div class="detail-section"><h2>Aviso — grupo Adulto 18+</h2>'
-            . '<p>O AcheGrupo é apenas um diretório: <strong>não administra e não participa deste grupo</strong>. O conteúdo do grupo é responsabilidade exclusiva dos donos e administradores dele. Nenhuma imagem deste grupo é exibida no AcheGrupo. Conteúdo envolvendo menor de idade é proibido: qualquer suspeita causa <strong>remoção imediata do grupo e banimento de quem o cadastrou</strong>.</p></div>';
+            . '<p>O AcheGrupo é apenas um diretório: <strong>não administra e não participa deste grupo</strong>. O conteúdo do grupo é responsabilidade exclusiva dos donos e administradores dele. A foto e o banner deste grupo são exibidos nesta página, dentro da área +18. Conteúdo envolvendo menor de idade é proibido: qualquer suspeita causa <strong>remoção imediata do grupo e banimento de quem o cadastrou</strong>.</p></div>';
         $reportForm = '<form method="post" action="?p=denunciar" class="report"><input type="hidden" name="id" value="' . (int)$g['id'] . '">'
             . '<select name="reason" required><option value="">Denunciar este grupo +18…</option>'
             . '<option value="Suspeita envolvendo menor de idade">Suspeita envolvendo menor de idade (remoção imediata)</option>'
@@ -481,7 +482,7 @@ if ($p === 'termos') {
     $termos = '<section class="box seo-text"><h1>Termos de uso do AcheGrupo</h1>'
         . '<h2>1. O que é o AcheGrupo</h2><p>O AcheGrupo é um diretório de links de convite para grupos de WhatsApp. O AcheGrupo não administra e não participa dos grupos listados: cada grupo é responsabilidade exclusiva dos seus donos e administradores.</p>'
         . '<h2>2. Cadastro de grupos</h2><p>Quem cadastra um grupo declara ser responsável por ele e garante que o link é o convite oficial. O grupo cadastrado fica visível grátis por 24 horas, aparecendo nas listas, na busca e na categoria; a permanência e o destaque seguem os planos pagos pelo Mercado Pago, com ativação automática. Casa de aposta, golpe e spam não são permitidos.</p>'
-        . '<h2>3. Área Adulto 18+</h2><p>Grupos da categoria Adulto 18+ ficam somente dentro da área separada Adulto 18+, atrás de confirmação de maioridade ("Você tem 18 anos ou mais?"), e nunca aparecem na página inicial, nos destaques nem nas listas gerais. Nenhuma foto, banner ou outra imagem de grupo +18 é exibida no AcheGrupo: são mostrados apenas nome, descrição (sem conteúdo explícito) e link. É proibido qualquer conteúdo envolvendo menor de idade: qualquer suspeita causa remoção imediata do grupo e banimento permanente de quem o cadastrou, sem aviso prévio. Todo grupo +18 tem botão Denunciar.</p>'
+        . '<h2>3. Área Adulto 18+</h2><p>Grupos da categoria Adulto 18+ ficam somente dentro da área separada Adulto 18+, atrás de confirmação de maioridade ("Você tem 18 anos ou mais?"), e nunca aparecem na página inicial, nos destaques nem nas listas gerais. A foto, o banner e as demais imagens cadastradas de grupo +18 são exibidos dentro da área Adulto 18+, somente após a confirmação de maioridade, junto com nome, descrição (sem conteúdo explícito) e link. É proibido qualquer conteúdo envolvendo menor de idade: qualquer suspeita causa remoção imediata do grupo e banimento permanente de quem o cadastrou, sem aviso prévio. Todo grupo +18 tem botão Denunciar.</p>'
         . '<h2>4. Denúncias e remoção</h2><p>Qualquer visitante pode denunciar um grupo na página dele. O AcheGrupo pode remover grupos e banir contas que violem estes termos, a qualquer momento e sem aviso prévio.</p>'
         . '<h2>5. Responsabilidade</h2><p>Ao entrar em um grupo pelo link, você sai do AcheGrupo e passa a estar sujeito às regras daquele grupo e aos termos do WhatsApp. O AcheGrupo não se responsabiliza por conteúdo, conversas, negociações ou danos ocorridos dentro dos grupos.</p>'
         . '<p><a href="?p=home">Voltar ao início</a></p></section>';
@@ -701,9 +702,8 @@ if ($p === 'cadastrar-grupo') {
             if (mb_strlen($g['description']) < 20) {
                 $msg = '<p class="err">Descrição muito curta: mínimo de 20 caracteres, com o objetivo e as regras do grupo.</p>';
             } else {
-                // Pedido nº 49 (item 3): grupo +18 nao guarda foto remota
-                // buscada do convite; foto/banner +18 nunca sao exibidos.
-                if ($g['category'] === 'Adulto 18+' && !str_starts_with($photoPath, 'uploads/')) $photoPath = '';
+                // Pedido nº 99: grupo +18 guarda a foto (remota ou enviada),
+                // porque foto/banner +18 agora sao exibidos na area Adulto.
                 $g['photo_url'] = $photoPath;
                 [$status, $reason] = antifraud($g);
                 $linkStatus = $status === 'approved' ? ($reg['link_status'] ?? 'unknown') : 'unknown';
