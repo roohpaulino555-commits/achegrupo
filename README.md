@@ -1,5 +1,11 @@
 # AcheGrupo — Diretório de grupos de WhatsApp
 
+## Pedido nº 90 — Título da home com frases digitando
+- Sai o título fixo "Encontre seu grupo de WhatsApp" da home. No lugar, um efeito de digitação no H1 do hero: digita a frase, pausa, apaga e digita a próxima, em ciclo, com cursor verde piscando.
+- Frases do ciclo (na ordem): "Grupo de namoro", "Grupo +18", "Grupo de amizade", "Grupo de figurinhas", "Grupo de futebol", "Grupo de vagas de emprego" e "Grupo de promoções e cupons". A primeira frase já aparece escrita (sem JavaScript o título não fica vazio) e o H1 tem `aria-label` descritivo pra leitores de tela.
+- Respeita `prefers-reduced-motion`: nesse caso não digita/apaga, só troca a frase inteira a cada 2,6s e o cursor não pisca.
+- Nas páginas de categoria o título segue fixo ("Grupos de WhatsApp de <categoria>"), sem animação. CSS do nº 90 em `assets/style.css` (`?v=90`) e embutido no layout; script leve inline junto ao hero, sem dependências.
+
 ## Pedido nº 80 — Painel admin organizado: UM cabeçalho só e nada repetido
 - **Cabeçalho único no admin:** o `layout()` detecta as páginas do admin (título `Admin`) e NÃO empilha mais o cabeçalho público do site, o rodapé nem o menu inferior nelas. No admin vale só o cabeçalho do modelo aprovado (nº 79): logo à esquerda, sininho (denúncias) e círculo de perfil (Segurança) à direita, título "Painel Administrativo", as 4 áreas e as sub-abas da área ativa. Vale também pras telas de acesso ao admin (login, criar/redefinir senha, bloqueado, acesso negado), que antes abriam com o cabeçalho público em cima.
 - **Visão Geral sem repetição:** seletor de período único (a pílula); os indicadores passaram a ser do período escolhido (visitas, cliques, conversão, novos grupos) + grupos no ar e clientes cadastrados; o Resumo financeiro e moderação segue com os totais (recebido MP, destaques ativos, bloqueados, denúncias). Saíram da Visão Geral os blocos que duplicavam outras abas: lista de destaques ativos/vencendo (= Comercial > Planos), últimos pagamentos e receita por dia (= Comercial > Pagamentos) e o gráfico/resumo de período duplicado (= Visão Geral > Análises). Ficam na Visão Geral, uma vez só: indicadores, resumo, atividades recentes e acessos rápidos, com uma linha apontando onde cada detalhe mora.
