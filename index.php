@@ -263,7 +263,7 @@ if ($p === 'grupo') {
     // grande (substitui o selo antigo de Destaque nesta pagina).
     $gold = is_highlight($g) ? vip_badge(true) . ' <span class="badge-verified">' . icon_svg('check') . ' Verificado</span> <span class="meta">Destaque VIP até ' . e(date('d/m/Y', strtotime($g['highlight_until']))) . '</span>' : '';
     // Pedido nº 99: banner de grupo +18 tambem e exibido (antes era oculto).
-    $banner = empty($g['banner_url']) ? '' : '<img class="banner-top" width="1200" height="600" src="' . e($g['banner_url']) . '" alt="Banner do grupo de WhatsApp ' . e($g['name']) . '" fetchpriority=\"high">';
+    $banner = empty($g['photo_url']) && empty($g['banner_url']) ? '' : '<img class="banner-top" width="1200" height="600" src="' . e(!empty($g['photo_url'])?$g['photo_url']:$g['banner_url']) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '" fetchpriority=\"high">';
     $place = trim(($g['city'] ?? '') . (($g['city'] ?? '') && ($g['state'] ?? '') ? '/' : '') . ($g['state'] ?? ''));
     // Pedido nº 43: a secao REGRAS aparece SEMPRE, organizada no seu bloco.
     // Com regras cadastradas, lista as do dono; sem regras cadastradas,
