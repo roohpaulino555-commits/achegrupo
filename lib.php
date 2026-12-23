@@ -883,14 +883,25 @@ function shopee_cookie_hours(): int {
 function shopee_strategy_active(): bool {
     return shopee_passage_enabled() && shopee_app_link() !== '';
 }
+// Pedido nº 93: a marcacao guarda a DATA/HORA do 1o clique (timestamp)
+// dentro do valor do cookie — nao mais um simples '1'. A validade e
+// conferida pela IDADE da marcacao contra o intervalo ATUAL do admin
+// (shopee_cookie_hours): cookie antigo, cookie herdado de um intervalo
+// maior antigo ou cookie no formato velho ('1', sem data) NAO valem —
+// a Shopee reaparece e a marcacao renova. Antes (nº 77/78) bastava o
+// cookie EXISTIR: encurtar o intervalo no admin nao valia pra quem ja
+// tinha a marcacao, e a reexibicao depois do vencimento falhava.
 function shopee_cookie_valid(): bool {
-    return !empty($_COOKIE['achegrupo_shopee']);
+    $ts = (int)($_COOKIE['achegrupo_shopee'] ?? 0);
+    if ($ts <= 0) return false; // sem marcacao ou formato antigo sem data = vencida
+    return (time() - $ts) < shopee_cookie_hours() * 3600;
 }
 function shopee_set_cookie(): void {
-    $exp = time() + shopee_cookie_hours() * 3600;
-    setcookie('achegrupo_shopee', '1', ['expires' => $exp, 'path' => '/', 'samesite' => 'Lax',
+    $now = time();
+    $exp = $now + shopee_cookie_hours() * 3600;
+    setcookie('achegrupo_shopee', (string)$now, ['expires' => $exp, 'path' => '/', 'samesite' => 'Lax',
         'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'), 'httponly' => false]);
-    $_COOKIE['achegrupo_shopee'] = '1';
+    $_COOKIE['achegrupo_shopee'] = (string)$now;
 }
 
 // ---------- Pedido nº 78: link de APLICATIVO oficial pro nº 77 ----------
@@ -2344,7 +2355,7 @@ function paid_first_order(string $then): string {
         . '<a class="card-link" href="' . e(group_url($g)) . '" aria-label="Ver grupo ' . e($g['name']) . '"></a>' . $img
         . '<div class="card-info-box"><div class="card-main"><div class="card-info"><h3>' . e($g['name']) . '</h3>'
         . '<p class="card-summary">' . e(card_summary($g)) . '</p>' . $stats . '</div></div>'
-        . '<a class="btn-join-card' . ($paid ? ' btn-join-vip' : '') . '" href="?p=entrar&id=' . (int)$g['id'] . '&origem=' . urlencode($origin) . '" rel="nofollow">Entrar no grupo</a></div></article>';
+        . '<a class="btn-join-card' . ($paid ? ' btn-join-vip' : '') . '" href="' . e(site_base()) . '/?p=entrar&id=' . (int)$g['id'] . '&origem=' . urlencode($origin) . '" rel="nofollow">Entrar no grupo</a></div></article>';
 }
 
 // Pedido nº 4: estatisticas do painel por plano.
