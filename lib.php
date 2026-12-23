@@ -1080,27 +1080,51 @@ function banner_delete_file(string $path): void {
 function home_banners_html(): string {
     $rows = home_banners(true);
     if (!$rows) return '';
-    $slides = ''; $dots = '';
+    $n = count($rows);
+    $real = []; $dots = '';
     foreach ($rows as $i => $b) {
         $img = '<img width="1200" height="400" src="' . e(site_base() . '/' . ltrim((string)$b['image_url'], '/')) . '" alt="' . e((string)($b['title'] ?? '') !== '' ? (string)$b['title'] : 'Aviso do AcheGrupo') . '" loading="' . ($i === 0 ? 'eager' : 'lazy') . '" decoding="async">';
         $link = trim((string)($b['link_url'] ?? ''));
-        $slides .= $link !== ''
+        $real[] = $link !== ''
             ? '<a class="bc-slide" href="' . e($link) . '" target="_blank" rel="noopener sponsored">' . $img . '</a>'
             : '<span class="bc-slide">' . $img . '</span>';
-        if (count($rows) > 1) $dots .= '<button type="button" class="bc-dot' . ($i === 0 ? ' on' : '') . '" data-i="' . $i . '" aria-label="Banner ' . ($i + 1) . '"></button>';
+        if ($n > 1) $dots .= '<button type="button" class="bc-dot' . ($i === 0 ? ' on' : '') . '" data-i="' . $i . '" aria-label="Banner ' . ($i + 1) . '"></button>';
     }
+    if ($n === 1) {
+        return '<section class="banner-carousel" aria-label="Avisos e anúncios"><div class="bc-track" id="bcTrack">' . $real[0] . '</div></section>';
+    }
+    // Pedido nº 71: carrossel INFINITO. Os banners sao renderizados 3 vezes
+    // (copia, conjunto real, copia). A rolagem comeca no conjunto do meio e,
+    // quando o visitante (no dedo ou no automatico) entra numa das copias, o
+    // script recentraliza SEM animacao pro slide equivalente do conjunto do
+    // meio: o ciclo 1,2,1,2... nunca chega num fim e nunca volta bruscamente
+    // pro comeco. Copias marcadas aria-hidden e fora da tabulacao.
+    $clone = function (string $html): string {
+        $html = preg_replace('/^<a /', '<a aria-hidden="true" tabindex="-1" ', $html, 1);
+        return preg_replace('/^<span /', '<span aria-hidden="true" ', $html, 1);
+    };
+    $slides = '';
+    foreach ($real as $s) $slides .= $clone($s);
+    foreach ($real as $s) $slides .= $s;
+    foreach ($real as $s) $slides .= $clone($s);
     $h = '<section class="banner-carousel" aria-label="Avisos e anúncios"><div class="bc-track" id="bcTrack">' . $slides . '</div>';
-    if (count($rows) > 1) {
-        $h .= '<div class="bc-dots" id="bcDots">' . $dots . '</div>'
-            . '<script>(function(){var t=document.getElementById("bcTrack"),d=document.getElementById("bcDots");if(!t)return;var n=t.children.length,idx=0,lastTouch=0;'
-            . 'function go(i){idx=(i+n)%n;t.scrollTo({left:t.clientWidth*idx,behavior:"smooth"});paint();}'
-            . 'function paint(){if(!d)return;for(var j=0;j<d.children.length;j++)d.children[j].classList.toggle("on",j===idx);}'
-            . 't.addEventListener("scroll",function(){var i=Math.round(t.scrollLeft/Math.max(1,t.clientWidth));if(i!==idx){idx=i;paint();}},{passive:true});'
-            . 't.addEventListener("pointerdown",function(){lastTouch=Date.now();},{passive:true});'
-            . 't.addEventListener("touchstart",function(){lastTouch=Date.now();},{passive:true});'
-            . 'if(d){for(var k=0;k<d.children.length;k++)(function(k){d.children[k].addEventListener("click",function(){lastTouch=Date.now();go(k);});})(k);}'
-            . 'setInterval(function(){if(document.hidden)return;if(Date.now()-lastTouch<8000)return;go(idx+1);},5000);})();</script>';
-    }
+    $h .= '<div class="bc-dots" id="bcDots">' . $dots . '</div>'
+        . '<script>(function(){var t=document.getElementById("bcTrack"),d=document.getElementById("bcDots");if(!t)return;var n=' . $n . ',idx=0,lastTouch=0,settle=null;'
+        . 'function W(){return Math.max(1,t.clientWidth);}'
+        . 'function raw(){return Math.round(t.scrollLeft/W());}'
+        . 'function real(r){return ((r%n)+n)%n;}'
+        . 'function paint(){if(!d)return;var ri=real(raw());for(var j=0;j<d.children.length;j++)d.children[j].classList.toggle("on",j===ri);}'
+        . 'function jump(r){var ri=real(r),target=n+ri;if(target===r)return;var st=t.style.scrollSnapType;t.style.scrollSnapType="none";t.scrollTo({left:W()*target,behavior:"auto"});void t.offsetWidth;t.style.scrollSnapType=st;paint();}'
+        . 'function go(r){t.scrollTo({left:W()*r,behavior:"smooth"});}'
+        . 'function recenter(){jump(raw());}'
+        . 't.style.scrollSnapType="none";t.scrollTo({left:W()*n,behavior:"auto"});void t.offsetWidth;t.style.scrollSnapType="";paint();'
+        . 't.addEventListener("scroll",function(){paint();if(settle)clearTimeout(settle);settle=setTimeout(recenter,140);},{passive:true});'
+        . 'if("onscrollend" in window)t.addEventListener("scrollend",recenter);'
+        . 't.addEventListener("pointerdown",function(){lastTouch=Date.now();},{passive:true});'
+        . 't.addEventListener("touchstart",function(){lastTouch=Date.now();},{passive:true});'
+        . 'window.addEventListener("resize",function(){recenter();});'
+        . 'if(d){for(var k=0;k<d.children.length;k++)(function(k){d.children[k].addEventListener("click",function(){lastTouch=Date.now();go(n+k);});})(k);}'
+        . 'setInterval(function(){if(document.hidden)return;if(Date.now()-lastTouch<8000)return;go(raw()+1);},5000);})();</script>';
     return $h . '</section>';
 }
 
