@@ -1081,14 +1081,24 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     // botao de gerar o Pix, carrossel de avaliacoes e notificacoes de
     // grupos reais recem-publicados. So cria o pagamento na confirmacao
     // (confirm=1), pra nao registrar pendente de quem so viu a pagina.
-    if (($_POST['confirm'] ?? '') !== '1') {
+    // Pedido nº 109: a geracao do Pix exige o CPF de quem vai pagar
+    // (documento do pagador na API) — campo no formulario, validado por
+    // cpf_valid_109(); CPF invalido volta pra esta pagina com o aviso.
+    $cpfErr109 = '';
+    if (($_POST['confirm'] ?? '') === '1' && !cpf_valid_109((string)($_POST['payer_cpf'] ?? ''))) {
+        $cpfErr109 = '<p class="err">Confira o CPF, por favor: ele é necessário para gerar o Pix e o número digitado não é válido.</p>';
+    }
+    if (($_POST['confirm'] ?? '') !== '1' || $cpfErr109 !== '') {
         $planLabel = is_express_days($days)
             ? 'Prorrogação expressa +' . $hours . ' horas'
             : 'Destaque de ' . $days . ' dias';
-        $chk = '<section class="box"><h1>Checkout do destaque</h1>' . plan_benefits_html()
+        $chk = '<section class="box"><h1>Checkout do destaque</h1>' . plan_benefits_html() . $cpfErr109
             . '<p><strong>Grupo:</strong> ' . e((string)$g['name']) . '<br><strong>Plano:</strong> ' . e($planLabel) . '<br><strong>Total:</strong> R$ ' . number_format($price, 2, ',', '.') . '</p>'
             . '<p class="meta">Pagamento com <strong>Pix aqui mesmo, nesta página</strong>: você gera o código, paga no aplicativo do seu banco e o destaque é ativado automaticamente assim que o pagamento é confirmado — sem sair do site, sem atendimento e sem comprovante.</p>'
-            . '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . $days . '"><input type="hidden" name="confirm" value="1"><button class="btn" style="width:100%;padding:16px 18px;font-size:1.08rem">Gerar Pix de R$ ' . number_format($price, 2, ',', '.') . '</button></form>'
+            . '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . $days . '"><input type="hidden" name="confirm" value="1">'
+            . '<label style="display:block;text-align:left;margin:14px 0 4px"><strong>CPF de quem vai pagar</strong><br><input type="text" name="payer_cpf" required inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" value="' . e((string)($_POST['payer_cpf'] ?? '')) . '" style="width:100%;padding:13px;border:1px solid #ccc;border-radius:10px;font-size:1rem;margin-top:6px"></label>'
+            . '<p class="meta" style="text-align:left;margin:4px 0 12px">O CPF é exigido para gerar o Pix e não fica salvo no site.</p>'
+            . '<button class="btn" style="width:100%;padding:16px 18px;font-size:1.08rem">Gerar Pix de R$ ' . number_format($price, 2, ',', '.') . '</button></form>'
             . '<p class="meta" style="text-align:center;margin-top:10px"><a href="?p=painel">Voltar ao meu painel</a></p>'
             . checkout_social_html_94()
             . '</section>';
@@ -1103,7 +1113,7 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $itemTitle = is_express_days($days)
         ? 'Prorrogação expressa AcheGrupo +' . $hours . ' horas — ' . $g['name']
         : 'Destaque AcheGrupo ' . $days . ' dias — ' . $g['name'];
-    $pix = mp_create_pix_payment($payId, (float)$price, $itemTitle, (string)$u['email'], (string)$u['name']);
+    $pix = mp_create_pix_payment($payId, (float)$price, $itemTitle, (string)$u['email'], (string)$u['name'], (string)($_POST['payer_cpf'] ?? ''));
     if (!$pix) {
         layout('Erro', '<section class="box">' . plan_benefits_html() . '<p>Não foi possível gerar o Pix agora. Tente de novo em instantes.</p></section>'); exit;
     }

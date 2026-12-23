@@ -1932,20 +1932,37 @@ function mp_api(string $method, string $path, ?array $body = null, array $extraH
 // mesmo e acompanha a confirmacao por consulta de status (a pagina pergunta
 // de tempos em tempos) + webhook (webhook.php) — os dois caminhos chamam
 // confirm_payment(), que reconsulta o pagamento na API e so entao ativa.
-function mp_create_pix_payment(int $payId, float $amount, string $description, string $payerEmail, string $payerName): ?array {
+// Pedido nº 109: a API de Pix exige o documento do pagador (CPF) — sem ele
+// a criacao e recusada. Validacao por digitos verificadores (modulo 11);
+// o CPF NAO fica gravado no banco: vai so na chamada que gera o Pix.
+function cpf_valid_109(string $cpf): bool {
+    $d = preg_replace('/\D/', '', $cpf) ?? '';
+    if (strlen($d) !== 11 || preg_match('/^(\d)\1{10}$/', $d)) return false;
+    for ($t = 9; $t < 11; $t++) {
+        $sum = 0;
+        for ($i = 0; $i < $t; $i++) $sum += (int)$d[$i] * (($t + 1) - $i);
+        if ((int)$d[$t] !== ((10 * $sum) % 11) % 10) return false;
+    }
+    return true;
+}
+
+function mp_create_pix_payment(int $payId, float $amount, string $description, string $payerEmail, string $payerName, string $payerCpf = ''): ?array {
     $parts = $payerName !== '' ? (preg_split('/\s+/', trim($payerName)) ?: []) : [];
+    $payer = [
+        'email' => $payerEmail,
+        'first_name' => $parts[0] ?? 'Cliente',
+        'last_name' => count($parts) > 1 ? implode(' ', array_slice($parts, 1)) : 'AcheGrupo',
+    ];
+    $cpfDigits = preg_replace('/\D/', '', $payerCpf) ?? '';
+    if ($cpfDigits !== '') $payer['identification'] = ['type' => 'CPF', 'number' => $cpfDigits];
     $body = [
         'transaction_amount' => round($amount, 2),
         'description' => $description,
         'payment_method_id' => 'pix',
         'external_reference' => (string)$payId,
         'notification_url' => cfg()['site_url'] . '/webhook.php',
-        'date_of_expiration' => date('c', time() + 30 * 60), // Pix vale 30 min
-        'payer' => [
-            'email' => $payerEmail,
-            'first_name' => $parts[0] ?? 'Cliente',
-            'last_name' => count($parts) > 1 ? implode(' ', array_slice($parts, 1)) : 'AcheGrupo',
-        ],
+        'date_of_expiration' => date('Y-m-d\TH:i:s.000P', time() + 30 * 60), // Pix vale 30 min
+        'payer' => $payer,
     ];
     // Chave de idempotencia = a linha do pagamento: repetir a chamada (duplo
     // clique, recarregar) devolve o MESMO Pix em vez de criar outro.
