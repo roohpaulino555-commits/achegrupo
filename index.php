@@ -664,6 +664,14 @@ if ($p === 'cadastrar-grupo') {
     $msg = '';
     $step = (int)($_GET['step'] ?? 1);
     if (isset($_GET['recomecar'])) { unset($_SESSION['reg']); $step = 1; }
+    // Pedido nº 102: POST que chega VAZIO (arquivo maior que o limite do
+    // servidor) era engolido em silencio — a pagina da etapa 2 so
+    // reabria, sem nenhum aviso, e o clique em "Publicar gratis"
+    // parecia MORTO. Agora esse caso ganha mensagem clara na tela.
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($_POST) && empty($_FILES) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+        $msg = '<p class="err">O envio foi grande demais e não chegou: reduza o tamanho da imagem do banner (máximo de 10 MB, de preferência uma imagem mais leve) e toque em Publicar grátis de novo.</p>';
+        if (!empty($_SESSION['reg'])) $step = 2;
+    }
 
     // Etapa 1: cola o link, valida e busca nome/foto automaticamente.
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['step'] ?? '') === '1') {
@@ -726,16 +734,27 @@ if ($p === 'cadastrar-grupo') {
                     notify_email($u['email'], 'Seu grupo já está no ar no AcheGrupo',
                         "Olá, {$u['name']}!\n\nSeu grupo \"{$g['name']}\" já está no ar no AcheGrupo, grátis por 1 dia (24 horas, até " . date('d/m/Y H:i', time() + 86400) . "). Depois ele sai do ar sozinho. " . plan_benefits_text() . "Pra manter por mais dias, pague um plano de destaque no seu painel (" . expiry_plans_text() . ").\nVeja em " . (cfg()['site_url'] ?? 'https://achegrupo.store') . "\n");
                     unset($_SESSION['reg']);
-                    // Pedido nº 26 (etapa 2): E NESTE MOMENTO — ao cadastrar o
-                    // grupo — que aparece a mensagenzinha das 24h gratis, com
-                    // as opcoes de plano EMBAXO dela, pra ficar mais tempo.
+                    // Pedido nº 102 (completa o nº 26): fim do cadastro numa
+                    // TELA PROPRIA de conclusao — antes a oferta caia
+                    // misturada no topo do formulario da etapa 1 e parecia
+                    // que nada tinha acontecido. Agora: confirmacao do
+                    // gratis de 24h, BENEFICIOS primeiro, planos pagos com
+                    // os precos do admin indo pro checkout (destacar), e a
+                    // saida clara de quem nao quer pagar: concluir no
+                    // gratis, com o grupo ja publicado.
                     $offerForms26 = express_active() ? '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . $newGroupId . '"><input type="hidden" name="days" value="' . express_days() . '"><button class="btn-sm btn">' . icon_svg('zap') . ' +' . express_hours() . 'h — R$ ' . number_format(express_price(), 2, ',', '.') . '</button></form>' : '';
                     foreach (plans() as $dPlan26 => $pricePlan26) {
                         $offerForms26 .= '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . $newGroupId . '"><input type="hidden" name="days" value="' . (int)$dPlan26 . '"><button class="btn-sm btn">' . (int)$dPlan26 . ' dias — R$ ' . number_format($pricePlan26, 2, ',', '.') . '</button></form>';
                     }
-                    $msg = '<p class="ok">Seu grupo já está no ar! <strong>Ele ficará divulgado de graça por 24 horas</strong> (até ' . date('d/m/Y H:i', time() + 86400) . '). Depois ele sai do ar sozinho. Avisamos você por e-mail. Lembre: o mesmo grupo só pode ser divulgado de graça de novo depois de 7 dias.</p>'
-                        . plan_benefits_html() . '<div class="express-box"><strong>Quer que seu grupo fique mais tempo?</strong><br><span class="meta">Escolha um plano e pague pelo Mercado Pago (ativação automática, sem atendimento):</span><div class="offer-plans">' . $offerForms26 . '</div></div>';
-                    $step = 1;
+                    $doneHtml = '<section class="box"><h1>Seu grupo já está no ar!</h1>'
+                        . '<p class="ok">Publicado de graça por <strong>24 horas</strong> (até ' . date('d/m/Y H:i', time() + 86400) . '). Depois ele sai do ar sozinho e avisamos você por e-mail. O mesmo grupo só pode usar o dia grátis de novo depois de 7 dias.</p>'
+                        . '<p><a class="btn" href="?p=grupo&id=' . $newGroupId . '">Ver meu grupo publicado</a></p>'
+                        . plan_benefits_html()
+                        . '<div class="express-box"><strong>Quer que seu grupo fique mais tempo?</strong><br><span class="meta">Escolha um plano e continue pro checkout do Mercado Pago (ativação automática, sem atendimento):</span><div class="offer-plans">' . $offerForms26 . '</div></div>'
+                        . '<p style="margin-top:16px"><a class="btn btn-publish-free" href="?p=painel">Não quero plano agora — concluir no grátis e ir pro meu painel</a></p>'
+                        . '<p class="meta">Sem problema: seu grupo já está publicado no grátis por 24 horas. Você pode escolher um plano depois, no seu painel, a qualquer momento.</p></section>';
+                    layout('Divulgar meu grupo', $doneHtml);
+                    exit;
                 } else {
                     $msg = '<p class="err">Este grupo não pôde ser publicado: ' . e($reason) . '</p>';
                 }
@@ -763,10 +782,18 @@ if ($p === 'cadastrar-grupo') {
             . '<p class="card-summary" id="pvSummary">Grupo no WhatsApp</p><p class="meta card-stats">' . icon_svg('eye') . ' <strong>0 cliques</strong></p></div></div>'
             . '<span class="btn-join-card">Entrar no grupo</span></div></article></div>';
         $previewScript = '<script>(function(){var n=document.getElementById("regName"),d=document.getElementById("regDescription"),c=document.getElementById("regCategory"),f=document.getElementById("regPhoto"),pn=document.getElementById("pvName"),ps=document.getElementById("pvSummary"),pp=document.getElementById("pvPhoto");if(!n||!pn)return;var defPhoto=pp.getAttribute("src");function summ(){var s=(d?d.value:"").replace(/\s+/g," ").trim();if(s.length>=10){var parts=s.split(/[.!?,;:]/);var first=(parts[0]||s).trim();if(first.length>=4)s=first;}if(s.length<10){var cat=c?c.value:"";s=cat?("Grupo de "+cat+" no WhatsApp"):"Grupo no WhatsApp";}var w=s.split(/\s+/).filter(Boolean);if(w.length>5)w=w.slice(0,5);return w.join(" ").replace(/[ .,;:!?]+$/,"");}function upd(){pn.textContent=(n.value||"").trim()||"Nome do grupo";ps.textContent=summ();}[n,d,c].forEach(function(el){if(el){el.addEventListener("input",upd);el.addEventListener("change",upd);}});if(f){f.addEventListener("change",function(){if(f.files&&f.files[0]){pp.src=URL.createObjectURL(f.files[0]);}else{pp.src=defPhoto;}});}upd();})();</script>';
-        layout('Divulgar meu grupo — etapa 2', '<section class="box"><p class="steps">Etapa 1 ' . icon_svg('check') . ' Link validado · <strong>Etapa 2 de 2</strong></p><h1>Banner e dados do grupo</h1>' . plan_benefits_html() . $msg
+        // Pedido nº 102: validacao VISIVEL na pagina (JS) — antes, faltando
+        // banner/descricao, o clique em Publicar so disparava a bolhinha
+        // nativa do navegador la em cima no campo, longe do botao, e a
+        // pagina parecia MORTA (nada acontecia). Agora o que falta aparece
+        // escrito numa caixa vermelha JUNTO do botao, a pagina rola ate
+        // ela e o campo que falta ganha foco. O servidor continua
+        // conferindo tudo (as mensagens dele tambem rolam pra vista).
+        $validateScript = '<script>(function(){var form=document.getElementById("regForm");if(!form)return;var err=document.getElementById("regError");var btn=document.getElementById("regPublishBtn");function show(msg,field){if(err){err.textContent=msg;err.style.display="block";err.scrollIntoView({block:"center",behavior:"smooth"});}if(field){setTimeout(function(){try{field.focus({preventScroll:true});}catch(e){field.focus();}},350);}return false;}form.addEventListener("submit",function(ev){var banner=document.getElementById("regBanner");var name=document.getElementById("regName");var desc=document.getElementById("regDescription");if(banner&&(!banner.files||!banner.files.length)){ev.preventDefault();return show("Falta o banner do grupo: toque no campo Banner, envie uma imagem horizontal (2:1, até 10 MB) e toque em Publicar grátis de novo. Sem banner, o cadastro não conclui.",banner);}if(banner&&banner.files&&banner.files[0]&&banner.files[0].size>10*1024*1024){ev.preventDefault();return show("O banner é grande demais (máximo de 10 MB): envie uma imagem mais leve e toque em Publicar grátis de novo.",banner);}if(name&&!name.value.trim()){ev.preventDefault();return show("Falta o nome do grupo: preencha o nome e toque em Publicar grátis de novo.",name);}if(desc&&desc.value.trim().length<20){ev.preventDefault();return show("A descrição está muito curta ("+desc.value.trim().length+" caracteres): conte o objetivo e as regras do grupo com pelo menos 20 caracteres e toque em Publicar grátis de novo.",desc);}if(err)err.style.display="none";if(btn){btn.disabled=true;btn.textContent="Publicando…";}});var sm=document.getElementById("regMsg");if(sm&&sm.querySelector(".err")){sm.scrollIntoView({block:"center"});}})();</script>';
+        layout('Divulgar meu grupo — etapa 2', '<style>.pv-wrap{margin:22px 0 10px;clear:both}.pv-card{height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important;pointer-events:none}.publish-bar{margin:18px 0 4px;clear:both}.btn-publish{display:block;width:100%;padding:17px 18px;font-size:1.1rem;position:relative;z-index:5;text-align:center}.reg-error{display:none;background:#fdeceb;color:#7a1a14;border:1px solid #f2b8b5;border-radius:12px;padding:12px 14px;font-weight:600;margin:0 0 12px;line-height:1.5}.btn-publish-free{background:#fff;color:#0a7a42!important;border:2px solid #25D366}</style><section class="box"><p class="steps">Etapa 1 ' . icon_svg('check') . ' Link validado · <strong>Etapa 2 de 2</strong></p><h1>Banner e dados do grupo</h1>' . plan_benefits_html() . '<div id="regMsg">' . $msg . '</div>'
             . '<p class="meta">Seu link: ' . e($reg['invite_url']) . ' · <a href="?p=cadastrar-grupo&recomecar=1">trocar o link</a></p>'
-            . '<form method="post" enctype="multipart/form-data"><input type="hidden" name="step" value="2">'
-            . '<label>Banner do grupo * (horizontal 2:1, até 10 MB — recorte e otimização automáticos)<input type="file" name="banner" accept="image/jpeg,image/png,image/webp" required></label>'
+            . '<form method="post" enctype="multipart/form-data" id="regForm" novalidate><input type="hidden" name="step" value="2">'
+            . '<label>Banner do grupo * (horizontal 2:1, até 10 MB — recorte e otimização automáticos)<input type="file" id="regBanner" name="banner" accept="image/jpeg,image/png,image/webp" required></label>'
             . $fetchedPhoto
             . '<div class="photo-guide"><strong>Foto do grupo no formato certo pro redondinho:</strong> envie uma imagem <strong>quadrada (1:1)</strong>. Ela aparece <strong>dentro de um círculo</strong> no anúncio, então deixe o mais importante (rosto, logo ou produto) bem <strong>no centro</strong> da imagem. O sistema recorta em círculo a partir do centro, <strong>sem cortar o principal</strong> — se o importante estiver nas bordas, pode ficar de fora do círculo.</div>'
             . '<label>Foto do grupo — quadrada (1:1), com o importante no centro (a encontrada pelo link ou envie outra)<input type="file" id="regPhoto" name="photo" accept="image/jpeg,image/png,image/webp"></label>'
@@ -777,8 +804,9 @@ if ($p === 'cadastrar-grupo') {
             . '<fieldset class="rules-box"><legend>Regras do grupo</legend>' . $checks . '</fieldset>'
             . '<input name="city" placeholder="Cidade (opcional)">'
             . '<select name="state">' . $ufs . '</select>'
+            . '</form>'
             . $previewCard
-            . '<button class="btn">Publicar grátis</button></form>' . $previewScript
+            . '<div class="publish-bar"><p class="reg-error" id="regError" role="alert"></p><button class="btn btn-publish" type="submit" form="regForm" id="regPublishBtn">Publicar grátis</button></div>' . $previewScript . $validateScript
             . '<p class="meta">Sem banner, o cadastro não conclui. <strong>Grátis por apenas 1 dia (24h):</strong> seu grupo fica divulgado de graça, aparece nas listas, na busca e na categoria e ganha visibilidade pra quem procura exatamente esse tema; depois ele sai do ar sozinho; só continua quem paga um plano (' . expiry_plans_text() . '). <strong>Mesmo grupo só de graça a cada 7 dias:</strong> antes de 7 dias, outro dia grátis do mesmo grupo não é liberado; nesse caso, utilize os planos' . (express_active() ? ' (prorrogação expressa de +' . express_hours() . 'h por R$ ' . number_format(express_price(), 2, ',', '.') . ' ou um plano de destaque)' : '') . '. Passados 7 dias, o mesmo grupo pode usar o dia grátis de novo. Grupo diferente pode usar o grátis normalmente.</p></section>');
         exit;
     }
