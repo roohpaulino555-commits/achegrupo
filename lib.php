@@ -2826,6 +2826,84 @@ function vip_badge(bool $large = false): string {
     return '<span class="badge-vip' . ($large ? ' badge-vip-lg' : '') . '">' . icon_svg('star') . ' VIP</span>';
 }
 
+// Pedido nº 115 (item 2): selo PREMIUM de quem tem plano pago ATIVO
+// (destaque vigente, is_highlight). Dourado, no mesmo padrao visual dos
+// selos VIP/NOVO do site. Aparece no CARTAO do grupo — e como o cartao e
+// gerado por group_card(), o selo sai igual na inicial, na categoria, na
+// busca e nos relacionados, sem regra separada por pagina.
+function premium_badge(): string {
+    return '<span class="badge-premium">' . icon_svg('star') . ' PREMIUM</span>';
+}
+
+// Pedido nº 115 (item 1): ALGORITMO DE ROTACAO INTELIGENTE da inicial.
+// Janela de 10 minutos: dentro da janela a ordem e estavel (a pagina nao
+// embaralha no meio da visita); virada a janela, a ordem muda e OUTROS
+// grupos entram nas secoes Em alta/Recentes. Regras:
+// - Pagos (destaque ativo) NUNCA rodam: ficam fixos no topo da secao, na
+//   ordem original — e a secao Destaques, acima, segue so com eles.
+// - Gratis: ordem pseudoaleatoria DETERMINISTICA por janela
+//   (hash da janela + id), intercalada por CATEGORIA em rodizio
+//   (round-robin: 1 de cada categoria por rodada, ordem das categorias
+//   tambem gira por janela), pra nao dominar uma categoria so.
+// - Espaco reservado pros MAIS NOVOS: ate 3 grupos mais recentes do
+//   gratis entram em posicoes fixas do comeco/meio da lista rodada.
+// Quem chama busca um POOL maior (ex.: 48) e pede os $limit primeiros
+// desta funcao: como a ordem muda a cada janela, o CONJUNTO exibido
+// tambem muda ao longo do tempo e todos ganham exposicao.
+function home_rotation_window(): int {
+    return intdiv(time(), 600); // janelas de 10 minutos
+}
+function home_rotate_select(array $pool, int $limit, array $excludeFreeIds = []): array {
+    if ($limit <= 0 || !$pool) return [];
+    $window = home_rotation_window();
+    $paid = []; $free = [];
+    foreach ($pool as $g) {
+        if (is_highlight($g)) { $paid[] = $g; continue; }
+        if (in_array((int)($g['id'] ?? 0), $excludeFreeIds, true)) continue;
+        $free[] = $g;
+    }
+    $paid = array_slice($paid, 0, $limit);
+    $slots = $limit - count($paid);
+    if ($slots <= 0 || !$free) return $paid;
+    // Mais novos primeiro (reserva), pelo created_at real do cadastro.
+    $newest = $free;
+    usort($newest, fn($a, $b) => strcmp((string)($b['created_at'] ?? ''), (string)($a['created_at'] ?? '')));
+    $newestIds = array_map(fn($g) => (int)$g['id'], array_slice($newest, 0, 3));
+    // Ordem rodada dentro de cada categoria: hash(janela:id).
+    $key = fn($g) => hash('sha256', $window . ':' . (int)($g['id'] ?? 0));
+    $buckets = [];
+    foreach ($free as $g) $buckets[(string)($g['category'] ?? '')][] = $g;
+    foreach ($buckets as &$bucket) usort($bucket, fn($a, $b) => strcmp($key($a), $key($b)));
+    unset($bucket);
+    // Ordem das categorias tambem gira por janela: hash(janela:categoria).
+    $cats = array_keys($buckets);
+    usort($cats, fn($a, $b) => strcmp(hash('sha256', $window . ':cat:' . $a), hash('sha256', $window . ':cat:' . $b)));
+    // Round-robin entre categorias.
+    $rotated = [];
+    $remaining = true;
+    while ($remaining) {
+        $remaining = false;
+        foreach ($cats as $c) {
+            if (!empty($buckets[$c])) { $rotated[] = array_shift($buckets[$c]); $remaining = true; }
+        }
+    }
+    // Reserva pros mais novos: entram nas posicoes 0, 4 e 8 da lista rodada.
+    $newestRows = [];
+    $rotated = array_values(array_filter($rotated, function ($g) use ($newestIds, &$newestRows) {
+        if (in_array((int)$g['id'], $newestIds, true)) { $newestRows[(int)$g['id']] = $g; return false; }
+        return true;
+    }));
+    $orderedNewest = [];
+    foreach ($newestIds as $nid) if (isset($newestRows[$nid])) $orderedNewest[] = $newestRows[$nid];
+    foreach ([8, 4, 0] as $pos) {
+        if (!$orderedNewest) break;
+        array_splice($rotated, min($pos, count($rotated)), 0, [array_pop($orderedNewest)]);
+    }
+    // Se sobrou algum mais novo (lista curta), ele vai pro comeco.
+    if ($orderedNewest) $rotated = array_merge($orderedNewest, $rotated);
+    return array_merge($paid, array_slice($rotated, 0, $slots));
+}
+
 // Pedido nº 30: tag NOVO nas primeiras 24 horas do grupo no ar (grátis ou pago).
 function is_new_group(array $g): bool {
     if (empty($g['created_at'])) return false;
@@ -2877,6 +2955,7 @@ function paid_first_order(string $then): string {
     return '<article class="card card-v3 card-clickable' . ($paid ? ' card-vip' : '') . '">'
         . '<a class="card-link" href="' . e(group_url($g)) . '" aria-label="Ver grupo ' . e($g['name']) . '"></a>' . $img
         . '<div class="card-info-box"><div class="card-main"><div class="card-info"><h3>' . e($g['name']) . '</h3>'
+        . ($paid ? '<p class="card-premium-row">' . premium_badge() . '</p>' : '')
         . '<p class="card-summary">' . e(card_summary($g)) . '</p>' . $stats . '</div></div>'
         . '<a class="btn-join-card' . ($paid ? ' btn-join-vip' : '') . '" href="' . e(site_base()) . '/?p=entrar&id=' . (int)$g['id'] . '&origem=' . urlencode($origin) . '" rel="nofollow">Entrar no grupo</a></div></article>';
 }
