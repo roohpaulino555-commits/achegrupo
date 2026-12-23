@@ -1080,7 +1080,7 @@ function home_banners_html(): string {
     if (!$rows) return '';
     $slides = ''; $dots = '';
     foreach ($rows as $i => $b) {
-        $img = '<img src="' . e(site_base() . '/' . ltrim((string)$b['image_url'], '/')) . '" alt="' . e((string)($b['title'] ?? '') !== '' ? (string)$b['title'] : 'Aviso do AcheGrupo') . '" loading="' . ($i === 0 ? 'eager' : 'lazy') . '" decoding="async">';
+        $img = '<img width="1200" height="400" src="' . e(site_base() . '/' . ltrim((string)$b['image_url'], '/')) . '" alt="' . e((string)($b['title'] ?? '') !== '' ? (string)$b['title'] : 'Aviso do AcheGrupo') . '" loading="' . ($i === 0 ? 'eager' : 'lazy') . '" decoding="async">';
         $link = trim((string)($b['link_url'] ?? ''));
         $slides .= $link !== ''
             ? '<a class="bc-slide" href="' . e($link) . '" target="_blank" rel="noopener sponsored">' . $img . '</a>'
@@ -2210,7 +2210,7 @@ function paid_first_order(string $then): string {
     // Pedido nº 43: foto e textos deixam de ser links proprios — quem leva
     // pra pagina do grupo e o LINK ESTICADO (.card-link::after cobre o
     // cartao inteiro), assim QUALQUER toque no cartao abre o grupo.
-    $img = '<span class="card-round"><img class="card-round-img" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '">'
+    $img = '<span class="card-round"><img class="card-round-img" width="96" height="96" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '">'
         . ($paid ? '<span class="vip-ribbon vip-ribbon-round">' . icon_svg('star') . ' VIP</span>' : '')
         . ($isNew ? '<span class="new-ribbon new-ribbon-round">NOVO</span>' : '') . '</span>';
     $stats = '<p class="meta card-stats">' . icon_svg('eye') . ' <strong>' . number_format((int)($g['clicks'] ?? 0), 0, ',', '.') . ' cliques</strong></p>';
