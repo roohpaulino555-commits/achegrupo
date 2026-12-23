@@ -398,3 +398,14 @@ img[width][height]{height:auto}
 .btn-publish{display:block;width:100%;padding:17px 18px;font-size:1.1rem;position:relative;z-index:5;text-align:center}
 .reg-error{display:none;background:#fdeceb;color:#7a1a14;border:1px solid #f2b8b5;border-radius:12px;padding:12px 14px;font-weight:600;margin:0 0 12px;line-height:1.5}
 .btn-publish-free{background:#fff;color:#0a7a42!important;border:2px solid #25D366}
+
+/* Pedido nº 116: botoes de categoria de volta ao tamanho MENOR (compacto,
+   como antes do aumento do nº 88) — circulo, icone, largura e espacamento
+   reduzidos, proporcionais ao restante da pagina, legiveis no celular. */
+.cat-row{gap:10px;padding:12px 2px 4px}
+.cat-row a{max-width:64px;font-size:.74rem;gap:4px;line-height:1.2}
+.cat-icon{width:48px;height:48px}
+.ic-cat{width:26px;height:26px}
+.chips{gap:6px;padding:10px 0}
+.chips a{padding:6px 11px;font-size:.85rem}
+@media(max-width:380px){.cat-icon{width:44px;height:44px}.ic-cat{width:24px;height:24px}.cat-row a{max-width:60px}}
