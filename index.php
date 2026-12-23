@@ -1455,31 +1455,70 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
         ['Comercial', [['planos','Planos'],['banners','Banners e destaques'],['pagamentos','Pagamentos'],['shopee','Shopee']]],
         ['Configurações', [['email','E-mail'],['gerais','Gerais'],['integracoes','Integrações'],['administradores','Administradores'],['seguranca','Segurança']]],
     ];
+    // Pedido nº 79: visual do admin igual à referência do dono (estrutura do nº 76 fica).
+    $ico79 = function (string $k): string {
+        $paths = [
+            'home'=>'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/>',
+            'layers'=>'<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>',
+            'chart'=>'<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>',
+            'gear'=>'<circle cx="12" cy="12" r="3.2"/><path d="M19 12a7 7 0 0 0-.14-1.4l2.1-1.63-2-3.46-2.48 1a7 7 0 0 0-2.42-1.4L13.66 2.6h-3.32l-.4 2.51a7 7 0 0 0-2.42 1.4l-2.48-1-2 3.46L5.14 10.6A7 7 0 0 0 5 12c0 .48.05.94.14 1.4L3.04 15.03l2 3.46 2.48-1a7 7 0 0 0 2.42 1.4l.4 2.51h3.32l.4-2.51a7 7 0 0 0 2.42-1.4l2.48 1 2-3.46-2.1-1.63c.09-.46.14-.92.14-1.4Z"/>',
+            'users'=>'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5"/><path d="M16 5a3.5 3.5 0 0 1 0 6.6M17.5 15.4c2 .6 3.5 2.1 4 4.6"/>',
+            'eye'=>'<path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+            'cursor'=>'<path d="m4 3 7.5 18 2.2-7.7L21.5 11 4 3Z"/><path d="M13.7 13.3 20 6.5"/>',
+            'user'=>'<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1-3.8 4-5.7 7.5-5.7s6.5 1.9 7.5 5.7"/>',
+            'wallet'=>'<path d="M3 7a2 2 0 0 1 2-2h13a1 1 0 0 1 1 1v2"/><path d="M3 7v11a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2Z"/><circle cx="16.5" cy="14.5" r="1" fill="currentColor"/>',
+            'star'=>'<path d="m12 3 2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8L12 3Z"/>',
+            'shield'=>'<path d="M12 3 5 5.8v5.4c0 4.6 3 7.6 7 9.3 4-1.7 7-4.7 7-9.3V5.8L12 3Z"/><path d="m9 11.5 2.2 2.2L15.5 9.5"/>',
+            'alert'=>'<path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/>',
+            'coins'=>'<circle cx="9" cy="9" r="6"/><path d="M14.5 5.2A6 6 0 1 1 9 15"/><path d="M15 3.5c2.8.6 5 2.8 5.6 5.6"/>',
+            'bolt'=>'<path d="M13 2 4.5 13.5H11L9.8 22 19 10h-6.5L13 2Z"/>',
+            'flag'=>'<path d="M5 21V4"/><path d="M5 4h13l-2.5 4L18 12H5"/>',
+            'mail'=>'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+            'bag'=>'<path d="M5 8h14l-1.2 12.2a1.5 1.5 0 0 1-1.5 1.3H7.7a1.5 1.5 0 0 1-1.5-1.3L5 8Z"/><path d="M8.5 10V6.5a3.5 3.5 0 0 1 7 0V10"/>',
+            'image'=>'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m4 19 5.5-5.5 3 3L17 12l3 3"/>',
+            'bell'=>'<path d="M6 9.5a6 6 0 0 1 12 0c0 4 1.5 5.5 1.5 5.5h-15S6 13.5 6 9.5Z"/><path d="M10 19a2.2 2.2 0 0 0 4 0"/>',
+            'cal'=>'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+        ];
+        return '<svg class="adm-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . ($paths[$k] ?? '') . '</svg>';
+    };
+    $areaIcons79 = ['home','layers','chart','gear'];
+    $areaFirst79 = ['visao','grupos','planos','email'];
+    $abaArea79 = 0;
+    foreach ($areas76 as $ai79 => $ar79) { foreach ($ar79[1] as $tt79) { if ($tt79[0] === $abaAdmin) $abaArea79 = $ai79; } }
+    if ($abaAdmin === 'analises') $abaArea79 = 0;
     $tabsHtml = '';
-    foreach ($areas76 as $area76) {
-        $tabsHtml .= '<div class="admin-area"><span>' . e($area76[0]) . '</span>';
-        foreach ($area76[1] as $t) $tabsHtml .= '<a href="?p=admin&aba=' . $t[0] . '"' . ($abaAdmin === $t[0] || ($t[0]==='visao' && $abaAdmin==='analises') ? ' class="on"' : '') . '>' . e($t[1]) . '</a>';
-        $tabsHtml .= '</div>';
+    foreach ($areas76 as $ai79 => $area76) {
+        $tabsHtml .= '<a class="adm-area-btn' . ($abaArea79 === $ai79 ? ' on' : '') . '" href="?p=admin&aba=' . $areaFirst79[$ai79] . '">' . $ico79($areaIcons79[$ai79]) . '<span>' . e($area76[0]) . '</span></a>';
     }
+    $subTabsHtml = '';
+    foreach ($areas76[$abaArea79][1] as $t) $subTabsHtml .= '<a href="?p=admin&aba=' . $t[0] . '"' . ($abaAdmin === $t[0] || ($t[0]==='visao' && $abaAdmin==='analises') ? ' class="on"' : '') . '>' . e($t[1]) . '</a>';
     $okMsg76 = '';
     if (($_GET['ok'] ?? '') === 'grupo') $okMsg76 = '<p class="ok">Ação aplicada no grupo.</p>';
     if (($_GET['ok'] ?? '') === 'denuncia') $okMsg76 = '<p class="ok">Denúncia atualizada.</p>';
     if (($_GET['erro'] ?? '') === 'csrf') $okMsg76 = '<p class="err">Sessão vencida (CSRF). Nada foi alterado.</p>';
-    $h = '<section class="box"><style>.admin-shell{display:flex;gap:18px;align-items:flex-start}.admin-side{flex:0 0 218px;position:sticky;top:10px;background:#f7f8f7;border:1px solid #e2e8e5;border-radius:14px;padding:12px}.admin-area{margin-bottom:14px}.admin-area>span{display:block;font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#128C7E;margin:0 0 6px}.admin-area a{display:block;padding:7px 9px;border-radius:9px;color:#24352c;text-decoration:none;font-size:.92rem}.admin-area a.on{background:#25D366;color:#06351c;font-weight:700}.admin-main{flex:1;min-width:0}.admin-table{width:100%;border-collapse:collapse;font-size:.9rem}.admin-table th,.admin-table td{padding:8px 6px;border-bottom:1px solid #edf0ee;text-align:left;vertical-align:top}.admin-wrap{overflow-x:auto;max-width:100%}.client-card{border:1px solid #e2e8e5;border-radius:14px;padding:14px;margin:12px 0}.client-card h3{margin:0 0 4px}.admin-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:10px 0}.admin-filters label{font-size:.85rem}.admin-filters input,.admin-filters select{max-width:220px}.mini-bars{display:flex;gap:3px;align-items:flex-end;height:90px;border:1px solid #edf0ee;border-radius:12px;padding:8px;background:#fbfdfb}.mini-bar{flex:1;min-width:10px;background:#0a7a42;border-radius:4px 4px 0 0}.quick-grid{display:flex;flex-wrap:wrap;gap:8px}.quick-grid a{border:1px solid #d7f2df;background:#f4faf6;border-radius:10px;padding:8px 12px;text-decoration:none;color:#0a7a42;font-weight:600}@media(max-width:860px){.admin-shell{flex-direction:column}.admin-side{position:static;flex:none;width:100%;box-sizing:border-box}.admin-area a{display:inline-block;margin:0 4px 4px 0}}</style>'
-        . '<h1>Admin — AcheGrupo</h1>'
-        . '<p class="meta">Área do dono, reorganizada em Visão Geral, Operação, Comercial e Configurações. <a href="?p=admin&acao=sair">Encerrar acesso ao admin</a></p>'
-        . '<div class="admin-shell"><aside class="admin-side">' . $tabsHtml . '</aside><div class="admin-main">' . $okMsg76 . $planMsg . $passMsg;
+    $h = '<section class="box admin-page"><style>.admin-page{max-width:860px;background:transparent;border:none;box-shadow:none;padding:6px 2px 10px}.adm-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 2px 14px}.adm-brand{display:flex;align-items:center;line-height:0}.adm-brand img{height:46px;width:auto;display:block}.adm-top-acts{display:flex;gap:10px;align-items:center}.adm-circle{position:relative;width:46px;height:46px;border-radius:50%;background:#eef7f0;color:#0a8f3c;display:grid;place-items:center;text-decoration:none;flex:none}.adm-circle .adm-ic{width:23px;height:23px}.adm-dot{position:absolute;top:9px;right:10px;width:9px;height:9px;border-radius:50%;background:#00a859;border:2px solid #eef7f0}.adm-title{font-size:1.72rem;letter-spacing:-.02em;line-height:1.15;margin:2px 0 4px;color:#101613}.adm-sub{color:#7a857d;font-size:.98rem;margin:0 0 18px}.adm-sub a{color:#0a8f3c;font-weight:600}.adm-areas{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0 0 14px}.adm-area-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;background:#fff;border:1.5px solid #e3e9e4;border-radius:16px;padding:15px 4px 13px;text-decoration:none;color:#222b25;font-weight:700;font-size:.92rem;text-align:center;line-height:1.2;box-shadow:0 2px 8px rgba(16,40,24,.04)}.adm-area-btn .adm-ic{width:26px;height:26px;color:#222b25}.adm-area-btn.on{background:#00a859;border-color:#00a859;color:#fff;box-shadow:0 8px 20px rgba(0,168,89,.32)}.adm-area-btn.on .adm-ic{color:#fff}.adm-subnav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 6px}.adm-subnav a{text-decoration:none;font-weight:700;color:#44564c;background:#fff;border:1.5px solid #e3e9e4;padding:8px 14px;border-radius:999px;font-size:.9rem}.adm-subnav a.on{background:#e6f7ec;color:#0a8f3c;border-color:#bfe8cd}.admin-main{min-width:0}.admin-main h2{font-size:1.22rem;letter-spacing:-.01em;color:#101613;margin:26px 0 12px;display:flex;align-items:center;gap:9px}.admin-main h2 .adm-ic{width:24px;height:24px;color:#00a859}.sec-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:26px 0 12px}.sec-head h2{margin:0}.per-pill{position:relative;flex:none}.per-pill summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:7px;background:#fff;border:1.5px solid #e3e9e4;border-radius:999px;padding:8px 14px;font-weight:600;font-size:.88rem;color:#222b25}.per-pill summary::-webkit-details-marker{display:none}.per-pill summary .adm-ic{width:17px;height:17px}.per-pill .per-menu{position:absolute;right:0;top:calc(100% + 6px);background:#fff;border:1px solid #e3e9e4;border-radius:14px;box-shadow:0 14px 30px rgba(16,40,24,.14);padding:6px;z-index:30;min-width:170px}.per-pill .per-menu a{display:block;padding:8px 12px;border-radius:9px;text-decoration:none;color:#222b25;font-weight:600;font-size:.92rem}.per-pill .per-menu a.on{background:#e6f7ec;color:#0a8f3c}.stat-cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 4px}.stat-card{position:relative;overflow:hidden;display:block;background:#fff;border:1.5px solid #e7ede8;border-radius:18px;padding:16px 14px;text-align:left;box-shadow:0 2px 10px rgba(16,40,24,.04)}.stat-card:has(.sc-ico){display:flex;align-items:center;gap:13px}.stat-card>span:not(.sc-ico):not(.sc-wave){display:block;font-size:.9rem;color:#5b6b62;margin-top:3px;line-height:1.3}.stat-card .sc-ico{flex:none;width:52px;height:52px;border-radius:14px;background:#e6f7ec;color:#00a859;display:grid;place-items:center}.stat-card .sc-ico .adm-ic{width:27px;height:27px}.stat-card strong{display:block;font-size:1.85rem;line-height:1.05;color:#0a8f3c;letter-spacing:-.02em}.stat-card span.lbl{display:block;font-size:.9rem;color:#5b6b62;margin-top:3px;line-height:1.3}.stat-card .sc-wave{position:absolute;right:0;bottom:0;width:96px;height:38px;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 38' preserveAspectRatio='none'%3E%3Cpath d='M0 38 L0 26 C14 12 26 30 40 20 C54 10 64 24 78 14 C86 8 92 10 96 6 L96 38 Z' fill='%23cdeed8' fill-opacity='0.55'/%3E%3C/svg%3E") no-repeat bottom right;background-size:96px 38px}.admin-table{width:100%;border-collapse:collapse;font-size:.9rem}.admin-table th,.admin-table td{padding:8px 6px;border-bottom:1px solid #edf0ee;text-align:left;vertical-align:top}.admin-wrap{overflow-x:auto;max-width:100%}.client-card{border:1.5px solid #e7ede8;border-radius:16px;padding:14px;margin:12px 0;background:#fff}.client-card h3{margin:0 0 4px}.admin-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:10px 0}.admin-filters label{font-size:.85rem}.admin-filters input,.admin-filters select{max-width:220px}.mini-bars{display:flex;gap:3px;align-items:flex-end;height:90px;border:1.5px solid #e7ede8;border-radius:16px;padding:8px;background:#fff}.mini-bar{flex:1;min-width:10px;background:#00a859;border-radius:4px 4px 0 0}.quick-grid{display:flex;flex-wrap:wrap;gap:8px}.quick-grid a{border:1.5px solid #e3e9e4;background:#fff;border-radius:999px;padding:8px 14px;text-decoration:none;color:#0a8f3c;font-weight:700}.quick-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0 0 4px}.quick-cards a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:#fff;border:1.5px solid #e7ede8;border-radius:16px;padding:16px 4px 13px;text-decoration:none;color:#222b25;font-weight:700;font-size:.9rem;text-align:center;box-shadow:0 2px 8px rgba(16,40,24,.04)}.quick-cards a .adm-ic{width:26px;height:26px;color:#00a859}.adm-ic{width:1.2em;height:1.2em;flex:none}@media(max-width:560px){.adm-areas{gap:8px}.adm-area-btn{font-size:.8rem;padding:13px 2px 11px;border-radius:14px}.adm-area-btn .adm-ic{width:23px;height:23px}.stat-cards{gap:10px}.stat-card{padding:13px 11px;gap:10px}.stat-card .sc-ico{width:44px;height:44px;border-radius:12px}.stat-card strong{font-size:1.5rem}.quick-cards{gap:8px}.quick-cards a{font-size:.82rem}}</style>'
+        . '<div class="adm-top"><a class="adm-brand" href="?p=admin"><img src="' . e(site_base()) . '/assets/logo-achegrupo.webp" alt="AcheGrupo"></a><div class="adm-top-acts"><a class="adm-circle" href="?p=admin&aba=denuncias" aria-label="Denúncias">' . $ico79('bell') . ($reportsOpenCount ? '<span class="adm-dot"></span>' : '') . '</a><a class="adm-circle" href="?p=admin&aba=seguranca" aria-label="Perfil e segurança">' . $ico79('user') . '</a></div></div>'
+        . '<h1 class="adm-title">Painel Administrativo</h1>'
+        . '<p class="adm-sub">Gerencie e acompanhe tudo do AcheGrupo · <a href="?p=admin&acao=sair">Encerrar acesso ao admin</a></p>'
+        . '<nav class="adm-areas">' . $tabsHtml . '</nav>'
+        . '<nav class="adm-subnav">' . $subTabsHtml . '</nav>'
+        . '<div class="admin-main">' . $okMsg76 . $planMsg . $passMsg;
     if ($abaAdmin === 'visao') {
-        $h .= '<h2>Visão geral</h2><div class="stat-cards">'
-            . '<div class="stat-card"><strong>' . $onAir . '</strong><span>Grupos no ar</span></div>'
-            . '<div class="stat-card"><strong>' . $totalGroups . '</strong><span>Grupos no total</span></div>'
-            . '<div class="stat-card"><strong>' . $totalClients . '</strong><span>Clientes cadastrados</span></div>'
-            . '<div class="stat-card"><strong>' . (int)($totals['visit'] ?? 0) . '</strong><span>Visitas</span></div>'
-            . '<div class="stat-card"><strong>' . (int)($totals['click'] ?? 0) . '</strong><span>Cliques em Entrar</span></div>'
-            . '<div class="stat-card"><strong>' . count($active) . '</strong><span>Destaques ativos</span></div>'
-            . '<div class="stat-card"><strong>R$ ' . number_format($revenue, 2, ',', '.') . '</strong><span>Recebido (Mercado Pago)</span></div>'
-            . '<div class="stat-card"><strong>' . $blockedCount . '</strong><span>Bloqueados antifraude</span></div>'
-            . '<div class="stat-card"><strong>' . $reportsCount . '</strong><span>Denúncias recebidas (' . $reportsOpenCount . ' aberta(s))</span></div></div>'
+        $perLbl79 = ['hoje'=>'Hoje','7'=>'Últimos 7 dias','30'=>'Últimos 30 dias','90'=>'Últimos 90 dias','tudo'=>'Todo o período'][(string)($_GET['periodo'] ?? '30')] ?? 'Últimos 30 dias';
+        $card79 = function ($icon, $value, $label) use ($ico79) { return '<div class="stat-card"><span class="sc-ico">' . $ico79($icon) . '</span><div><strong>' . $value . '</strong><span class="lbl">' . $label . '</span></div><span class="sc-wave"></span></div>'; };
+        $h .= '<div class="sec-head"><h2>' . $ico79('chart') . 'Principais indicadores</h2><details class="per-pill"><summary>' . $ico79('cal') . $perLbl79 . ' ▾</summary><div class="per-menu">'
+            . '<a href="?p=admin&aba=visao&periodo=hoje">Hoje</a><a href="?p=admin&aba=visao&periodo=7">Últimos 7 dias</a><a href="?p=admin&aba=visao&periodo=30">Últimos 30 dias</a><a href="?p=admin&aba=visao&periodo=90">Últimos 90 dias</a><a href="?p=admin&aba=visao&periodo=tudo">Todo o período</a></div></details></div><div class="stat-cards">'
+            . $card79('users', (string)$onAir, 'Grupos no ar')
+            . $card79('eye', (string)(int)($totals['visit'] ?? 0), 'Visitas')
+            . $card79('cursor', (string)(int)($totals['click'] ?? 0), 'Cliques em Entrar')
+            . $card79('user', (string)$totalClients, 'Clientes cadastrados')
+            . '</div><p class="meta">Grupos no total: ' . $totalGroups . '</p>'
+            . '<h2>' . $ico79('coins') . 'Resumo financeiro e moderação</h2><div class="stat-cards">'
+            . $card79('wallet', 'R$ ' . number_format($revenue, 2, ',', '.'), 'Recebido (Mercado Pago)')
+            . $card79('star', (string)count($active), 'Destaques ativos')
+            . $card79('shield', (string)$blockedCount, 'Bloqueados antifraude')
+            . $card79('alert', (string)$reportsCount, 'Denúncias recebidas (' . $reportsOpenCount . ' aberta(s))')
+            . '</div>'
             . '<h2>Destaques ativos / vencendo</h2>';
         foreach ($active as $g) $h .= '<p>' . e($g['name']) . ' — até ' . e(date('d/m/Y H:i', strtotime($g['highlight_until']))) . '</p>';
         if (!$active) $h .= '<p class="meta">Nenhum destaque ativo.</p>';
@@ -1496,7 +1535,7 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
         $stRevP=db()->prepare("SELECT COALESCE(SUM(amount),0) FROM payments WHERE status='approved' AND COALESCE(paid_at,created_at)>=?"); $stRevP->execute([$since76.' 00:00:00']); $revPer=(float)$stRevP->fetchColumn();
         $stNewU=db()->prepare("SELECT COUNT(*) FROM users WHERE created_at>=?"); $stNewU->execute([$since76.' 00:00:00']); $newU=(int)$stNewU->fetchColumn();
         $stNewG=db()->prepare("SELECT COUNT(*) FROM groups_whats WHERE created_at>=?"); $stNewG->execute([$since76.' 00:00:00']); $newG=(int)$stNewG->fetchColumn();
-        $h .= '<h2>Período</h2><p class="quick-grid">'
+        $h .= '<h2>' . $ico79('cal') . 'Período</h2><p class="quick-grid">'
             . '<a href="?p=admin&aba=visao&periodo=hoje">Hoje</a><a href="?p=admin&aba=visao&periodo=7">7 dias</a><a href="?p=admin&aba=visao&periodo=30">30 dias</a><a href="?p=admin&aba=visao&periodo=90">90 dias</a><a href="?p=admin&aba=visao&periodo=tudo">Tudo</a></p>'
             . '<div class="stat-cards"><div class="stat-card"><strong>' . $perVis . '</strong><span>Visitas no período</span></div>'
             . '<div class="stat-card"><strong>' . $perCli . '</strong><span>Cliques no período</span></div>'
@@ -1523,7 +1562,15 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
         $h .= '<h2>Atividades recentes</h2>';
         foreach(array_slice($acts76,0,15) as $a76){ $pp=explode('|',$a76,2); $h .= '<p class="meta">' . e(date('d/m/Y H:i', strtotime($pp[0]))) . ' — ' . $pp[1] . '</p>'; }
         if(!$acts76) $h .= '<p class="meta">Nenhuma atividade ainda.</p>';
-        $h .= '<h2>Acessos rápidos</h2><p class="quick-grid"><a href="?p=admin&aba=grupos">Grupos</a><a href="?p=admin&aba=clientes">Clientes</a><a href="?p=admin&aba=planos">Planos</a><a href="?p=admin&aba=banners">Banners</a><a href="?p=admin&aba=denuncias">Denúncias</a><a href="?p=admin&aba=shopee">Shopee</a><a href="?p=admin&aba=analises">Análises completas</a></p>';
+        $h .= '<h2>' . $ico79('bolt') . 'Acessos rápidos</h2><div class="quick-cards">'
+            . '<a href="?p=admin&aba=grupos">' . $ico79('users') . 'Grupos</a>'
+            . '<a href="?p=admin&aba=clientes">' . $ico79('user') . 'Clientes</a>'
+            . '<a href="?p=admin&aba=planos">' . $ico79('layers') . 'Planos</a>'
+            . '<a href="?p=admin&aba=banners">' . $ico79('image') . 'Banners</a>'
+            . '<a href="?p=admin&aba=denuncias">' . $ico79('flag') . 'Denúncias</a>'
+            . '<a href="?p=admin&aba=email">' . $ico79('mail') . 'E-mail</a>'
+            . '<a href="?p=admin&aba=shopee">' . $ico79('bag') . 'Shopee</a>'
+            . '<a href="?p=admin&aba=analises">' . $ico79('chart') . 'Análises</a></div>';
         $h .= '<p class="meta">Trocar a senha do admin fica em Configurações &gt; Segurança.</p>';
     } elseif ($abaAdmin === 'analises') {
         // Pedido nº 57: ANALISES PROFUNDAS (complemento do nº 56, que ja tinha
@@ -1544,7 +1591,7 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
             }
             return $h . '</div>';
         };
-        $h .= '<style>.ana-chart{display:flex;gap:3px;align-items:flex-end;height:170px;border:1px solid #edf0ee;border-radius:12px;padding:10px 8px 4px;background:#fbfdfb;overflow-x:auto}.ana-col{flex:1;min-width:22px;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end}.ana-bars{display:flex;gap:2px;align-items:flex-end;height:120px}.ana-bar{display:block;width:9px;border-radius:4px 4px 0 0;min-height:2px}.ana-bar-views{background:#8be0a8}.ana-bar-clicks{background:#0a7a42}.ana-day{font-size:.62rem;color:#5b6b62;white-space:nowrap}.ana-legend{font-size:.85rem;color:#44564c}.ana-dot{display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:middle}.bar-track{background:#eef2ef;border-radius:999px;height:9px;min-width:70px}.bar-fill{background:#0a7a42;border-radius:999px;height:9px}.hour-chart{display:flex;gap:2px;align-items:flex-end;height:110px;border:1px solid #edf0ee;border-radius:12px;padding:10px 8px 4px;background:#fbfdfb}.hour-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end}.hour-bar{width:100%;max-width:18px;background:#128C7E;border-radius:4px 4px 0 0;min-height:2px}.hour-lab{font-size:.6rem;color:#5b6b62}.src-box{border:1px solid #d7f2df;background:#f4faf6;border-radius:12px;padding:12px 14px;margin:10px 0}.src-box.host{border-color:#e2e8e5;background:#f7f8f7}</style>'
+        $h .= '<style>.ana-chart{display:flex;gap:3px;align-items:flex-end;height:170px;border:1px solid #edf0ee;border-radius:12px;padding:10px 8px 4px;background:#fbfdfb;overflow-x:auto}.ana-col{flex:1;min-width:22px;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end}.ana-bars{display:flex;gap:2px;align-items:flex-end;height:120px}.ana-bar{display:block;width:9px;border-radius:4px 4px 0 0;min-height:2px}.ana-bar-views{background:#8be0a8}.ana-bar-clicks{background:#0a7a42}.ana-day{font-size:.62rem;color:#5b6b62;white-space:nowrap}.ana-legend{font-size:.85rem;color:#44564c}.ana-dot{display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:middle}.bar-track{background:#eef2ef;border-radius:999px;height:9px;min-width:70px}.bar-fill{background:#0a7a42;border-radius:999px;height:9px}.hour-chart{display:flex;gap:2px;align-items:flex-end;height:110px;border:1px solid #edf0ee;border-radius:12px;padding:10px 8px 4px;background:#fbfdfb}.hour-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end}.hour-bar{width:100%;max-width:18px;background:#00a859;border-radius:4px 4px 0 0;min-height:2px}.hour-lab{font-size:.6rem;color:#5b6b62}.src-box{border:1px solid #d7f2df;background:#f4faf6;border-radius:12px;padding:12px 14px;margin:10px 0}.src-box.host{border-color:#e2e8e5;background:#f7f8f7}</style>'
             . '<h2>Análises</h2>'
             . '<div class="src-box"><strong>Dados do site — tempo real</strong><br><span class="meta">Tudo nesta aba é medido pelo próprio AcheGrupo (visitas, visualizações, cliques, cadastros, denúncias e links), gravado na hora em que acontece e relido do banco a cada atualização.</span></div>'
             . '<div class="src-box host"><strong>Dados da Hostinger — separados</strong><br><span class="meta">Visitas, origem de tráfego e desempenho medidos pelo painel da Hostinger NÃO ficam nesta aba: eles aparecem na área de Análises deste site na Central de Sites, lidos do painel da hospedagem. Aqui é só o movimento interno do site.</span></div>'
@@ -1873,7 +1920,7 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
         try { foreach(db()->query("SELECT throttle_key, fails, locked_until FROM login_attempts ORDER BY fails DESC LIMIT 20")->fetchAll(PDO::FETCH_ASSOC) as $la) $h .= '<p class="meta">Chave ' . e(substr((string)$la['throttle_key'],0,12)) . '… · falhas: ' . (int)$la['fails'] . ((int)$la['locked_until']>time()?' · bloqueado até '.e(date('d/m/Y H:i',(int)$la['locked_until'])):'') . '</p>'; } catch(Throwable $e){ $h .= '<p class="meta">Sem registros.</p>'; }
         $bkDir=__DIR__.'/data/backups'; $bkList=is_dir($bkDir)?(glob($bkDir.'/*')?:[]):[]; $h .= '<p class="meta">Backup diário: ' . count($bkList) . ' arquivo(s) em data/backups (o cron mantém os últimos 14).</p>';
     }
-    layout('Admin', $h . '</div></div></section>'); exit;
+    layout('Admin', $h . '</div></section>'); exit;
 }
 
 layout('AcheGrupo', '<section class="box"><p>Página não encontrada.</p></section>');
