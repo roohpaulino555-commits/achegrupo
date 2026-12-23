@@ -375,3 +375,9 @@ img[width][height]{height:auto}
 .bottom-nav a.b-center .b-icon .ic{width:30px;height:30px}
 .empty-state .ic-empty{width:88px;height:88px;padding:20px}
 @media(max-width:380px){.cat-icon{width:62px;height:62px}.ic-cat{width:36px;height:36px}}
+
+/* Pedido nº 90: frases digitando no titulo da home */
+.hero-type{display:inline-block;min-height:1.25em}
+.type-caret{display:inline-block;width:3px;height:.92em;background:#0a7a42;margin-left:4px;border-radius:2px;vertical-align:-.08em;animation:heroTypeBlink .75s step-end infinite}
+@keyframes heroTypeBlink{0%,100%{opacity:1}50%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.type-caret{animation:none}}
