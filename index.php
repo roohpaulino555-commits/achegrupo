@@ -9,6 +9,7 @@ security_headers(); // pedido nº 35: cabecalhos de seguranca em toda pagina
 $c = cfg();
 $p = $_GET['p'] ?? 'home';
 expire_highlights();
+shopee_apply_link_78(); // pedido nº 78: uma unica vez, semeia o link de aplicativo oficial e liga a estrategia do nº 77
 
 function layout(string $title, string $body, array $seo = []): void {
     $u = current_user();

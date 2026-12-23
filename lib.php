@@ -893,6 +893,34 @@ function shopee_set_cookie(): void {
     $_COOKIE['achegrupo_shopee'] = '1';
 }
 
+// ---------- Pedido nº 78: link de APLICATIVO oficial pro nº 77 ----------
+// Link gerado pelo dono na conta de afiliado Shopee dele (portal oficial,
+// Link personalizado, sub_id achegrupo, destino = pagina inicial da
+// Shopee). Ele entra como VALOR INICIAL do campo do link (Admin > Shopee)
+// ja com a estrategia LIGADA, pra o fluxo de 2 cliques funcionar sem o
+// dono colar nada. Aplicacao UNICA (one-time, mesmo padrao dos nº 64/67):
+// na primeira pagina aberta apos esta publicacao, grava o link novo em
+// shopee_app_link e shopee_affiliate_link (substituindo o link antigo do
+// nº 77), liga shopee_passage_enabled e marca shopee_link_78_done no
+// proprio banco. Depois disso o campo segue 100% editavel pelo dono no
+// admin: edicao posterior dele NUNCA e sobrescrita por esta migracao.
+function shopee_default_app_link_78(): string {
+    return 'https://s.shopee.com.br/1LiK6NLNNU';
+}
+function shopee_apply_link_78(): void {
+    static $ran = false;
+    if ($ran) return;
+    $ran = true;
+    try {
+        if ((string)(setting_get('shopee_link_78_done') ?? '') !== '') return;
+        $link = shopee_default_app_link_78();
+        setting_set('shopee_app_link', $link);
+        setting_set('shopee_affiliate_link', $link);
+        setting_set('shopee_passage_enabled', '1');
+        setting_set('shopee_link_78_done', (string)time());
+    } catch (Throwable $e) { /* sem marcar a chave, a proxima pagina aberta tenta de novo */ }
+}
+
 // ---------- Pedido nº 34: senha do ADMIN criada pelo proprio dono ----------
 // No PRIMEIRO acesso a ?p=admin, o site pede pro dono criar a senha dele ali
 // mesmo, direto na pagina (a senha NUNCA passa pelo chat nem por terceiros).
