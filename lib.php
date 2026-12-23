@@ -154,6 +154,12 @@ function db(): PDO {
     // cookie httpOnly do aparelho do dono. Um token por aparelho.
     $pdo->exec("CREATE TABLE IF NOT EXISTS admin_remember_tokens (
         token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL DEFAULT 0)");
+    // Pedido nº 118: tokens do 'manter conectado' do CLIENTE (30 dias),
+    // mesmo desenho do nº 106 do admin, mas em tabela e cookie proprios.
+    // No banco vai SO o hash SHA-256 do token; o token cru vai SO no
+    // cookie httpOnly do aparelho do cliente. Um token por aparelho.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS user_remember_tokens (
+        token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL DEFAULT 0)");
     $ai = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
         ? 'INT PRIMARY KEY AUTO_INCREMENT' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
     $pdo->exec("CREATE TABLE IF NOT EXISTS users (
@@ -1140,6 +1146,85 @@ function admin_remember_try(): bool {
         if ((int)$row['expires'] - time() < 15 * 24 * 3600) {
             db()->prepare("DELETE FROM admin_remember_tokens WHERE token_hash = ?")->execute([hash('sha256', $raw)]);
             admin_remember_issue();
+        }
+        return true;
+    } catch (Throwable $e) { return false; }
+}
+// ---------- Pedido nº 118: sessao longa do CLIENTE (manter conectado) ----------
+// Mesmo mecanismo do nº 106 (admin), agora pra conta do cliente
+// (anunciante): ao entrar/criar conta, o site emite um token aleatorio
+// proprio (64 hex), guarda SO o hash dele na tabela user_remember_tokens
+// (validade 30 dias) e entrega o token cru num cookie httpOnly + Secure
+// (no HTTPS) + SameSite=Lax, separado do cookie do admin.
+// Numa visita nova sem sessao PHP, user_remember_try() confere o cookie
+// contra o hash, exige conta existente e nao banida e reabre a sessao
+// (uid) — renovando (girando) o token quando faltam menos de 15 dias
+// pra vencer (a validade volta pra 30 dias). Trocar/redefinir a senha
+// revoga TODOS os tokens da conta; o botao Sair revoga o deste aparelho.
+// A trava por tentativas erradas da tela de login NAO muda.
+function user_remember_ttl(): int { return 30 * 24 * 3600; }
+function user_remember_cookie_name(): string { return 'achegrupo_user_remember'; }
+function user_remember_set_cookie(string $raw, int $expires): void {
+    if (headers_sent()) return;
+    setcookie(user_remember_cookie_name(), $raw, ['expires' => $expires, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax', 'secure' => admin_remember_is_https()]);
+}
+function user_remember_clear_cookie(): void {
+    if (headers_sent()) return;
+    setcookie(user_remember_cookie_name(), '', ['expires' => time() - 3600, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax', 'secure' => admin_remember_is_https()]);
+}
+function user_remember_issue(int $uid = 0): void {
+    try {
+        if ($uid <= 0) $uid = !empty($_SESSION['uid']) ? (int)$_SESSION['uid'] : 0;
+        if ($uid <= 0) return;
+        db()->prepare("DELETE FROM user_remember_tokens WHERE expires <= ?")->execute([time()]);
+        $raw = bin2hex(random_bytes(32));
+        $exp = time() + user_remember_ttl();
+        db()->prepare("INSERT INTO user_remember_tokens (token_hash, user_id, expires, created_at) VALUES (?,?,?,?)")
+            ->execute([hash('sha256', $raw), $uid, $exp, time()]);
+        user_remember_set_cookie($raw, $exp);
+    } catch (Throwable $e) { /* sem token, o login normal da sessao continua valendo */ }
+}
+function user_remember_revoke_current(): void {
+    try {
+        $raw = (string)($_COOKIE[user_remember_cookie_name()] ?? '');
+        if ($raw !== '') db()->prepare("DELETE FROM user_remember_tokens WHERE token_hash = ?")->execute([hash('sha256', $raw)]);
+    } catch (Throwable $e) {}
+    user_remember_clear_cookie();
+}
+function user_remember_revoke_all(int $uid): void {
+    try {
+        if ($uid > 0) db()->prepare("DELETE FROM user_remember_tokens WHERE user_id = ?")->execute([$uid]);
+    } catch (Throwable $e) {}
+}
+function user_remember_try(): bool {
+    try {
+        if (!empty($_SESSION['uid'])) return true;
+        $raw = (string)($_COOKIE[user_remember_cookie_name()] ?? '');
+        if ($raw === '' || !preg_match('/^[a-f0-9]{64}$/', $raw)) return false;
+        $st = db()->prepare("SELECT user_id, expires FROM user_remember_tokens WHERE token_hash = ?");
+        $st->execute([hash('sha256', $raw)]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) { user_remember_clear_cookie(); return false; }
+        if ((int)$row['expires'] <= time()) {
+            db()->prepare("DELETE FROM user_remember_tokens WHERE token_hash = ?")->execute([hash('sha256', $raw)]);
+            user_remember_clear_cookie();
+            return false;
+        }
+        $st = db()->prepare("SELECT id, banned FROM users WHERE id = ?");
+        $st->execute([(int)$row['user_id']]);
+        $u = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$u || !empty($u['banned'])) {
+            db()->prepare("DELETE FROM user_remember_tokens WHERE token_hash = ?")->execute([hash('sha256', $raw)]);
+            user_remember_clear_cookie();
+            return false;
+        }
+        session_regenerate_id(true);
+        $_SESSION['uid'] = (int)$u['id'];
+        // Renovacao: faltando menos de 15 dias, gira o token e a
+        // validade volta a ser de 30 dias a partir de agora.
+        if ((int)$row['expires'] - time() < 15 * 24 * 3600) {
+            db()->prepare("DELETE FROM user_remember_tokens WHERE token_hash = ?")->execute([hash('sha256', $raw)]);
+            user_remember_issue((int)$u['id']);
         }
         return true;
     } catch (Throwable $e) { return false; }

@@ -11,6 +11,11 @@ $p = $_GET['p'] ?? 'home';
 fix_adult_false_positive_113(); // pedido nº 113: libera falso positivo de adulto (roda 1 vez)
 expire_highlights();
 shopee_apply_link_78(); // pedido nº 78: uma unica vez, semeia o link de aplicativo oficial e liga a estrategia do nº 77
+// Pedido nº 118: sessao longa do CLIENTE — sem sessao PHP, mas com o
+// cookie seguro de 'manter conectado' valido (30 dias), o cliente volta
+// ja logado (celular e computador), sem digitar a senha de novo. O Sair
+// (?p=sair) NAO passa por aqui: ele revoga o token na hora.
+if ($p !== 'sair' && empty($_SESSION['uid'])) user_remember_try();
 
 function layout(string $title, string $body, array $seo = []): void {
     // Pedido nº 80: no ADMIN vale UM cabecalho so (o do painel, com logo,
@@ -530,6 +535,7 @@ if ($p === 'entrar-conta') {
                     ->execute([trim($_POST['name']), trim($_POST['email']), $hash, $isAdmin]);
                 session_regenerate_id(true); // pedido nº 35: sessao nova no cadastro
                 $_SESSION['uid'] = (int)db()->lastInsertId();
+                user_remember_issue(); // pedido nº 118: conta nova ja nasce 'manter conectado' (30 dias)
                 header('Location: ' . $destAfterLogin); exit;
             } catch (Throwable $e) { $err = 'Este e-mail já tem conta. Faça login.'; }
         } else {
@@ -543,7 +549,9 @@ if ($p === 'entrar-conta') {
                 if ($u && password_verify($_POST['password'] ?? '', $u['pass_hash'])) {
                     login_clear_fails($_POST['email'] ?? '');
                     session_regenerate_id(true); // pedido nº 35: sessao nova no login
-                    $_SESSION['uid'] = (int)$u['id']; header('Location: ' . $destAfterLogin); exit;
+                    $_SESSION['uid'] = (int)$u['id'];
+                    user_remember_issue(); // pedido nº 118: logou = fica logado 30 dias neste aparelho
+                    header('Location: ' . $destAfterLogin); exit;
                 }
                 login_register_fail($_POST['email'] ?? '');
                 $err = 'E-mail ou senha incorretos.';
@@ -551,7 +559,7 @@ if ($p === 'entrar-conta') {
         }
     }
     $adminNotice = $nextAdmin ? '<p class="ok"><strong>Você está entrando no admin do site.</strong> São duas senhas diferentes: <strong>esta tela pede a senha da sua CONTA</strong> (e-mail e senha do seu cadastro). Depois de entrar, o site pede a <strong>senha do ADMIN</strong> — não digite a senha do admin aqui.</p><p class="meta">Esqueceu a senha do admin? <a href="?p=admin&acao=esqueci">Redefina pelo seu e-mail</a> — o link chega no e-mail do dono e funciona mesmo sem estar logado.</p>' : '';
-    layout('Entrar — AcheGrupo', '<section class="box auth-box"><img class="auth-logo" src="' . e(site_base()) . '/assets/logo-achegrupo-empilhada.webp?v=50" alt="AcheGrupo" width="900" height="587"><h1>Entrar</h1><p class="meta">Entre para divulgar e gerenciar seus grupos.</p>' . $adminNotice . ($err ? '<p class="err">' . e($err) . '</p>' : '') . '<form method="post" action="?p=entrar-conta' . ($nextAdmin ? '&next=admin' : '') . '">' . ($nextAdmin ? '<input type="hidden" name="next" value="admin">' : '') . '<label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha da conta<input name="password" type="password" required placeholder="Senha da conta" autocomplete="current-password"></label><button class="btn big">Entrar</button></form><p class="meta auth-alt"><a href="?p=esqueci-senha">Esqueci minha senha</a> — redefina pelo seu e-mail</p>' . '<div id="owner-code-box" style="display:none" class="auth-create"><p><strong>É o dono do site?</strong></p><p class="meta">Defina a senha da sua conta direto aqui com o código único (sem depender do e-mail).</p><a class="btn btn-create" href="?p=definir-senha-codigo">Definir senha com código único</a></div><script>(function(){var b=document.getElementById("owner-code-box");var i=document.querySelector("form input[name=email]");if(!b||!i)return;var owner=' . json_encode(mb_strtolower(admin_email())) . ';function f(){b.style.display=(i.value.trim().toLowerCase()===owner)?"block":"none";}i.addEventListener("input",f);f();})();</script>' . '<div class="auth-create"><p><strong>Ainda não tem conta?</strong></p><p class="meta">Crie sua conta grátis para divulgar seu grupo.</p><a class="btn btn-create" href="?p=criar-conta">Criar conta</a></div></section>');
+    layout('Entrar — AcheGrupo', '<section class="box auth-box"><img class="auth-logo" src="' . e(site_base()) . '/assets/logo-achegrupo-empilhada.webp?v=50" alt="AcheGrupo" width="900" height="587"><h1>Entrar</h1><p class="meta">Entre para divulgar e gerenciar seus grupos. Depois de entrar, você fica conectado neste aparelho por até 30 dias — só sai ao tocar em Sair.</p>' . $adminNotice . ($err ? '<p class="err">' . e($err) . '</p>' : '') . '<form method="post" action="?p=entrar-conta' . ($nextAdmin ? '&next=admin' : '') . '">' . ($nextAdmin ? '<input type="hidden" name="next" value="admin">' : '') . '<label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha da conta<input name="password" type="password" required placeholder="Senha da conta" autocomplete="current-password"></label><button class="btn big">Entrar</button></form><p class="meta auth-alt"><a href="?p=esqueci-senha">Esqueci minha senha</a> — redefina pelo seu e-mail</p>' . '<div id="owner-code-box" style="display:none" class="auth-create"><p><strong>É o dono do site?</strong></p><p class="meta">Defina a senha da sua conta direto aqui com o código único (sem depender do e-mail).</p><a class="btn btn-create" href="?p=definir-senha-codigo">Definir senha com código único</a></div><script>(function(){var b=document.getElementById("owner-code-box");var i=document.querySelector("form input[name=email]");if(!b||!i)return;var owner=' . json_encode(mb_strtolower(admin_email())) . ';function f(){b.style.display=(i.value.trim().toLowerCase()===owner)?"block":"none";}i.addEventListener("input",f);f();})();</script>' . '<div class="auth-create"><p><strong>Ainda não tem conta?</strong></p><p class="meta">Crie sua conta grátis para divulgar seu grupo.</p><a class="btn btn-create" href="?p=criar-conta">Criar conta</a></div></section>');
     exit;
 }
 // ---------- Pedido nº 66: esqueci/redefinir a senha da CONTA ----------
@@ -604,8 +612,10 @@ if ($p === 'redefinir-senha') {
             } else {
                 user_clear_reset_token($token);
                 login_clear_fails((string)$u['email']);
+                user_remember_revoke_all((int)$u['id']); // nº 118: senha nova revoga os 'manter conectado' antigos
                 session_regenerate_id(true);
                 $_SESSION['uid'] = (int)$u['id'];
+                user_remember_issue(); // nº 118: e ja emite um novo pra este aparelho
                 header('Location: ?p=painel'); exit;
             }
         }
@@ -657,8 +667,10 @@ if ($p === 'definir-senha-codigo') {
             } else {
                 owner_code_67_kill(true);
                 login_clear_fails((string)$u['email']);
+                user_remember_revoke_all((int)$u['id']); // nº 118: senha nova revoga os 'manter conectado' antigos
                 session_regenerate_id(true);
                 $_SESSION['uid'] = (int)$u['id'];
+                user_remember_issue(); // nº 118: e ja emite um novo pra este aparelho
                 header('Location: ?p=admin'); exit;
             }
         }
@@ -673,9 +685,9 @@ if ($p === 'definir-senha-codigo') {
         . '<p class="meta auth-alt"><a href="?p=entrar-conta">Voltar pra entrar</a></p></section>');
     exit;
 }
-if ($p === 'sair') { admin_remember_revoke_current(); session_destroy(); header('Location: ?p=home'); exit; }
+if ($p === 'sair') { user_remember_revoke_current(); admin_remember_revoke_current(); session_destroy(); header('Location: ?p=home'); exit; } // nº 118: Sair revoga o 'manter conectado' do cliente deste aparelho na hora
 
-if($p==='criar-conta'){$err='';if($_SERVER['REQUEST_METHOD']==='POST'){$hash=password_hash($_POST['password']??'',PASSWORD_DEFAULT);$isAdmin=mb_strtolower(trim($_POST['email']??''))===mb_strtolower(admin_email())?1:0;try{db()->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,?)")->execute([trim($_POST['name']??''),trim($_POST['email']??''),$hash,$isAdmin]);session_regenerate_id(true);$_SESSION['uid']=(int)db()->lastInsertId();header('Location: ?p=painel');exit;}catch(Throwable $e){$err='Este e-mail já tem conta. Faça login.';}}layout('Criar conta — AcheGrupo','<section class="box auth-box"><img class="auth-logo" src="' . e(site_base()) . '/assets/logo-achegrupo-empilhada.webp?v=50" alt="AcheGrupo" width="900" height="587"><h1>Criar conta grátis</h1>'.($err?'<p class="err">'.e($err).'</p>':'').'<form method="post"><label>Seu nome<input name="name" required placeholder="Seu nome" autocomplete="name"></label><label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha<input name="password" type="password" required placeholder="Senha" autocomplete="new-password"></label><button class="btn big">Criar conta</button></form><p class="meta auth-alt">Já tem conta? <a href="?p=entrar-conta">Entrar</a></p></section>');exit;}// ---------- Cadastro de grupo em 2 etapas + banner obrigatorio + antifraude ----------
+if($p==='criar-conta'){$err='';if($_SERVER['REQUEST_METHOD']==='POST'){$hash=password_hash($_POST['password']??'',PASSWORD_DEFAULT);$isAdmin=mb_strtolower(trim($_POST['email']??''))===mb_strtolower(admin_email())?1:0;try{db()->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,?)")->execute([trim($_POST['name']??''),trim($_POST['email']??''),$hash,$isAdmin]);session_regenerate_id(true);$_SESSION['uid']=(int)db()->lastInsertId();user_remember_issue();header('Location: ?p=painel');exit;}catch(Throwable $e){$err='Este e-mail já tem conta. Faça login.';}}layout('Criar conta — AcheGrupo','<section class="box auth-box"><img class="auth-logo" src="' . e(site_base()) . '/assets/logo-achegrupo-empilhada.webp?v=50" alt="AcheGrupo" width="900" height="587"><h1>Criar conta grátis</h1>'.($err?'<p class="err">'.e($err).'</p>':'').'<form method="post"><label>Seu nome<input name="name" required placeholder="Seu nome" autocomplete="name"></label><label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha<input name="password" type="password" required placeholder="Senha" autocomplete="new-password"></label><button class="btn big">Criar conta</button></form><p class="meta auth-alt">Já tem conta? <a href="?p=entrar-conta">Entrar</a></p></section>');exit;}// ---------- Cadastro de grupo em 2 etapas + banner obrigatorio + antifraude ----------
 if ($p === 'cadastrar-grupo') {
     $u = current_user();
     if (!$u) { header('Location: ?p=entrar-conta'); exit; }
