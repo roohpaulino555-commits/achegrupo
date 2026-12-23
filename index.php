@@ -366,6 +366,23 @@ if ($p === 'link-voto' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Location: ?p=grupo&id=' . $gid); exit;
 }
 
+// Pedido nº 74: clique no botao "Ver ofertas na Shopee" da TELA DE
+// PASSAGEM. Conta o clique (origem: tela de passagem) e so entao abre a
+// Shopee GERAL pelo link de afiliado configurado no admin. Sem estrategia
+// ativa, volta pra pagina do grupo (nada abre sozinho).
+if ($p === 'shopee') {
+    $st = db()->prepare("SELECT * FROM groups_whats WHERE id=? AND status='approved'");
+    $st->execute([(int)($_GET['id'] ?? 0)]);
+    $row = $st->fetch(PDO::FETCH_ASSOC);
+    $link = shopee_passage_active() ? shopee_affiliate_link() : '';
+    if ($row && $link !== '') {
+        record_click_event($row, 'passagem_shopee'); // nº 74: conta na aba Analises, origem tela de passagem
+        header('Location: ' . $link); exit;
+    }
+    if ($row) { header('Location: ?p=grupo&id=' . (int)$row['id']); exit; }
+    header('Location: ?p=home'); exit;
+}
+
 if ($p === 'entrar') {
     $st = db()->prepare("SELECT * FROM groups_whats WHERE id=? AND status='approved'");
     $st->execute([(int)($_GET['id'] ?? 0)]);
@@ -379,9 +396,32 @@ if ($p === 'entrar') {
     if ($row && !empty($row['is_adult']) && empty($_SESSION['adult_ok'])) { header('Location: ?p=home&cat=' . urlencode('Adulto 18+')); exit; }
     $url = $row['invite_url'] ?? null;
     if ($url) {
+        $origem = (string)($_GET['origem'] ?? 'direto');
+        // Pedido nº 74: TELA DE PASSAGEM transparente (estrategia Shopee).
+        // Sem continuar=1 e com a estrategia ativa, NAO conta clique nem
+        // redireciona: mostra a tela com o grupo escolhido e os dois
+        // botoes. "Continuar pro grupo" volta pra ca com continuar=1 e ai
+        // sim conta o clique (origem: tela de passagem) e vai pro WhatsApp.
+        if (empty($_GET['continuar']) && shopee_passage_active()) {
+            $photo = public_photo($row) ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr((string)$row['name'], 0, 1)) . '</text></svg>');
+            $body = '<section class="box" style="max-width:520px;text-align:center">'
+                . '<style>.pass-photo{width:96px;height:96px;border-radius:50%;object-fit:cover;display:block;margin:0 auto;background:#f2f5f3;border:3px solid #e9fbf0;box-shadow:0 4px 14px rgba(6,61,36,.14)}.pass-shopee{display:block;text-align:center;background:#fff;color:#d35400;font-weight:800;font-size:1.05rem;padding:15px 16px;border-radius:14px;text-decoration:none;border:2px solid #ff7337;margin:14px 0 10px}.pass-go{display:block;text-align:center;background:#25D366;color:#04331b;font-weight:800;font-size:1.2rem;padding:19px 16px;border-radius:14px;text-decoration:none;box-shadow:0 6px 16px rgba(37,211,102,.35)}</style>'
+                . '<img class="pass-photo" width="96" height="96" src="' . e($photo) . '" alt="Foto do grupo ' . e((string)$row['name']) . '">'
+                . '<h1 style="font-size:1.3rem;margin:12px 0 4px">' . e((string)$row['name']) . '</h1>'
+                . '<p class="meta">Você está entrando neste grupo</p>'
+                . '<p>Antes de continuar, você pode aproveitar para ver as ofertas da Shopee — ou ir direto pro grupo. Você escolhe:</p>'
+                . '<a class="pass-shopee" href="?p=shopee&id=' . (int)$row['id'] . '" rel="nofollow sponsored noopener">Ver ofertas na Shopee</a>'
+                . '<a class="pass-go" href="?p=entrar&id=' . (int)$row['id'] . '&origem=' . urlencode($origem) . '&continuar=1" rel="nofollow">Continuar pro grupo</a>'
+                . '<p class="meta" style="margin-top:12px"><a href="?p=grupo&id=' . (int)$row['id'] . '">Voltar à página do grupo</a></p>'
+                . '</section>';
+            layout('Você está entrando neste grupo', $body, ['robots' => 'noindex,nofollow']);
+            exit;
+        }
         db()->prepare("UPDATE groups_whats SET clicks = clicks + 1 WHERE id=?")->execute([(int)$_GET['id']]);
         record_daily_stat((int)$_GET['id'], 'clicks'); // pedido nº 27: serie diaria da aba Analises
-        record_click_event($row, (string)($_GET['origem'] ?? 'direto')); // pedido nº 57: origem + hora do clique
+        // nº 74: vindo da tela de passagem, a origem do evento e a tela de
+        // passagem; no caminho direto (estrategia desligada), a origem de sempre.
+        record_click_event($row, !empty($_GET['continuar']) && shopee_passage_active() ? 'passagem_grupo' : $origem); // pedido nº 57: origem + hora do clique
         bump('click');
         header('Location: ' . $url); exit;
     }
@@ -1179,6 +1219,21 @@ if ($p === 'admin') {
                 : '<p class="err">O envio FALHOU de verdade — nada foi entregue. Veja o diagnóstico na aba E-mail: em geral é o SPF/DKIM/MX do domínio ou o SMTP não configurado no config.php.</p>';
         }
     }
+    // Pedido nº 74: salvar a Estrategia Shopee transparente (liga/desliga +
+    // link GERAL de afiliado, sub_id achegrupo) em site_settings.
+    $shopeeMsg = '';
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_shopee'])) {
+        $linkIn = trim((string)($_POST['shopee_affiliate_link'] ?? ''));
+        if ($linkIn !== '' && (!preg_match('#^https://#i', $linkIn) || filter_var($linkIn, FILTER_VALIDATE_URL) === false)) {
+            $shopeeMsg = '<p class="err">Link da Shopee inválido: use o endereço completo começando com https:// (ou deixe vazio pra desligar a tela de passagem). Nada foi salvo.</p>';
+        } else {
+            setting_set('shopee_passage_enabled', isset($_POST['shopee_passage_enabled']) ? '1' : '0');
+            setting_set('shopee_affiliate_link', $linkIn);
+            header('Location: ?p=admin&aba=shopee&shopee=ok');
+            exit;
+        }
+    }
+    if (($_GET['shopee'] ?? '') === 'ok') $shopeeMsg = '<p class="ok">Estratégia Shopee salva! O botão Entrar já está usando a configuração nova.</p>';
     // Pedido nº 25: salvar os planos configuraveis (preco, duracao, ativo).
     $planMsg = '';
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_plans'])) {
@@ -1284,7 +1339,7 @@ if ($p === 'admin') {
     if (($_GET['planos'] ?? '') === 'ok') $planMsg = '<p class="ok">Planos salvos! O site inteiro (páginas, painel do anunciante, ofertas e checkout do Mercado Pago) já está usando os valores novos.</p>';
     // ===== Pedido nº 45: AREA ADMINISTRATIVA COMPLETA, em ABAS =====
     $abaAdmin = (string)($_GET['aba'] ?? 'visao');
-    if (!in_array($abaAdmin, ['visao','analises','clientes','grupos','planos','banners','denuncias','email'], true)) $abaAdmin = 'visao';
+    if (!in_array($abaAdmin, ['visao','analises','clientes','grupos','planos','banners','denuncias','email','shopee'], true)) $abaAdmin = 'visao';
     $nowStr = date('Y-m-d H:i:s');
     $blocked = db()->query("SELECT * FROM groups_whats WHERE status='blocked' ORDER BY created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
     $pendingGroups = db()->query("SELECT * FROM groups_whats WHERE status='pending' ORDER BY created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
@@ -1318,7 +1373,7 @@ if ($p === 'admin') {
         if ($fe && $fe > time()) return ['Grátis 24h', 'Até ' . date('d/m/Y H:i', $fe)];
         return ['Sem plano ativo', $fe ? ('Venceu ' . date('d/m/Y H:i', $fe)) : '—'];
     };
-    $adminTabs = [['visao','Visão geral'],['analises','Análises'],['clientes','Clientes'],['grupos','Grupos'],['planos','Planos'],['banners','Banners'],['denuncias','Denúncias' . ($reports ? ' (' . count($reports) . ')' : '')],['email','E-mail']];
+    $adminTabs = [['visao','Visão geral'],['analises','Análises'],['clientes','Clientes'],['grupos','Grupos'],['planos','Planos'],['banners','Banners'],['denuncias','Denúncias' . ($reports ? ' (' . count($reports) . ')' : '')],['email','E-mail'],['shopee','Shopee']];
     $tabsHtml = '<nav class="panel-tabs admin-tabs">';
     foreach ($adminTabs as $t) $tabsHtml .= '<a href="?p=admin&aba=' . $t[0] . '"' . ($abaAdmin === $t[0] ? ' class="on"' : '') . '>' . e($t[1]) . '</a>';
     $tabsHtml .= '</nav>';
@@ -1485,6 +1540,25 @@ if ($p === 'admin') {
             . '<h2>Pagamentos recebidos</h2>';
         foreach ($pays as $pay) $h .= '<p>#' . (int)$pay['id'] . ' ' . e($pay['name']) . ' — ' . (is_express_days((int)$pay['plan_days']) ? 'Prorrogação expressa +' . (int)($pay['plan_hours'] ?? express_hours()) . 'h' : (int)$pay['plan_days'] . ' dias') . ' · R$ ' . number_format((float)$pay['amount'], 2, ',', '.') . ' · ' . e($pay['status']) . '</p>';
         if (!$pays) $h .= '<p class="meta">Nenhum pagamento ainda.</p>';
+    } elseif ($abaAdmin === 'shopee') {
+        // Pedido nº 74: configuracao da tela de passagem + contagem dos
+        // cliques em cada botao dela (click_events, origem tela de passagem).
+        $cntShopee = 0; $cntGrupo = 0;
+        try {
+            $cntShopee = (int)db()->query("SELECT COUNT(*) FROM click_events WHERE origin='passagem_shopee'")->fetchColumn();
+            $cntGrupo = (int)db()->query("SELECT COUNT(*) FROM click_events WHERE origin='passagem_grupo'")->fetchColumn();
+        } catch (Throwable $e) {}
+        $h .= '<h2>Estratégia Shopee — tela de passagem do botão Entrar</h2>'
+            . '<p class="meta">Transparente: ao tocar em <strong>Entrar no grupo</strong>, o visitante vê uma tela rápida com o grupo escolhido (&ldquo;Você está entrando neste grupo&rdquo;) e dois botões claros: <strong>Ver ofertas na Shopee</strong> (abre a Shopee geral pelo seu link de afiliado, sub_id achegrupo — não é um produto) e <strong>Continuar pro grupo</strong> (grande; vai pro convite do WhatsApp e conta o clique como sempre). Nada escondido e nada abre sozinho. Com a estratégia <strong>desligada</strong> ou o <strong>campo do link vazio</strong>, o Entrar volta a ir direto pro WhatsApp.</p>'
+            . $shopeeMsg
+            . '<form method="post" action="?p=admin&aba=shopee">' . $csrfField
+            . '<p><label><input type="checkbox" name="shopee_passage_enabled" value="1"' . (shopee_passage_enabled() ? ' checked' : '') . '> Estratégia ligada (mostrar a tela de passagem no botão Entrar)</label></p>'
+            . '<p><label>Link geral de afiliado da Shopee (sub_id achegrupo)<br><input type="url" name="shopee_affiliate_link" style="width:100%;max-width:640px" placeholder="https://shopee.com.br/... (link geral, não de um produto)" value="' . e(shopee_affiliate_link() !== '' ? shopee_affiliate_link() : (string)(setting_get('shopee_affiliate_link') ?? '')) . '"></label></p>'
+            . '<p><button class="btn" type="submit" name="save_shopee" value="1">Salvar estratégia Shopee</button></p></form>'
+            . '<h2>Cliques na tela de passagem</h2>'
+            . '<div class="stat-cards"><div class="stat-card"><strong>' . $cntShopee . '</strong><span>Ver ofertas na Shopee</span></div>'
+            . '<div class="stat-card"><strong>' . $cntGrupo . '</strong><span>Continuar pro grupo</span></div></div>'
+            . '<p class="meta">Os mesmos cliques aparecem separados na aba Análises, em &ldquo;Origem dos cliques&rdquo;, como &ldquo;Tela de passagem&rdquo;. Estado agora: <strong>' . (shopee_passage_active() ? 'ATIVA (tela de passagem ligada e link preenchido)' : 'DESLIGADA (Entrar vai direto pro WhatsApp)') . '</strong>.</p>';
     } elseif ($abaAdmin === 'banners') {
         $h .= '<h2>Banners da página inicial (carrossel)</h2>'
             . '<p class="meta">Os banners aparecem num carrossel retangular (largo e baixo) logo abaixo do cabeçalho da página inicial, acima do título e da busca, antes das categorias e dos grupos. Ele passa sozinho e a pessoa também passa com o dedo. Use pros seus avisos e anúncios: o link é opcional (só preencher quando o banner for um anúncio). Salvou aqui, muda na inicial na hora.</p>'

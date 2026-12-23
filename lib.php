@@ -827,6 +827,32 @@ function setting_set(string $key, string $value): void {
     db()->prepare($sql)->execute([$key, $value]);
 }
 
+// ---------- Pedido nº 74: Estrategia Shopee TRANSPARENTE no botao Entrar ----------
+// Decisao do dono em 2026-12-22 (substitui os antigos nº 60/61, versao
+// silenciosa): ao tocar em ENTRAR NO GRUPO, em vez de ir direto pro
+// WhatsApp, abre uma TELA DE PASSAGEM rapida e transparente com o grupo
+// escolhido e DOIS botoes claros: "Ver ofertas na Shopee" (abre a Shopee
+// GERAL pelo link de afiliado configurado, nao um produto) e "Continuar
+// pro grupo" (grande, vai pro convite e conta o clique como sempre).
+// Nada escondido, nada abre sozinho: so acontece o que a pessoa tocar.
+// Configuracao em site_settings, editavel pelo dono no admin (aba Shopee):
+//   shopee_passage_enabled = '1' liga, qualquer outro valor desliga;
+//   shopee_affiliate_link  = link GERAL de afiliado da Shopee (sub_id achegrupo).
+// Estrategia desligada OU campo vazio/invalido = Entrar direto pro WhatsApp,
+// exatamente como antes.
+function shopee_passage_enabled(): bool {
+    return (string)(setting_get('shopee_passage_enabled') ?? '') === '1';
+}
+function shopee_affiliate_link(): string {
+    $s = trim((string)(setting_get('shopee_affiliate_link') ?? ''));
+    if ($s === '' || !preg_match('#^https://#i', $s)) return '';
+    if (filter_var($s, FILTER_VALIDATE_URL) === false) return '';
+    return $s;
+}
+function shopee_passage_active(): bool {
+    return shopee_passage_enabled() && shopee_affiliate_link() !== '';
+}
+
 // ---------- Pedido nº 34: senha do ADMIN criada pelo proprio dono ----------
 // No PRIMEIRO acesso a ?p=admin, o site pede pro dono criar a senha dele ali
 // mesmo, direto na pagina (a senha NUNCA passa pelo chat nem por terceiros).
@@ -2040,10 +2066,10 @@ function record_daily_stat(int $groupId, string $kind): void {
 // e hora. Origens validas: inicial, categoria, busca, grupo (pagina do
 // grupo), relacionados, direto (link sem origem identificada).
 function click_origin_label(string $o): string {
-    return ['inicial'=>'Página inicial','categoria'=>'Categoria','busca'=>'Busca','grupo'=>'Página do grupo','relacionados'=>'Grupos relacionados','direto'=>'Direto / sem origem'] [$o] ?? 'Direto / sem origem';
+    return ['inicial'=>'Página inicial','categoria'=>'Categoria','busca'=>'Busca','grupo'=>'Página do grupo','relacionados'=>'Grupos relacionados','direto'=>'Direto / sem origem','passagem_shopee'=>'Tela de passagem — Ver ofertas na Shopee','passagem_grupo'=>'Tela de passagem — Continuar pro grupo'] [$o] ?? 'Direto / sem origem';
 }
 function record_click_event(array $g, string $origin): void {
-    if (!in_array($origin, ['inicial','categoria','busca','grupo','relacionados','direto'], true)) $origin = 'direto';
+    if (!in_array($origin, ['inicial','categoria','busca','grupo','relacionados','direto','passagem_shopee','passagem_grupo'], true)) $origin = 'direto';
     try {
         db()->prepare("INSERT INTO click_events (group_id, category, origin, day, hour) VALUES (?,?,?,?,?)")
             ->execute([(int)($g['id'] ?? 0), (string)($g['category'] ?? ''), $origin, date('Y-m-d'), (int)date('G')]);

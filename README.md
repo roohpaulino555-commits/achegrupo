@@ -1,5 +1,11 @@
 # AcheGrupo — Diretório de grupos de WhatsApp
 
+## Pedido nº 74 — Estratégia Shopee TRANSPARENTE no botão Entrar (tela de passagem)
+- Substitui os antigos nº 60/61 (versão silenciosa). Com a estratégia ativa, `?p=entrar` mostra uma TELA DE PASSAGEM antes do WhatsApp: foto redonda + nome do grupo, texto "Você está entrando neste grupo" e dois botões claros — "Ver ofertas na Shopee" (rota `?p=shopee`, abre a Shopee GERAL pelo link de afiliado configurado, não um produto) e "Continuar pro grupo" (grande; volta a `?p=entrar&continuar=1`, conta o clique como sempre e vai pro convite). Nada escondido, nada abre sozinho.
+- Configuração no admin, aba **Shopee** (`site_settings`): `shopee_passage_enabled` (liga/desliga) e `shopee_affiliate_link` (link geral de afiliado, sub_id achegrupo). Desligada ou campo vazio/inválido = Entrar direto pro WhatsApp, como antes. Helpers `shopee_passage_enabled()`/`shopee_affiliate_link()`/`shopee_passage_active()` em `lib.php`.
+- Contagem: cliques em cada botão viram eventos em `click_events` com origem `passagem_shopee` / `passagem_grupo` (rótulos "Tela de passagem — …" em `click_origin_label()`), exibidos na aba Shopee do admin e na aba Análises → "Origem dos cliques". O clique em "Continuar" também soma em `groups_whats.clicks` e na série diária, como hoje; o clique na Shopee não soma clique de grupo.
+- Portão de idade (+18), link quebrado e grupo fora do ar seguem valendo antes da tela de passagem (foto +18 continua sendo o selo neutro, via `public_photo()`).
+
 ## Pedido nº 69 — SEO: guias de Promoções e Futebol + 404 real de guia
 - Novos guias em `guides()` (`lib.php`), no mesmo formato dos guias de Figurinhas e Vagas: `/guia/grupos-de-whatsapp-de-promocoes-e-cupons/` (ligado à categoria Promoções e Cupons, com alerta anti-golpe de cupom) e `/guia/grupos-de-whatsapp-de-futebol/` (ligado à categoria Futebol, sem aposta: casa de aposta segue bloqueada).
 - Como `sitemap.php` lista todos os `guides()`, os 2 guias novos entram no sitemap automaticamente.
