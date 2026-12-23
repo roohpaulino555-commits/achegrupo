@@ -219,6 +219,9 @@ function db(): PDO {
         title TEXT NOT NULL, body TEXT NOT NULL,
         is_read INTEGER NOT NULL DEFAULT 0, resolved_at TEXT DEFAULT NULL,
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+    // Migracao pedido nº 103: marcacao INTERNA de revisao posterior da
+    // antifraude (sinal fraco/duvidoso publica, mas fica marcado pro admin).
+    ensure_column($pdo, 'groups_whats', 'review_note', "TEXT DEFAULT ''");
     // Migracao pedido nº 5: gratis so por 1 dia (24h) a partir da aprovacao.
     // Migracao pedido nº 6: origem do grupo ('garimpado' = garimpado de diretorios parceiros, gratis).
     ensure_column($pdo, 'groups_whats', 'source', "TEXT DEFAULT ''");
@@ -1676,76 +1679,127 @@ function register_free_use(array $g, int $userId, string $ownerEmail, int $group
 
 // ---------- Antifraude automatica ----------
 function antifraud(array $g): array {
-    $text = mb_strtolower($g['name'] . ' ' . $g['description'] . ' ' . $g['invite_url'] . ' ' . ($g['rules'] ?? ''));
-    // 0) Banner obrigatorio (pedido nº 1): sem banner, o cadastro nao conclui.
+    // Pedido nº 103: calibragem CAUTELOSA, NAO rigida.
+    // Retorno: [status, motivoInterno, notaRevisao, mensagemPublica]
+    // - status 'blocked' SO com sinal FORTE e CLARO de fraude/proibido:
+    //   marca/plataforma de aposta conhecida, combinacao de termos de
+    //   aposta, frase de golpe inequivoca (ou 2+ sinais fracos de golpe),
+    //   adulto explicito/marca adulta fora da area 18+, risco envolvendo
+    //   menor, link que nao e o convite oficial do WhatsApp.
+    // - Sinal FRACO ou DUVIDOSO (1 termo generico isolado, 1 link extra,
+    //   palavra ambigua) NAO barra: retorna 'approved' com notaRevisao
+    //   preenchida; o cadastro publica e fica marcado INTERNAMENTE pra
+    //   revisao posterior do admin (coluna review_note, aba Antifraude).
+    // - Grupo legitimo comum, sem nenhum sinal, aprova limpo.
+    // - Regras de formulario/negocio claras seguem barrando com mensagem
+    //   propria e publica: banner obrigatorio, descricao minima, imagem
+    //   invalida, duplicado no ar e carencia de 7 dias do gratis.
+    // - mensagemPublica: nos bloqueios de fraude/proibido e GENERICA e
+    //   clara, sem citar a analise antifraude (nº 58/102); o motivo
+    //   detalhado fica SO no motivoInterno (admin).
+    $genericPublic = 'Este grupo não pôde ser publicado. Confira se o link é o convite oficial do WhatsApp, se o tema é permitido no AcheGrupo e se o nome e a descrição estão corretos, e tente de novo.';
+    $block = function (string $internal, string $public = '') use ($genericPublic): array {
+        return ['blocked', $internal, '', $public !== '' ? $public : $genericPublic];
+    };
+    $text = mb_strtolower(($g['name'] ?? '') . ' ' . ($g['description'] ?? '') . ' ' . ($g['invite_url'] ?? '') . ' ' . ($g['rules'] ?? ''));
+    $content = mb_strtolower(($g['name'] ?? '') . ' ' . ($g['description'] ?? '') . ' ' . ($g['rules'] ?? ''));
+    $review = [];
+    $hits = function (array $words) use ($content): array {
+        $found = [];
+        foreach ($words as $w) { if (str_contains($content, $w)) $found[] = $w; }
+        return $found;
+    };
+    // 0) Banner obrigatorio (pedido nº 1): regra de formulario, nao fraude.
     if (array_key_exists('banner_url', $g) && trim((string)$g['banner_url']) === '') {
-        return ['block', 'Banner do grupo é obrigatório: envie uma imagem horizontal 2:1 (até 10 MB).'];
+        return $block('Banner do grupo é obrigatório: envie uma imagem horizontal 2:1 (até 10 MB).', 'Banner do grupo é obrigatório: envie uma imagem horizontal 2:1 (até 10 MB).');
     }
-    // 0b) Analise das imagens (banner e foto): precisam ser imagens salvas pelo upload do site
-    //     e o nome/origem nao pode trazer sinal adulto/golpe fora da area 18+.
+    // 0b) Imagem do cadastro precisa ser a salva pelo upload do site.
     foreach (['banner_url', 'photo_url'] as $imgKey) {
         $imgVal = trim((string)($g[$imgKey] ?? ''));
         if ($imgVal !== '' && str_starts_with($imgVal, 'uploads/') && !preg_match('#^uploads/(banner|photo)-[a-f0-9]+\.jpg$#', $imgVal)) {
-            return ['block', 'Imagem do cadastro inválida.'];
+            return $block('Imagem do cadastro inválida.', 'Imagem do cadastro inválida. Envie a imagem de novo pelo formulário.');
         }
     }
-    // 1) Link de convite oficial do WhatsApp
+    // 1) Link de convite oficial do WhatsApp: link falso/fora do padrao e
+    //    sinal forte e claro — barra.
     if (normalize_invite_url((string)($g['invite_url'] ?? '')) === '') {
-        return ['block', 'Link de convite inválido: use o link oficial chat.whatsapp.com do grupo.'];
+        return $block('Link de convite inválido: use o link oficial chat.whatsapp.com do grupo.', 'Link de convite inválido: use o link oficial chat.whatsapp.com do grupo.');
     }
-    // 2) Casa de aposta: BLOQUEADA sempre
-    $bet = ['aposta','apostas','cassino','casino','blaze','betano','bet365','bets','tigrinho',
-        'fortune tiger','fortune ox','jogo do bicho','roleta online','slots','pixbet','sportingbet',
-        'casa de aposta','site de aposta','odd','palpite pago','tipster'];
-    foreach ($bet as $w) { if (str_contains($text, $w)) return ['block', 'Casa de aposta não é permitida no AcheGrupo.']; }
-    // 3) Golpe / spam conhecidos
-    $scam = ['pix em dobro','dinheiro fácil','dinheiro facil','renda garantida','lucro garantido',
-        'investimento garantido','ganhe r$','multiplique seu dinheiro','esquema','pirâmide','piramide',
-        'clique e ganhe','premio liberado','prêmio liberado','senha do cartão','codigo de verificacao do whatsapp'];
-    foreach ($scam as $w) { if (str_contains($text, $w)) return ['block', 'Conteúdo com sinal de golpe/spam não é permitido.']; }
-    // 4) Adulto so na area 18+
-    $adult = ['sexo','pornô','porno','nudes','conteúdo adulto','conteudo adulto','onlyfans','xvideos','erótico','erotico','+18','18+'];
-    $isAdultCat = ($g['category'] === 'Adulto 18+');
-    $hasAdult = false;
-    foreach ($adult as $w) { if (str_contains($text, $w)) { $hasAdult = true; break; } }
-    if ($hasAdult && !$isAdultCat) return ['block', 'Conteúdo adulto só pode ser cadastrado na categoria Adulto 18+.'];
-    // 4b) Pedido nº 49: cuidados extras da categoria Adulto 18+.
+    $isAdultCat = (($g['category'] ?? '') === 'Adulto 18+');
+    // 2) Risco envolvendo MENOR: sinal forte, barra sempre.
+    //    Na categoria Adulto 18+, vale a lista ampla do nº 49. Fora dela,
+    //    barra com termo sexualizante + referencia a menor, ou pedofilia;
+    //    mencao comum a menor (ex.: categoria infantil/juvenil legitima)
+    //    sozinha vira revisao, nao bloqueio.
+    if ($hits(['pedofil'])) return $block('Conteúdo com qualquer referência a menor de idade não é permitido.');
     if ($isAdultCat) {
-        // Suspeita envolvendo MENOR: bloqueio imediato do cadastro.
-        foreach (['menor','criança','crianca','adolescente','infantil','pedofil','novinha','novinho','lolita','teen'] as $w) {
-            if (str_contains($text, $w)) return ['block', 'Conteúdo com qualquer referência a menor de idade não é permitido.'];
-        }
-        // Nome/descricao do grupo adulto nao podem ser explicitos.
-        foreach (['pornô','porno','xvideos','sexo explícito','sexo explicito','vídeo de sexo','video de sexo','nudes à venda','nudes a venda'] as $w) {
-            if (str_contains($text, $w)) return ['block', 'Nome e descrição do grupo +18 não podem ser explícitos. Descreva o tema do grupo sem detalhe explícito.'];
-        }
-        // Imagem de grupo +18 passa pela moderacao do cadastro (upload
-        // validado, tipo/dimensao conferidos em process_image_upload) e,
-        // desde o pedido nº 99, E exibida na area Adulto (cartao e pagina
-        // do grupo, via public_photo()), atras da confirmacao de maioridade.
+        $minor = $hits(['menor','criança','crianca','adolescente','infantil','novinha','novinho','lolita','teen']);
+        if ($minor) return $block('Conteúdo com qualquer referência a menor de idade não é permitido.');
+    } else {
+        $minorRef = $hits(['menor de idade','menores de idade','criança','crianca','adolescente']);
+        $sexualRef = $hits(['sexo','porn','nudes','erótico','erotico','sensual','onlyfans']);
+        if ($minorRef && $sexualRef) return $block('Conteúdo com qualquer referência a menor de idade não é permitido.');
+        if ($minorRef) $review[] = 'menção a menor fora de contexto adulto: ' . implode(', ', $minorRef);
     }
-    // 5) Qualidade minima anti-spam
-    if (mb_strlen(trim($g['description'])) < 20) return ['block', 'Descrição muito curta: conte as regras do grupo (mínimo 20 caracteres).'];
-    if (substr_count($text, 'http') > 1) return ['block', 'Links demais no cadastro não são permitidos.'];
-    // 6) Duplicado NO AR: mesmo link de um grupo aprovado e VISIVEL agora
-    //    barra como duplicado. Se o grupo ja saiu do ar, quem decide e a
-    //    carencia do pedido nº 10 (etapa 7): dentro de 7 dias barra com o
-    //    aviso dos 7 dias; passados 7 dias, o recadastro gratis e permitido.
+    // 3) Casa de aposta: BLOQUEADA com sinal forte.
+    //    Forte = marca/plataforma conhecida, OU 2+ termos genericos de
+    //    aposta, OU 1 termo generico + contexto de aposta/dinheiro.
+    //    1 termo generico isolado (ex.: "aposta" numa conversa comum,
+    //    "slots" de maquina, nome de jogo) = fraco: publica + revisao.
+    $betBrands = ['blaze','betano','bet365','pixbet','sportingbet','tigrinho','fortune tiger','fortune ox'];
+    if ($hits($betBrands)) return $block('Casa de aposta não é permitida no AcheGrupo.');
+    // Contagem por FAMILIA: 'aposta' e 'apostas' (ou 'casa de aposta')
+    // sao o MESMO sinal, nao dois — senao 1 palavra sozinha viraria forte.
+    $betFamilies = [['aposta','apostas','casa de aposta','site de aposta'],['cassino','casino'],['bets'],['jogo do bicho'],['roleta online'],['slots'],['palpite pago'],['tipster']];
+    $betGeneric = [];
+    foreach ($betFamilies as $fam) { $f = $hits($fam); if ($f) $betGeneric[] = $f[0]; }
+    $betContext = $hits(['esportiv','dinheiro','lucro','odd','odds','banca','green','saque','deposit']);
+    if (count($betGeneric) >= 2 || ($betGeneric && $betContext)) return $block('Casa de aposta não é permitida no AcheGrupo.');
+    if ($betGeneric) $review[] = 'termo isolado de aposta (sinal fraco): ' . implode(', ', $betGeneric);
+    // 4) Golpe/spam: frase inequivoca barra sozinha; termo fraco isolado
+    //    (ex.: "esquema" de estudos, "clique e ganhe" solto) so revisa;
+    //    2+ termos fracos combinados = sinal forte, barra.
+    $scamStrong = ['pix em dobro','multiplique seu dinheiro','renda garantida','lucro garantido','investimento garantido','senha do cartão','senha do cartao','codigo de verificacao do whatsapp','código de verificação do whatsapp','premio liberado','prêmio liberado'];
+    if ($hits($scamStrong)) return $block('Conteúdo com sinal de golpe/spam não é permitido.');
+    $scamWeak = $hits(['dinheiro fácil','dinheiro facil','ganhe r$','esquema','pirâmide','piramide','clique e ganhe']);
+    if (count($scamWeak) >= 2) return $block('Conteúdo com sinal de golpe/spam não é permitido.');
+    if ($scamWeak) $review[] = 'termo isolado de possível golpe (sinal fraco): ' . implode(', ', $scamWeak);
+    // 5) Adulto so na area 18+: explicito/marca adulta fora da categoria
+    //    barra; palavra ambigua isolada (sexo, +18, erotico) so revisa.
+    if (!$isAdultCat) {
+        $adultStrong = $hits(['pornô','porno','xvideos','onlyfans','nudes','sexo explícito','sexo explicito','conteúdo adulto','conteudo adulto']);
+        if ($adultStrong) return $block('Conteúdo adulto só pode ser cadastrado na categoria Adulto 18+.');
+        $adultWeak = $hits(['sexo','erótico','erotico','+18','18+']);
+        if ($adultWeak) $review[] = 'possível tema adulto fora da categoria 18+ (sinal fraco): ' . implode(', ', $adultWeak);
+    }
+    // 5b) Pedido nº 49: nome/descricao de grupo +18 nao podem ser explicitos.
+    if ($isAdultCat) {
+        $explicit = $hits(['pornô','porno','xvideos','sexo explícito','sexo explicito','vídeo de sexo','video de sexo','nudes à venda','nudes a venda']);
+        if ($explicit) return $block('Nome e descrição do grupo +18 não podem ser explícitos. Descreva o tema do grupo sem detalhe explícito.');
+    }
+    // 6) Qualidade minima (regra de formulario, mensagem propria).
+    if (mb_strlen(trim((string)($g['description'] ?? ''))) < 20) {
+        return $block('Descrição muito curta: conte as regras do grupo (mínimo 20 caracteres).', 'Descrição muito curta: conte as regras do grupo (mínimo 20 caracteres).');
+    }
+    // 6b) Links extras no texto (fora o convite oficial): 1-2 = revisao;
+    //     3+ = spam claro, barra.
+    $extraLinks = substr_count($content, 'http');
+    if ($extraLinks >= 3) return $block('Links demais no cadastro não são permitidos.');
+    if ($extraLinks >= 1) $review[] = 'link(s) extra(s) no texto do cadastro: ' . $extraLinks;
+    // 7) Duplicado NO AR: regra clara de negocio, mensagem propria.
     $st = db()->prepare("SELECT * FROM groups_whats WHERE invite_url = ? AND status != 'blocked'");
-    $st->execute([trim($g['invite_url'])]);
+    $st->execute([trim((string)($g['invite_url'] ?? ''))]);
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $dupRow) {
         if (($dupRow['status'] ?? '') === 'approved' && is_visible_on_site($dupRow)) {
-            return ['block', 'Este grupo já está cadastrado no AcheGrupo.'];
+            return $block('Este grupo já está cadastrado no AcheGrupo.', 'Este grupo já está cadastrado no AcheGrupo.');
         }
     }
-    // 7) Pedido nº 10 (substitui o nº 9): mesmo grupo so divulga de graca a
-    //    cada 7 dias. Mesmo link em qualquer conta, ou link novo do mesmo
-    //    grupo (mesmo nome + mesmo anunciante, ou mesmo nome + mesma foto),
-    //    dentro da carencia de 7 dias NAO ganha outro gratis: so pagando.
-    //    Passados 7 dias, find_free_reuse nao retorna nada e libera.
+    // 8) Carencia de 7 dias do gratis (nº 10): regra clara, mensagem propria.
     $reuse = find_free_reuse($g);
-    if ($reuse) return ['block', free_reuse_block_reason((int)$reuse['used_ts'])];
-    return ['approved', ''];
+    if ($reuse) { $rr = free_reuse_block_reason((int)$reuse['used_ts']); return $block($rr, $rr); }
+    // Sem sinal, ou so sinal fraco/duvidoso: PUBLICA. Com sinal fraco,
+    // a nota vai SO pra revisao interna do admin (nunca pro visitante).
+    return ['approved', '', $review ? ('Revisão posterior (nº 103): ' . implode('; ', $review)) : '', ''];
 }
 
 function mp_api(string $method, string $path, ?array $body = null): ?array {

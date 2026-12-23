@@ -716,15 +716,28 @@ if ($p === 'cadastrar-grupo') {
                 // Pedido nº 99: grupo +18 guarda a foto (remota ou enviada),
                 // porque foto/banner +18 agora sao exibidos na area Adulto.
                 $g['photo_url'] = $photoPath;
-                [$status, $reason] = antifraud($g);
+                // Pedido nº 103: antifraud() retorna tambem a nota INTERNA
+                // de revisao (sinal fraco publica marcado) e a mensagem
+                // PUBLICA do bloqueio (generica nos casos de fraude/
+                // proibido, sem citar a analise — nº 58/102). O motivo
+                // detalhado ($reason) fica so no banco/admin.
+                [$status, $reason, $reviewNote103, $publicReason103] = antifraud($g) + ['', '', '', ''];
                 $linkStatus = $status === 'approved' ? ($reg['link_status'] ?? 'unknown') : 'unknown';
                 // Pedido nº 5: aprovado entra gratis por apenas 1 dia (24h).
                 $freeExp = $status === 'approved' ? date('Y-m-d H:i:s', time() + 86400) : null;
-                db()->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, link_status, link_checked_at, free_expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
-                    ->execute([$u['id'], $g['name'], $g['category'], $g['description'], $g['invite_url'], $photoPath, $bannerPath,
-                               $g['rules'], trim($_POST['city'] ?? ''), $state,
-                               $g['category'] === 'Adulto 18+' ? 1 : 0, $status, $reason,
-                               $linkStatus, date('Y-m-d H:i:s'), $freeExp]);
+                try {
+                    db()->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, review_note, link_status, link_checked_at, free_expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+                        ->execute([$u['id'], $g['name'], $g['category'], $g['description'], $g['invite_url'], $photoPath, $bannerPath,
+                                   $g['rules'], trim($_POST['city'] ?? ''), $state,
+                                   $g['category'] === 'Adulto 18+' ? 1 : 0, $status, $reason, (string)$reviewNote103,
+                                   $linkStatus, date('Y-m-d H:i:s'), $freeExp]);
+                } catch (Throwable $e103) {
+                    db()->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, link_status, link_checked_at, free_expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+                        ->execute([$u['id'], $g['name'], $g['category'], $g['description'], $g['invite_url'], $photoPath, $bannerPath,
+                                   $g['rules'], trim($_POST['city'] ?? ''), $state,
+                                   $g['category'] === 'Adulto 18+' ? 1 : 0, $status, $reason,
+                                   $linkStatus, date('Y-m-d H:i:s'), $freeExp]);
+                }
                 $newGroupId = (int)db()->lastInsertId();
                 // Pedido nº 27: aprovado OU recusado gera notificacao no painel (sininho) + e-mail.
                 notify_owner_group_status(['id' => $newGroupId, 'name' => $g['name']], $status, (string)$reason);
@@ -756,7 +769,13 @@ if ($p === 'cadastrar-grupo') {
                     layout('Divulgar meu grupo', $doneHtml);
                     exit;
                 } else {
-                    $msg = '<p class="err">Este grupo não pôde ser publicado: ' . e($reason) . '</p>';
+                    // Pedido nº 103 + nº 102: barrado NUNCA fica no botao
+                    // mudo — a tela mostra a mensagem publica clara da
+                    // antifraude (generica em fraude/proibido, sem citar a
+                    // analise; especifica so em regra de formulario/
+                    // negocio). Motivo detalhado fica interno (admin).
+                    $pub103 = trim((string)($publicReason103 ?? '')) !== '' ? (string)$publicReason103 : 'Este grupo não pôde ser publicado. Confira o link, o nome e a descrição e tente de novo.';
+                    $msg = '<p class="err">' . e($pub103) . '</p>';
                 }
             }
         }
@@ -1431,12 +1450,19 @@ if ($p === 'admin') {
             if ($actA === 'revalidate') { revalidate_group_link($gA); }
             elseif ($actA === 'block') { db()->prepare("UPDATE groups_whats SET status='blocked', block_reason=? WHERE id=?")->execute(['Bloqueado pelo dono no admin (nº 76)', $gidA]); }
             elseif ($actA === 'approve') {
+                // Pedido nº 103: aprovar tambem limpa a marcacao de revisao.
                 $feA = free_expires_ts($gA);
                 if (($gA['source'] ?? '') !== 'garimpado' && !$feA && empty($gA['highlight_until'])) {
-                    db()->prepare("UPDATE groups_whats SET status='approved', block_reason='', free_expires_at=? WHERE id=?")->execute([date('Y-m-d H:i:s', time()+86400), $gidA]);
+                    try { db()->prepare("UPDATE groups_whats SET status='approved', block_reason='', review_note='', free_expires_at=? WHERE id=?")->execute([date('Y-m-d H:i:s', time()+86400), $gidA]); }
+                    catch (Throwable $e) { db()->prepare("UPDATE groups_whats SET status='approved', block_reason='', free_expires_at=? WHERE id=?")->execute([date('Y-m-d H:i:s', time()+86400), $gidA]); }
                 } else {
-                    db()->prepare("UPDATE groups_whats SET status='approved', block_reason='' WHERE id=?")->execute([$gidA]);
+                    try { db()->prepare("UPDATE groups_whats SET status='approved', block_reason='', review_note='' WHERE id=?")->execute([$gidA]); }
+                    catch (Throwable $e) { db()->prepare("UPDATE groups_whats SET status='approved', block_reason='' WHERE id=?")->execute([$gidA]); }
                 }
+            }
+            elseif ($actA === 'clear_review') {
+                // Pedido nº 103: revisao feita, grupo segue publicado, so a marcacao sai.
+                try { db()->prepare("UPDATE groups_whats SET review_note='' WHERE id=?")->execute([$gidA]); } catch (Throwable $e) {}
             }
         }
         header('Location: ?p=admin&aba=' . $retA . '&ok=grupo'); exit;
@@ -1469,10 +1495,14 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
     $reportsCount = (int)db()->query("SELECT COUNT(*) FROM reports")->fetchColumn();
     $reportsOpenCount = $reportsCount;
     try { $reportsOpenCount = (int)db()->query("SELECT COUNT(*) FROM reports WHERE resolved_at IS NULL")->fetchColumn(); } catch (Throwable $e) {}
-    $blocked = []; $pendingGroups = []; $reports = []; $pays = []; $active = [];
+    $blocked = []; $pendingGroups = []; $reports = []; $pays = []; $active = []; $reviewGroups103 = [];
     if (in_array($abaAdmin, ['antifraude'], true)) {
         $blocked = db()->query("SELECT * FROM groups_whats WHERE status='blocked' ORDER BY created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
+        // Legado: a antifraude antiga gravava status 'block' (sem o 'ed').
+        try { $blocked = array_merge($blocked, db()->query("SELECT * FROM groups_whats WHERE status='block' ORDER BY created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC)); } catch (Throwable $e) {}
         $pendingGroups = db()->query("SELECT * FROM groups_whats WHERE status='pending' ORDER BY created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
+        // Pedido nº 103: publicados com marcacao interna de revisao posterior.
+        try { $reviewGroups103 = db()->query("SELECT * FROM groups_whats WHERE status='approved' AND review_note IS NOT NULL AND review_note != '' ORDER BY created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) { $reviewGroups103 = []; }
     }
     if ($abaAdmin === 'denuncias') {
         $repFilter = (string)($_GET['rf'] ?? 'abertas');
@@ -1902,7 +1932,10 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
         $h .= '<h2>Aguardando análise (pendentes)</h2>';
         foreach ($pendingGroups as $g) $h .= '<div class="client-card"><p><strong>' . e($g['name']) . '</strong> — ' . e($g['category']) . ' · cadastrado em ' . e(date('d/m/Y H:i', strtotime((string)$g['created_at']))) . '</p><form method="post" action="?p=admin&aba=antifraude" style="display:inline">' . $csrfField . '<input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="return_aba" value="antifraude"><button class="btn-ghost" type="submit" name="admin_group_action" value="approve">Aprovar</button></form> <form method="post" action="?p=admin&aba=antifraude" style="display:inline" onsubmit="return confirm(\'Bloquear este grupo pendente?\')">' . $csrfField . '<input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="return_aba" value="antifraude"><button class="btn-ghost" type="submit" name="admin_group_action" value="block">Bloquear</button></form></div>';
         if (!$pendingGroups) $h .= '<p class="meta">Nenhum grupo pendente.</p>';
-        $h .= '<h2>Regras atuais da antifraude (somente leitura)</h2><p class="meta">Aplicadas automaticamente no cadastro (antifraud()): banner obrigatório e formato das imagens, link oficial chat.whatsapp.com, casa de aposta bloqueada, termos de golpe/spam, adulto só na categoria Adulto 18+ (referência a menor e descrição explícita bloqueiam), descrição mínima, excesso de links, duplicado no ar e carência de 7 dias do grátis. Revalidação de links: destaques a cada 6h, demais a cada 24h (probe oficial do convite; sem prova, o selo não muda).</p>';
+        $h .= '<h2>Publicados marcados pra revisão posterior (nº 103)</h2><p class="meta">Sinal fraco ou duvidoso NÃO barra mais: o grupo publica e fica marcado aqui, só internamente, pra você revisar quando quiser. Revisado, use “Limpar marcação” (segue publicado) ou “Bloquear”.</p>';
+        foreach ($reviewGroups103 as $g) $h .= '<div class="client-card"><p><strong>' . e($g['name']) . '</strong> — ' . e((string)($g['review_note'] ?? '')) . '</p><form method="post" action="?p=admin&aba=antifraude" style="display:inline">' . $csrfField . '<input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="return_aba" value="antifraude"><button class="btn-ghost" type="submit" name="admin_group_action" value="clear_review">Limpar marcação (revisado)</button></form> <form method="post" action="?p=admin&aba=antifraude" style="display:inline" onsubmit="return confirm(\'Bloquear este grupo?\')">' . $csrfField . '<input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="return_aba" value="antifraude"><button class="btn-ghost" type="submit" name="admin_group_action" value="block">Bloquear</button></form></div>';
+        if (!$reviewGroups103) $h .= '<p class="meta">Nenhum grupo marcado pra revisão no momento.</p>';
+        $h .= '<h2>Regras atuais da antifraude (somente leitura)</h2><p class="meta">Calibragem do nº 103 (cautelosa, NÃO rígida): aplicadas automaticamente no cadastro (antifraud()). BLOQUEIA só com sinal forte e claro: link que não é o convite oficial chat.whatsapp.com, marca de aposta conhecida ou combinação de termos de aposta, frase inequívoca de golpe (ou 2+ sinais fracos combinados), adulto explícito/marca adulta fora da categoria Adulto 18+, descrição explícita em grupo +18, qualquer referência a menor em grupo +18 (e contexto sexual com menor em qualquer categoria) e 3+ links extras no texto. Sinal fraco/duvidoso isolado (1 termo genérico, 1-2 links extras, palavra ambígua) NÃO barra: publica e marca internamente pra revisão posterior (seção acima). Seguem com mensagem própria: banner obrigatório e formato das imagens, descrição mínima, duplicado no ar e carência de 7 dias do grátis. Ao barrar, a pessoa vê mensagem pública genérica e clara, sem citar a análise (nº 58/102); o motivo detalhado fica só aqui. Revalidação de links: destaques a cada 6h, demais a cada 24h (probe oficial do convite; sem prova, o selo não muda).</p>';
         $h .= '<h2>Links quebrados</h2>';
         $brk76=db()->query("SELECT id,name,category,link_checked_at,COALESCE(link_reports_broken,0) b,COALESCE(link_reports_ok,0) okv FROM groups_whats WHERE link_status='broken' ORDER BY link_checked_at DESC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
         foreach($brk76 as $b) $h .= '<p><strong>' . e($b['name']) . '</strong> · ' . e($b['category']) . ' · ' . (int)$b['b'] . ' aviso(s) de quebrado · ' . (int)$b['okv'] . ' confirmação(ões) de funcionando' . (!empty($b['link_checked_at'])?' · verificado em '.e(date('d/m/Y H:i',strtotime((string)$b['link_checked_at']))):'') . '</p>';
