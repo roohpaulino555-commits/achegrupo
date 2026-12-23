@@ -1222,7 +1222,9 @@ if ($p === 'admin') {
     // Pedido nº 74: salvar a Estrategia Shopee transparente (liga/desliga +
     // link GERAL de afiliado, sub_id achegrupo) em site_settings.
     $shopeeMsg = '';
-    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_shopee'])) {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_shopee']) && !admin_csrf_ok()) {
+        $shopeeMsg = '<p class="err">Sessão vencida (CSRF). Recarregue a página e tente de novo. Nada foi salvo.</p>';
+    } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_shopee'])) {
         $linkIn = trim((string)($_POST['shopee_affiliate_link'] ?? ''));
         if ($linkIn !== '' && (!preg_match('#^https://#i', $linkIn) || filter_var($linkIn, FILTER_VALIDATE_URL) === false)) {
             $shopeeMsg = '<p class="err">Link da Shopee inválido: use o endereço completo começando com https:// (ou deixe vazio pra desligar a tela de passagem). Nada foi salvo.</p>';
@@ -1236,7 +1238,9 @@ if ($p === 'admin') {
     if (($_GET['shopee'] ?? '') === 'ok') $shopeeMsg = '<p class="ok">Estratégia Shopee salva! O botão Entrar já está usando a configuração nova.</p>';
     // Pedido nº 25: salvar os planos configuraveis (preco, duracao, ativo).
     $planMsg = '';
-    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_plans'])) {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_plans']) && !admin_csrf_ok()) {
+        $planMsg = '<p class="err">Sessão vencida (CSRF). Recarregue a página e tente de novo. Nada foi salvo.</p>';
+    } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_plans'])) {
         $cfgIn = plans_config();
         $errs = [];
         $seenDays = [];
@@ -1337,17 +1341,73 @@ if ($p === 'admin') {
     }
     if (($_GET['banners'] ?? '') === 'ok') $bannerMsg = '<p class="ok">Banners salvos! A página inicial já está mostrando a mudança.</p>';
     if (($_GET['planos'] ?? '') === 'ok') $planMsg = '<p class="ok">Planos salvos! O site inteiro (páginas, painel do anunciante, ofertas e checkout do Mercado Pago) já está usando os valores novos.</p>';
+
+    // ===== Pedido nº 76: acoes de moderacao (Grupos/Denuncias/Antifraude) =====
+    // Todas com CSRF, atras da mesma porta dono+senha. Reusa as funcoes
+    // existentes (revalidate_group_link/probe) e os mesmos status do banco.
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['admin_group_action'])) {
+        if (!admin_csrf_ok()) { header('Location: ?p=admin&aba=grupos&erro=csrf'); exit; }
+        $gidA = (int)($_POST['group_id'] ?? 0);
+        $actA = (string)$_POST['admin_group_action'];
+        $retA = in_array((string)($_POST['return_aba'] ?? ''), ['grupos','antifraude','denuncias'], true) ? (string)$_POST['return_aba'] : 'grupos';
+        $stGA = db()->prepare("SELECT * FROM groups_whats WHERE id=?"); $stGA->execute([$gidA]); $gA = $stGA->fetch(PDO::FETCH_ASSOC);
+        if ($gA) {
+            if ($actA === 'revalidate') { revalidate_group_link($gA); }
+            elseif ($actA === 'block') { db()->prepare("UPDATE groups_whats SET status='blocked', block_reason=? WHERE id=?")->execute(['Bloqueado pelo dono no admin (nº 76)', $gidA]); }
+            elseif ($actA === 'approve') {
+                $feA = free_expires_ts($gA);
+                if (($gA['source'] ?? '') !== 'garimpado' && !$feA && empty($gA['highlight_until'])) {
+                    db()->prepare("UPDATE groups_whats SET status='approved', block_reason='', free_expires_at=? WHERE id=?")->execute([date('Y-m-d H:i:s', time()+86400), $gidA]);
+                } else {
+                    db()->prepare("UPDATE groups_whats SET status='approved', block_reason='' WHERE id=?")->execute([$gidA]);
+                }
+            }
+        }
+        header('Location: ?p=admin&aba=' . $retA . '&ok=grupo'); exit;
+    }
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['admin_report_action'])) {
+        if (!admin_csrf_ok()) { header('Location: ?p=admin&aba=denuncias&erro=csrf'); exit; }
+        $ridA = (int)($_POST['report_id'] ?? 0);
+        $actR = (string)$_POST['admin_report_action'];
+        $stRA = db()->prepare("SELECT r.*, g.user_id AS owner_id FROM reports r LEFT JOIN groups_whats g ON g.id=r.group_id WHERE r.id=?"); $stRA->execute([$ridA]); $rA = $stRA->fetch(PDO::FETCH_ASSOC);
+        if ($rA) {
+            db()->prepare("UPDATE reports SET resolved_at=? WHERE id=? AND resolved_at IS NULL")->execute([date('Y-m-d H:i:s'), $ridA]);
+            if ($actR === 'resolve_block_group' && !empty($rA['group_id'])) {
+                db()->prepare("UPDATE groups_whats SET status='blocked', block_reason=? WHERE id=?")->execute(['Bloqueado pelo dono ao resolver denúncia (nº 76)', (int)$rA['group_id']]);
+            } elseif ($actR === 'resolve_ban' && !empty($rA['owner_id'])) {
+                db()->prepare("UPDATE groups_whats SET status='blocked', block_reason=? WHERE user_id=?")->execute(['Anunciante banido pelo dono ao resolver denúncia (nº 76)', (int)$rA['owner_id']]);
+                try { db()->prepare("UPDATE users SET banned=1 WHERE id=?")->execute([(int)$rA['owner_id']]); } catch (Throwable $e) {}
+            }
+        }
+        header('Location: ?p=admin&aba=denuncias&ok=denuncia'); exit;
+    }
     // ===== Pedido nº 45: AREA ADMINISTRATIVA COMPLETA, em ABAS =====
-    $abaAdmin = (string)($_GET['aba'] ?? 'visao');
-    if (!in_array($abaAdmin, ['visao','analises','clientes','grupos','planos','banners','denuncias','email','shopee'], true)) $abaAdmin = 'visao';
+    // Pedido nº 76: reorganizada nas 4 areas SaaS (mapa do nº 75, §7).
+$abaAdmin = (string)($_GET['aba'] ?? 'visao');
+    $validAbas76 = ['visao','analises','clientes','grupos','categorias','denuncias','antifraude','planos','banners','pagamentos','email','shopee','gerais','integracoes','administradores','seguranca'];
+    if (!in_array($abaAdmin, $validAbas76, true)) $abaAdmin = 'visao';
     $nowStr = date('Y-m-d H:i:s');
-    $blocked = db()->query("SELECT * FROM groups_whats WHERE status='blocked' ORDER BY created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
-    $pendingGroups = db()->query("SELECT * FROM groups_whats WHERE status='pending' ORDER BY created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
-    $reports = db()->query("SELECT r.*, g.name FROM reports r JOIN groups_whats g ON g.id=r.group_id ORDER BY COALESCE(r.priority,0) DESC, r.created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
-    $pays = db()->query("SELECT p.*, COALESCE(g.name,'(grupo excluído pelo anunciante)') AS name FROM payments p LEFT JOIN groups_whats g ON g.id=p.group_id ORDER BY p.created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
-    $stA = db()->prepare("SELECT * FROM groups_whats WHERE highlight_until IS NOT NULL AND highlight_until > ? ORDER BY highlight_until");
-    $stA->execute([$nowStr]);
-    $active = $stA->fetchAll(PDO::FETCH_ASSOC);
+    // Pedido nº 76 (G7): COUNT real (sem LIMIT) e consultas SO da area aberta.
+    $blockedCount = (int)db()->query("SELECT COUNT(*) FROM groups_whats WHERE status='blocked'")->fetchColumn();
+    $pendingCount = (int)db()->query("SELECT COUNT(*) FROM groups_whats WHERE status='pending'")->fetchColumn();
+    $reportsCount = (int)db()->query("SELECT COUNT(*) FROM reports")->fetchColumn();
+    $reportsOpenCount = $reportsCount;
+    try { $reportsOpenCount = (int)db()->query("SELECT COUNT(*) FROM reports WHERE resolved_at IS NULL")->fetchColumn(); } catch (Throwable $e) {}
+    $blocked = []; $pendingGroups = []; $reports = []; $pays = []; $active = [];
+    if (in_array($abaAdmin, ['antifraude'], true)) {
+        $blocked = db()->query("SELECT * FROM groups_whats WHERE status='blocked' ORDER BY created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
+        $pendingGroups = db()->query("SELECT * FROM groups_whats WHERE status='pending' ORDER BY created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
+    }
+    if ($abaAdmin === 'denuncias') {
+        $repFilter = (string)($_GET['rf'] ?? 'abertas');
+        $repWhere = $repFilter === 'resolvidas' ? "WHERE r.resolved_at IS NOT NULL" : ($repFilter === 'todas' ? "" : "WHERE r.resolved_at IS NULL");
+        $reports = db()->query("SELECT r.*, g.name, g.user_id AS owner_id FROM reports r JOIN groups_whats g ON g.id=r.group_id $repWhere ORDER BY COALESCE(r.priority,0) DESC, r.created_at DESC LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
+    }
+    if (in_array($abaAdmin, ['visao','planos'], true)) {
+        $pays = db()->query("SELECT p.*, COALESCE(g.name,'(grupo excluído pelo anunciante)') AS name FROM payments p LEFT JOIN groups_whats g ON g.id=p.group_id ORDER BY p.created_at DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
+        $stA = db()->prepare("SELECT * FROM groups_whats WHERE highlight_until IS NOT NULL AND highlight_until > ? ORDER BY highlight_until");
+        $stA->execute([$nowStr]); $active = $stA->fetchAll(PDO::FETCH_ASSOC);
+    }
     $totals = db()->query("SELECT kind, SUM(total) t FROM analytics GROUP BY kind")->fetchAll(PDO::FETCH_KEY_PAIR);
     $revenue = (float)db()->query("SELECT COALESCE(SUM(amount),0) FROM payments WHERE status='approved'")->fetchColumn();
     $totalGroups = (int)db()->query("SELECT COUNT(*) FROM groups_whats")->fetchColumn();
@@ -1356,10 +1416,11 @@ if ($p === 'admin') {
     $groupViews = (int)db()->query("SELECT COALESCE(SUM(views),0) FROM groups_whats")->fetchColumn();
     $groupImpressions = 0;
     try { $groupImpressions = (int)db()->query("SELECT COALESCE(SUM(impressions),0) FROM groups_whats")->fetchColumn(); } catch (Throwable $e) {}
-    $allApproved = db()->query("SELECT * FROM groups_whats WHERE status='approved' ORDER BY created_at DESC")->fetchAll(PDO::FETCH_ASSOC);
-    $onAir = 0; foreach ($allApproved as $gg) { if (!is_expired_group($gg)) $onAir++; }
-    // Plano atual de um grupo (pro Clientes e pros Grupos): destaque pago,
-    // garimpado fixo, gratis 24h ou vencido/sem plano.
+    $onAir = 0;
+    if ($abaAdmin === 'visao') {
+        $allApproved = db()->query("SELECT * FROM groups_whats WHERE status='approved' ORDER BY created_at DESC")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($allApproved as $gg) { if (!is_expired_group($gg)) $onAir++; }
+    }
     $planLabel = function (array $g) use ($nowStr): array {
         if (!empty($g['highlight_until']) && strtotime((string)$g['highlight_until']) > time()) {
             $stP = db()->prepare("SELECT plan_days, plan_hours FROM payments WHERE group_id=? AND status='approved' ORDER BY id DESC LIMIT 1");
@@ -1373,14 +1434,27 @@ if ($p === 'admin') {
         if ($fe && $fe > time()) return ['Grátis 24h', 'Até ' . date('d/m/Y H:i', $fe)];
         return ['Sem plano ativo', $fe ? ('Venceu ' . date('d/m/Y H:i', $fe)) : '—'];
     };
-    $adminTabs = [['visao','Visão geral'],['analises','Análises'],['clientes','Clientes'],['grupos','Grupos'],['planos','Planos'],['banners','Banners'],['denuncias','Denúncias' . ($reports ? ' (' . count($reports) . ')' : '')],['email','E-mail'],['shopee','Shopee']];
-    $tabsHtml = '<nav class="panel-tabs admin-tabs">';
-    foreach ($adminTabs as $t) $tabsHtml .= '<a href="?p=admin&aba=' . $t[0] . '"' . ($abaAdmin === $t[0] ? ' class="on"' : '') . '>' . e($t[1]) . '</a>';
-    $tabsHtml .= '</nav>';
-    $h = '<section class="box"><style>.admin-tabs{position:sticky;top:0;background:#fff;padding:8px 0;z-index:5}.admin-table{width:100%;border-collapse:collapse;font-size:.9rem}.admin-table th,.admin-table td{padding:8px 6px;border-bottom:1px solid #edf0ee;text-align:left;vertical-align:top}.admin-wrap{overflow-x:auto;max-width:100%}.client-card{border:1px solid #e2e8e5;border-radius:14px;padding:14px;margin:12px 0}.client-card h3{margin:0 0 4px}</style>'
+    // Sidebar SaaS (nº 76): 4 areas do mapa §7. Rotas antigas seguem em aba=.
+    $areas76 = [
+        ['Visão Geral', [['visao','Visão Geral'],['analises','Análises (em Visão Geral)']]],
+        ['Operação', [['grupos','Grupos'],['clientes','Clientes'],['categorias','Categorias'],['denuncias','Denúncias' . ($reportsOpenCount ? ' (' . $reportsOpenCount . ')' : '')],['antifraude','Antifraude' . (($blockedCount+$pendingCount) ? ' (' . ($blockedCount+$pendingCount) . ')' : '')]]],
+        ['Comercial', [['planos','Planos'],['banners','Banners e destaques'],['pagamentos','Pagamentos'],['shopee','Shopee']]],
+        ['Configurações', [['email','E-mail'],['gerais','Gerais'],['integracoes','Integrações'],['administradores','Administradores'],['seguranca','Segurança']]],
+    ];
+    $tabsHtml = '';
+    foreach ($areas76 as $area76) {
+        $tabsHtml .= '<div class="admin-area"><span>' . e($area76[0]) . '</span>';
+        foreach ($area76[1] as $t) $tabsHtml .= '<a href="?p=admin&aba=' . $t[0] . '"' . ($abaAdmin === $t[0] || ($t[0]==='visao' && $abaAdmin==='analises') ? ' class="on"' : '') . '>' . e($t[1]) . '</a>';
+        $tabsHtml .= '</div>';
+    }
+    $okMsg76 = '';
+    if (($_GET['ok'] ?? '') === 'grupo') $okMsg76 = '<p class="ok">Ação aplicada no grupo.</p>';
+    if (($_GET['ok'] ?? '') === 'denuncia') $okMsg76 = '<p class="ok">Denúncia atualizada.</p>';
+    if (($_GET['erro'] ?? '') === 'csrf') $okMsg76 = '<p class="err">Sessão vencida (CSRF). Nada foi alterado.</p>';
+    $h = '<section class="box"><style>.admin-shell{display:flex;gap:18px;align-items:flex-start}.admin-side{flex:0 0 218px;position:sticky;top:10px;background:#f7f8f7;border:1px solid #e2e8e5;border-radius:14px;padding:12px}.admin-area{margin-bottom:14px}.admin-area>span{display:block;font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#128C7E;margin:0 0 6px}.admin-area a{display:block;padding:7px 9px;border-radius:9px;color:#24352c;text-decoration:none;font-size:.92rem}.admin-area a.on{background:#25D366;color:#06351c;font-weight:700}.admin-main{flex:1;min-width:0}.admin-table{width:100%;border-collapse:collapse;font-size:.9rem}.admin-table th,.admin-table td{padding:8px 6px;border-bottom:1px solid #edf0ee;text-align:left;vertical-align:top}.admin-wrap{overflow-x:auto;max-width:100%}.client-card{border:1px solid #e2e8e5;border-radius:14px;padding:14px;margin:12px 0}.client-card h3{margin:0 0 4px}.admin-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:10px 0}.admin-filters label{font-size:.85rem}.admin-filters input,.admin-filters select{max-width:220px}.mini-bars{display:flex;gap:3px;align-items:flex-end;height:90px;border:1px solid #edf0ee;border-radius:12px;padding:8px;background:#fbfdfb}.mini-bar{flex:1;min-width:10px;background:#0a7a42;border-radius:4px 4px 0 0}.quick-grid{display:flex;flex-wrap:wrap;gap:8px}.quick-grid a{border:1px solid #d7f2df;background:#f4faf6;border-radius:10px;padding:8px 12px;text-decoration:none;color:#0a7a42;font-weight:600}@media(max-width:860px){.admin-shell{flex-direction:column}.admin-side{position:static;flex:none;width:100%;box-sizing:border-box}.admin-area a{display:inline-block;margin:0 4px 4px 0}}</style>'
         . '<h1>Admin — AcheGrupo</h1>'
-        . '<p class="meta">Área do dono: tudo do site organizado nas abas abaixo. <a href="?p=admin&acao=sair">Encerrar acesso ao admin</a></p>'
-        . $tabsHtml . $planMsg . $passMsg;
+        . '<p class="meta">Área do dono, reorganizada em Visão Geral, Operação, Comercial e Configurações. <a href="?p=admin&acao=sair">Encerrar acesso ao admin</a></p>'
+        . '<div class="admin-shell"><aside class="admin-side">' . $tabsHtml . '</aside><div class="admin-main">' . $okMsg76 . $planMsg . $passMsg;
     if ($abaAdmin === 'visao') {
         $h .= '<h2>Visão geral</h2><div class="stat-cards">'
             . '<div class="stat-card"><strong>' . $onAir . '</strong><span>Grupos no ar</span></div>'
@@ -1390,20 +1464,53 @@ if ($p === 'admin') {
             . '<div class="stat-card"><strong>' . (int)($totals['click'] ?? 0) . '</strong><span>Cliques em Entrar</span></div>'
             . '<div class="stat-card"><strong>' . count($active) . '</strong><span>Destaques ativos</span></div>'
             . '<div class="stat-card"><strong>R$ ' . number_format($revenue, 2, ',', '.') . '</strong><span>Recebido (Mercado Pago)</span></div>'
-            . '<div class="stat-card"><strong>' . count($blocked) . '</strong><span>Bloqueados antifraude</span></div>'
-            . '<div class="stat-card"><strong>' . count($reports) . '</strong><span>Denúncias recebidas</span></div></div>'
+            . '<div class="stat-card"><strong>' . $blockedCount . '</strong><span>Bloqueados antifraude</span></div>'
+            . '<div class="stat-card"><strong>' . $reportsCount . '</strong><span>Denúncias recebidas (' . $reportsOpenCount . ' aberta(s))</span></div></div>'
             . '<h2>Destaques ativos / vencendo</h2>';
         foreach ($active as $g) $h .= '<p>' . e($g['name']) . ' — até ' . e(date('d/m/Y H:i', strtotime($g['highlight_until']))) . '</p>';
         if (!$active) $h .= '<p class="meta">Nenhum destaque ativo.</p>';
         $h .= '<h2>Últimos pagamentos</h2>';
         foreach (array_slice($pays, 0, 10) as $pay) $h .= '<p>#' . (int)$pay['id'] . ' ' . e($pay['name']) . ' — ' . (is_express_days((int)$pay['plan_days']) ? 'Prorrogação expressa +' . (int)($pay['plan_hours'] ?? express_hours()) . 'h' : (int)$pay['plan_days'] . ' dias') . ' · R$ ' . number_format((float)$pay['amount'], 2, ',', '.') . ' · ' . e($pay['status']) . '</p>';
         if (!$pays) $h .= '<p class="meta">Nenhum pagamento ainda.</p>';
-        $h .= '<details><summary><strong>Trocar a senha do admin</strong></summary>'
-            . '<form method="post" action="?p=admin">' . $csrfField
-            . '<label>Senha atual<input name="current_password" type="password" required autocomplete="current-password"></label>'
-            . '<label>Nova senha<input name="password" type="password" required minlength="10" placeholder="Mínimo 10 caracteres, com letras e números" autocomplete="new-password"></label>'
-            . '<label>Repita a nova senha<input name="password2" type="password" required minlength="10" autocomplete="new-password"></label>'
-            . '<p><button class="btn" type="submit" name="change_admin_pass" value="1">Trocar senha</button></p></form></details>';
+        // Nº 76 (G3/G4): periodo, conversao, graficos e atividades — so dados reais e datados.
+        $per76 = (string)($_GET['periodo'] ?? '30');
+        if (!in_array($per76, ['hoje','7','30','90','tudo'], true)) $per76 = '30';
+        $days76 = $per76==='hoje'?1:($per76==='tudo'?3650:(int)$per76);
+        $since76 = date('Y-m-d', time()-($days76-1)*86400);
+        $stPer = db()->prepare("SELECT COALESCE(SUM(CASE WHEN kind='visit' THEN total ELSE 0 END),0) v, COALESCE(SUM(CASE WHEN kind='click' THEN total ELSE 0 END),0) c FROM analytics WHERE day>=?"); $stPer->execute([$since76]); $perRow=$stPer->fetch(PDO::FETCH_ASSOC);
+        $perVis=(int)($perRow['v']??0); $perCli=(int)($perRow['c']??0); $perConv=$perVis>0?number_format(100*$perCli/$perVis,1,',','.').'%':'—';
+        $stRevP=db()->prepare("SELECT COALESCE(SUM(amount),0) FROM payments WHERE status='approved' AND COALESCE(paid_at,created_at)>=?"); $stRevP->execute([$since76.' 00:00:00']); $revPer=(float)$stRevP->fetchColumn();
+        $stNewU=db()->prepare("SELECT COUNT(*) FROM users WHERE created_at>=?"); $stNewU->execute([$since76.' 00:00:00']); $newU=(int)$stNewU->fetchColumn();
+        $stNewG=db()->prepare("SELECT COUNT(*) FROM groups_whats WHERE created_at>=?"); $stNewG->execute([$since76.' 00:00:00']); $newG=(int)$stNewG->fetchColumn();
+        $h .= '<h2>Período</h2><p class="quick-grid">'
+            . '<a href="?p=admin&aba=visao&periodo=hoje">Hoje</a><a href="?p=admin&aba=visao&periodo=7">7 dias</a><a href="?p=admin&aba=visao&periodo=30">30 dias</a><a href="?p=admin&aba=visao&periodo=90">90 dias</a><a href="?p=admin&aba=visao&periodo=tudo">Tudo</a></p>'
+            . '<div class="stat-cards"><div class="stat-card"><strong>' . $perVis . '</strong><span>Visitas no período</span></div>'
+            . '<div class="stat-card"><strong>' . $perCli . '</strong><span>Cliques no período</span></div>'
+            . '<div class="stat-card"><strong>' . $perConv . '</strong><span>Conversão (cliques/visitas)</span></div>'
+            . '<div class="stat-card"><strong>R$ ' . number_format($revPer,2,',','.') . '</strong><span>Recebido no período</span></div>'
+            . '<div class="stat-card"><strong>' . $newU . '</strong><span>Novos clientes</span></div>'
+            . '<div class="stat-card"><strong>' . $newG . '</strong><span>Novos grupos</span></div></div>';
+        try {
+            $ana76 = admin_analytics();
+            $slice76 = array_slice($ana76['daily30'], -$days76);
+            $mx76=1; foreach($slice76 as $d76) $mx76=max($mx76,(int)$d76['clicks'],(int)$d76['views']);
+            $h .= '<h2>Visitas, visualizações e cliques por dia</h2><div class="mini-bars">';
+            foreach($slice76 as $d76) $h .= '<div class="mini-bar" title="' . e($d76['day']) . ' — cliques ' . (int)$d76['clicks'] . '" style="height:' . max(3,(int)round(90*(int)$d76['clicks']/$mx76)) . 'px"></div>';
+            $h .= '</div><p class="meta">Gráfico completo (7/30 dias, rankings, origens e horários) em Análises, dentro desta Visão Geral.</p>';
+            $fin76=[]; $stF=db()->prepare("SELECT substr(COALESCE(paid_at,created_at),1,10) d, SUM(amount) t FROM payments WHERE status='approved' AND COALESCE(paid_at,created_at)>=? GROUP BY d ORDER BY d"); $stF->execute([$since76.' 00:00:00']); foreach($stF->fetchAll(PDO::FETCH_ASSOC) as $f76) $fin76[]='<p>' . e($f76['d']) . ' — R$ ' . number_format((float)$f76['t'],2,',','.') . '</p>';
+            $h .= '<h2>Receita por dia (período)</h2>' . ($fin76?implode('',$fin76):'<p class="meta">Sem receita aprovada no período.</p>');
+        } catch (Throwable $e) {}
+        $acts76=[];
+        foreach(db()->query("SELECT name, created_at, 'grupo' t, status s FROM groups_whats ORDER BY created_at DESC LIMIT 8")->fetchAll(PDO::FETCH_ASSOC) as $a76) $acts76[]=$a76['created_at'].'|Novo grupo: '.e($a76['name']).' ('.e($a76['s']).')';
+        foreach(db()->query("SELECT name, created_at FROM users ORDER BY created_at DESC LIMIT 8")->fetchAll(PDO::FETCH_ASSOC) as $a76) $acts76[]=$a76['created_at'].'|Novo cliente: '.e($a76['name']);
+        foreach(db()->query("SELECT p.created_at, COALESCE(g.name,'(grupo)') n FROM payments p LEFT JOIN groups_whats g ON g.id=p.group_id WHERE p.status='approved' ORDER BY p.created_at DESC LIMIT 8")->fetchAll(PDO::FETCH_ASSOC) as $a76) $acts76[]=$a76['created_at'].'|Pagamento aprovado: '.e($a76['n']);
+        try { foreach(db()->query("SELECT r.created_at, g.name FROM reports r LEFT JOIN groups_whats g ON g.id=r.group_id ORDER BY r.created_at DESC LIMIT 8")->fetchAll(PDO::FETCH_ASSOC) as $a76) $acts76[]=$a76['created_at'].'|Nova denúncia: '.e((string)($a76['name']??'Grupo')); } catch(Throwable $e){}
+        rsort($acts76);
+        $h .= '<h2>Atividades recentes</h2>';
+        foreach(array_slice($acts76,0,15) as $a76){ $pp=explode('|',$a76,2); $h .= '<p class="meta">' . e(date('d/m/Y H:i', strtotime($pp[0]))) . ' — ' . $pp[1] . '</p>'; }
+        if(!$acts76) $h .= '<p class="meta">Nenhuma atividade ainda.</p>';
+        $h .= '<h2>Acessos rápidos</h2><p class="quick-grid"><a href="?p=admin&aba=grupos">Grupos</a><a href="?p=admin&aba=clientes">Clientes</a><a href="?p=admin&aba=planos">Planos</a><a href="?p=admin&aba=banners">Banners</a><a href="?p=admin&aba=denuncias">Denúncias</a><a href="?p=admin&aba=shopee">Shopee</a><a href="?p=admin&aba=analises">Análises completas</a></p>';
+        $h .= '<p class="meta">Trocar a senha do admin fica em Configurações &gt; Segurança.</p>';
     } elseif ($abaAdmin === 'analises') {
         // Pedido nº 57: ANALISES PROFUNDAS (complemento do nº 56, que ja tinha
         // totais + ranking por cliques ao vivo). Tudo abaixo vem de
@@ -1496,30 +1603,74 @@ if ($p === 'admin') {
         $h .= '</div><p class="meta">Desempenho financeiro: recebido pelo Mercado Pago R$ ' . number_format($revenue, 2, ',', '.') . ' (pagamentos aprovados). Detalhes na aba Planos e na Visão geral.</p>'
             . '<script>(function(){var DATA=null,DAYS=30;function fmt(n){return Number(n||0).toLocaleString("pt-BR");}function set(id,v){var el=document.getElementById(id);if(el)el.textContent=v;}function td(t,st){var c=document.createElement("td");if(st){var s=document.createElement("strong");s.textContent=t;c.appendChild(s);}else c.textContent=t;return c;}function barTd(v,m){var c=document.createElement("td");var tr=document.createElement("div");tr.className="bar-track";var f=document.createElement("div");f.className="bar-fill";f.style.width=(m>0?Math.max(2,Math.round(100*v/m)):0)+"%";tr.appendChild(f);c.appendChild(tr);return c;}function chart(days){var box=document.getElementById("anaChart");if(!box||!days)return;box.innerHTML="";var mx=1;days.forEach(function(d){mx=Math.max(mx,d.views,d.clicks,d.visits);});days.forEach(function(d){var col=document.createElement("div");col.className="ana-col";col.title=d.day+" — visitas "+d.visits+", visualizações "+d.views+", cliques "+d.clicks;var bars=document.createElement("div");bars.className="ana-bars";[["ana-bar-views",d.views],["ana-bar-clicks",d.clicks]].forEach(function(pr){var b=document.createElement("span");b.className="ana-bar "+pr[0];b.style.height=Math.max(2,Math.round(100*pr[1]/mx))+"%";bars.appendChild(b);});col.appendChild(bars);var lab=document.createElement("span");lab.className="ana-day";lab.textContent=d.day;col.appendChild(lab);box.appendChild(col);});}function render(d){if(!d||!d.ok)return;DATA=d;set("anaVisits",fmt(d.totals.visits));set("anaClicks",fmt(d.totals.clicks));set("anaViews",fmt(d.totals.group_views));set("anaImpressions",fmt(d.totals.group_impressions));set("anaGroupClicks",fmt(d.totals.group_clicks));set("anaConv",d.totals.conversion);var up=document.getElementById("anaUpdated");if(up){up.innerHTML="";up.appendChild(document.createTextNode("atualizado às "));var st=document.createElement("strong");st.textContent=d.updated_time;up.appendChild(st);up.appendChild(document.createTextNode(" ("+d.updated_at+") · atualiza sozinho a cada 30 segundos, sem recarregar a página. "));var b=document.createElement("button");b.className="btn-ghost";b.type="button";b.id="anaRefresh";b.textContent="Atualizar agora";b.addEventListener("click",refresh);up.appendChild(b);}var pf=document.getElementById("anaPaidFree");if(pf&&d.paid_free){pf.innerHTML="";[["Grupos pagos ativos (destaque)",d.paid_free.paid.groups],["Cliques dos pagos",d.paid_free.paid.clicks],["Grupos gratuitos ativos",d.paid_free.free.groups],["Cliques dos gratuitos",d.paid_free.free.clicks]].forEach(function(x){var dv=document.createElement("div");dv.className="stat-card";var s=document.createElement("strong");s.textContent=fmt(x[1]);var sp=document.createElement("span");sp.textContent=x[0];dv.appendChild(s);dv.appendChild(sp);pf.appendChild(dv);});}chart((d.daily30||d.daily).slice(-DAYS));var db=document.getElementById("anaDailyBody");if(db){db.innerHTML="";(d.daily30||[]).slice().reverse().forEach(function(x){var tr=document.createElement("tr");tr.appendChild(td(x.day));tr.appendChild(td(fmt(x.visits)));tr.appendChild(td(fmt(x.views)));tr.appendChild(td(fmt(x.clicks)));db.appendChild(tr);});}function rank(id,rows,byViews){var rb=document.getElementById(id);if(!rb)return;rb.innerHTML="";if(!rows.length)rb.innerHTML="<tr><td colspan=\"6\">Nenhum grupo ainda.</td></tr>";rows.forEach(function(g,i){var tr=document.createElement("tr");tr.appendChild(td((i+1)+"º"));var nc=document.createElement("td");var a=document.createElement("a");a.href=g.detail_url;var s=document.createElement("strong");s.textContent=g.name;a.appendChild(s);nc.appendChild(a);tr.appendChild(nc);tr.appendChild(td(g.category));if(byViews){tr.appendChild(td(fmt(g.views),true));tr.appendChild(td(fmt(g.clicks)));}else{tr.appendChild(td(fmt(g.clicks),true));tr.appendChild(td(fmt(g.views)));}tr.appendChild(td(String(g.conversion).replace(".",",")+"%"));rb.appendChild(tr);});}rank("anaRankingBody",d.ranking_clicks||d.ranking,false);rank("anaRankingViewsBody",d.ranking_views||[],true);var cb=document.getElementById("anaConvBody");if(cb){var rows=(d.ranking_views||[]).filter(function(g){return g.views>0;}).slice().sort(function(a,b){return b.conversion-a.conversion;});cb.innerHTML="";if(!rows.length)cb.innerHTML="<tr><td colspan=\"5\">Nenhum grupo com visualizações ainda.</td></tr>";rows.forEach(function(g){var tr=document.createElement("tr");tr.appendChild(td(g.name,true));tr.appendChild(td(fmt(g.views)));tr.appendChild(td(fmt(g.clicks)));tr.appendChild(td(String(g.conversion).replace(".",",")+"%",true));tr.appendChild(barTd(g.conversion,100));cb.appendChild(tr);});}var ct=document.getElementById("anaCatBody");if(ct&&d.by_category){var mx=1;d.by_category.forEach(function(c){mx=Math.max(mx,c.clicks);});ct.innerHTML="";d.by_category.forEach(function(c){var tr=document.createElement("tr");tr.appendChild(td(c.category,true));tr.appendChild(td(fmt(c.groups)));tr.appendChild(td(fmt(c.clicks),true));tr.appendChild(td(fmt(c.views)));tr.appendChild(barTd(c.clicks,mx));ct.appendChild(tr);});}var ob=document.getElementById("anaOriginBody");if(ob&&d.by_origin){var mx2=1;d.by_origin.forEach(function(o){mx2=Math.max(mx2,o.clicks);});ob.innerHTML="";if(!d.by_origin.length)ob.innerHTML="<tr><td colspan=\"3\">Nenhum clique com origem registrada ainda.</td></tr>";d.by_origin.forEach(function(o){var tr=document.createElement("tr");tr.appendChild(td(o.label,true));tr.appendChild(td(fmt(o.clicks)));tr.appendChild(barTd(o.clicks,mx2));ob.appendChild(tr);});}var hc=document.getElementById("anaHourChart");if(hc&&d.by_hour){var mx3=1;d.by_hour.forEach(function(v){mx3=Math.max(mx3,v);});hc.innerHTML="";d.by_hour.forEach(function(v,hr){var col=document.createElement("div");col.className="hour-col";col.title=hr+"h — "+v+" clique(s)";var bar=document.createElement("div");bar.className="hour-bar";bar.style.height=Math.max(2,Math.round(100*v/mx3))+"%";var lab=document.createElement("span");lab.className="hour-lab";lab.textContent=hr+"h";col.appendChild(bar);col.appendChild(lab);hc.appendChild(col);});}var gb=document.getElementById("anaGrowthBody");if(gb&&d.growth){gb.innerHTML="";d.growth.slice().reverse().forEach(function(x){var tr=document.createElement("tr");tr.appendChild(td(x.day));tr.appendChild(td(fmt(x.groups)));tr.appendChild(td(fmt(x.users)));gb.appendChild(tr);});}}function refresh(){fetch("?p=admin&aba=analises&ajax=stats",{cache:"no-store",credentials:"same-origin"}).then(function(r){return r.json();}).then(render).catch(function(){});}var btn=document.getElementById("anaRefresh");if(btn)btn.addEventListener("click",refresh);var b7=document.getElementById("anaDays7");if(b7)b7.addEventListener("click",function(){DAYS=7;if(DATA)chart((DATA.daily30||DATA.daily).slice(-7));});var b30=document.getElementById("anaDays30");if(b30)b30.addEventListener("click",function(){DAYS=30;if(DATA)chart(DATA.daily30||DATA.daily);});setInterval(refresh,30000);document.addEventListener("visibilitychange",function(){if(!document.hidden)refresh();});window.addEventListener("focus",refresh);})();</script>';
     } elseif ($abaAdmin === 'clientes') {
-        $clients = db()->query("SELECT * FROM users ORDER BY created_at DESC LIMIT 300")->fetchAll(PDO::FETCH_ASSOC);
-        $h .= '<h2>Clientes</h2><p class="meta">' . count($clients) . ' conta(s) cadastrada(s). Em cada cliente: os grupos dele e o plano de cada grupo (grátis, destaque de 7/20/30 dias ou expressa, com vencimento).</p>';
-        if (!$clients) $h .= '<p class="meta">Nenhum cliente cadastrado ainda.</p>';
+        // Nº 76 (G1/G2 leitura): busca, paginacao e detalhe de cliente.
+        $qC = trim((string)($_GET['q'] ?? '')); $pgC = max(1,(int)($_GET['pg'] ?? 1)); $perC=20;
+        $whereC=''; $parC=[];
+        if($qC!==''){ $whereC="WHERE (name LIKE ? OR email LIKE ?)"; $parC=['%'.$qC.'%','%'.$qC.'%']; }
+        $stCnt=db()->prepare("SELECT COUNT(*) FROM users $whereC"); $stCnt->execute($parC); $cntC=(int)$stCnt->fetchColumn();
+        $stC2=db()->prepare("SELECT * FROM users $whereC ORDER BY created_at DESC LIMIT $perC OFFSET ".(($pgC-1)*$perC)); $stC2->execute($parC); $clients=$stC2->fetchAll(PDO::FETCH_ASSOC);
+        $h .= '<h2>Clientes</h2><form class="admin-filters" method="get"><input type="hidden" name="p" value="admin"><input type="hidden" name="aba" value="clientes"><label>Buscar nome ou e-mail<input name="q" value="' . e($qC) . '"></label><button class="btn" type="submit">Buscar</button></form>'
+            . '<p class="meta">' . $cntC . ' conta(s) encontrada(s) · página ' . $pgC . ' de ' . max(1,(int)ceil($cntC/$perC)) . ' · banido aparece marcado.</p>';
+        if (!$clients) $h .= '<p class="meta">Nenhum cliente encontrado.</p>';
+        $detC = (int)($_GET['cliente_id'] ?? 0);
         foreach ($clients as $c) {
             $stC = db()->prepare("SELECT * FROM groups_whats WHERE user_id=? ORDER BY created_at DESC");
             $stC->execute([(int)$c['id']]); $cGroups = $stC->fetchAll(PDO::FETCH_ASSOC);
             $cClicks = 0; foreach ($cGroups as $cg) $cClicks += (int)$cg['clicks'];
-            $h .= '<div class="client-card"><h3>' . e((string)$c['name']) . '</h3>'
-                . '<p class="meta">' . e((string)$c['email']) . ' · Cadastro: ' . e(date('d/m/Y H:i', strtotime((string)$c['created_at']))) . ' · ' . count($cGroups) . ' grupo(s) · ' . $cClicks . ' clique(s)</p>';
-            if (!$cGroups) $h .= '<p class="meta">Nenhum grupo cadastrado.</p>';
-            foreach ($cGroups as $cg) { [$pl, $pv] = $planLabel($cg); $h .= '<p><strong>' . e($cg['name']) . '</strong> · ' . e($cg['category']) . ' · Status: ' . e($cg['status']) . ' · Plano: <strong>' . e($pl) . '</strong> · ' . e($pv) . ' · ' . (int)$cg['clicks'] . ' cliques</p>'; }
+            $h .= '<div class="client-card"><h3>' . e((string)$c['name']) . (!empty($c['banned']) ? ' <strong>[BANIDO]</strong>' : '') . (!empty($c['is_admin']) ? ' <span class="meta">[is_admin]</span>' : '') . '</h3>'
+                . '<p class="meta">' . e((string)$c['email']) . ' · Cadastro: ' . e(date('d/m/Y H:i', strtotime((string)$c['created_at']))) . ' · ' . count($cGroups) . ' grupo(s) · ' . $cClicks . ' clique(s) · <a href="?p=admin&aba=clientes&cliente_id=' . (int)$c['id'] . '&q=' . urlencode($qC) . '">Detalhe</a></p>';
+            if ($detC === (int)$c['id']) {
+                if (!$cGroups) $h .= '<p class="meta">Nenhum grupo cadastrado.</p>';
+                foreach ($cGroups as $cg) { [$pl, $pv] = $planLabel($cg); $h .= '<p><strong>' . e($cg['name']) . '</strong> · ' . e($cg['category']) . ' · Status: ' . e($cg['status']) . ' · Plano: <strong>' . e($pl) . '</strong> · ' . e($pv) . ' · ' . (int)$cg['clicks'] . ' cliques · ' . (int)$cg['views'] . ' vistas · Link: ' . e((string)($cg['link_status'] ?? 'unknown')) . ' · <a href="?p=admin&aba=grupos&grupo_id=' . (int)$cg['id'] . '">Ver grupo</a></p>'; }
+            }
             $h .= '</div>';
         }
+        if($pgC>1) $h .= '<a class="btn-ghost" href="?p=admin&aba=clientes&pg=' . ($pgC-1) . '&q=' . urlencode($qC) . '">← Anterior</a> ';
+        if($pgC*$perC<$cntC) $h .= '<a class="btn-ghost" href="?p=admin&aba=clientes&pg=' . ($pgC+1) . '&q=' . urlencode($qC) . '">Próxima →</a>';
     } elseif ($abaAdmin === 'grupos') {
-        $allGroups = db()->query("SELECT g.*, u.name AS owner_name, u.email AS owner_email FROM groups_whats g LEFT JOIN users u ON u.id=g.user_id ORDER BY g.created_at DESC LIMIT 300")->fetchAll(PDO::FETCH_ASSOC);
-        $h .= '<h2>Grupos</h2><p class="meta">Todos os grupos do site, com dono, status, plano e vencimento.</p><div class="admin-wrap"><table class="admin-table"><tr><th>Grupo</th><th>Dono</th><th>Categoria</th><th>Status</th><th>Plano</th><th>Vencimento</th><th>Cliques/Vistas</th><th>Link</th></tr>';
-        foreach ($allGroups as $g) { [$pl, $pv] = $planLabel($g); $h .= '<tr><td><strong>' . e($g['name']) . '</strong></td><td>' . e((string)($g['owner_name'] ?? '')) . '<br>' . e((string)($g['owner_email'] ?? '')) . '</td><td>' . e($g['category']) . '</td><td>' . e($g['status']) . (($g['source'] ?? '') === 'garimpado' ? ' · garimpado' : '') . '</td><td>' . e($pl) . '</td><td>' . e($pv) . '</td><td>' . (int)$g['clicks'] . ' / ' . (int)$g['views'] . '</td><td>' . e((string)($g['link_status'] ?? 'unknown')) . '</td></tr>'; }
-        if (!$allGroups) $h .= '<tr><td colspan="8">Nenhum grupo ainda.</td></tr>';
-        $h .= '</table></div><h2>Fila da antifraude / moderação — bloqueados</h2>';
-        foreach ($blocked as $g) $h .= '<p>' . e($g['name']) . ' — ' . e($g['block_reason']) . '</p>';
-        if (!$blocked) $h .= '<p class="meta">Nenhum bloqueio.</p>';
-        $h .= '<h2>Aguardando análise (pendentes)</h2>';
-        foreach ($pendingGroups as $g) $h .= '<p>' . e($g['name']) . ' — ' . e($g['category']) . ' · cadastrado em ' . e(date('d/m/Y H:i', strtotime((string)$g['created_at']))) . '</p>';
-        if (!$pendingGroups) $h .= '<p class="meta">Nenhum grupo pendente.</p>';
+        // Nº 76 (G1/G2): busca/filtros/ordenacao/paginacao/detalhe + acoes.
+        $qG=trim((string)($_GET['q'] ?? '')); $fStatus=(string)($_GET['status'] ?? ''); $fCat=(string)($_GET['cat'] ?? ''); $fLink=(string)($_GET['link'] ?? '');
+        $sortG=(string)($_GET['sort'] ?? 'recentes'); $pgG=max(1,(int)($_GET['pg'] ?? 1)); $perG=20;
+        $orders=['recentes'=>'g.created_at DESC','cliques'=>'g.clicks DESC','vistas'=>'g.views DESC','nome'=>'g.name ASC'];
+        if(!isset($orders[$sortG])) $sortG='recentes';
+        $wG=[]; $parG=[];
+        if($qG!==''){ $wG[]="(g.name LIKE ? OR u.name LIKE ? OR u.email LIKE ?)"; $parG=['%'.$qG.'%','%'.$qG.'%','%'.$qG.'%']; }
+        if(in_array($fStatus,['approved','blocked','pending'],true)){ $wG[]="g.status=?"; $parG[]=$fStatus; }
+        if($fCat!=='' && in_array($fCat,categories(),true)){ $wG[]="g.category=?"; $parG[]=$fCat; }
+        if(in_array($fLink,['ok','broken','unknown'],true)){ $wG[]="COALESCE(g.link_status,'unknown')=?"; $parG[]=$fLink; }
+        $whereG=$wG?('WHERE '.implode(' AND ',$wG)):'';
+        $stCnt=db()->prepare("SELECT COUNT(*) FROM groups_whats g LEFT JOIN users u ON u.id=g.user_id $whereG"); $stCnt->execute($parG); $cntG=(int)$stCnt->fetchColumn();
+        $stG2=db()->prepare("SELECT g.*, u.name AS owner_name, u.email AS owner_email FROM groups_whats g LEFT JOIN users u ON u.id=g.user_id $whereG ORDER BY {$orders[$sortG]} LIMIT $perG OFFSET ".(($pgG-1)*$perG)); $stG2->execute($parG); $allGroups=$stG2->fetchAll(PDO::FETCH_ASSOC);
+        $catOpts='<option value="">Todas as categorias</option>'; foreach(categories() as $cc) $catOpts.='<option value="'.e($cc).'"'.($fCat===$cc?' selected':'').'>'.e($cc).'</option>';
+        $h .= '<h2>Grupos</h2><form class="admin-filters" method="get"><input type="hidden" name="p" value="admin"><input type="hidden" name="aba" value="grupos">'
+            . '<label>Buscar<input name="q" value="' . e($qG) . '" placeholder="Grupo ou dono"></label>'
+            . '<label>Status<select name="status"><option value="">Todos</option><option value="approved"'.($fStatus==='approved'?' selected':'').'>Aprovado</option><option value="blocked"'.($fStatus==='blocked'?' selected':'').'>Bloqueado</option><option value="pending"'.($fStatus==='pending'?' selected':'').'>Pendente</option></select></label>'
+            . '<label>Categoria<select name="cat">' . $catOpts . '</select></label>'
+            . '<label>Link<select name="link"><option value="">Todos</option><option value="ok"'.($fLink==='ok'?' selected':'').'>Funcionando</option><option value="broken"'.($fLink==='broken'?' selected':'').'>Quebrado</option><option value="unknown"'.($fLink==='unknown'?' selected':'').'>Desconhecido</option></select></label>'
+            . '<label>Ordenar<select name="sort"><option value="recentes"'.($sortG==='recentes'?' selected':'').'>Mais recentes</option><option value="cliques"'.($sortG==='cliques'?' selected':'').'>Mais cliques</option><option value="vistas"'.($sortG==='vistas'?' selected':'').'>Mais vistas</option><option value="nome"'.($sortG==='nome'?' selected':'').'>Nome A-Z</option></select></label>'
+            . '<button class="btn" type="submit">Filtrar</button></form>'
+            . '<p class="meta">' . $cntG . ' grupo(s) · página ' . $pgG . ' de ' . max(1,(int)ceil($cntG/$perG)) . '</p>';
+        $detG=(int)($_GET['grupo_id'] ?? 0);
+        if($detG){
+            $stD=db()->prepare("SELECT g.*, u.name AS owner_name, u.email AS owner_email FROM groups_whats g LEFT JOIN users u ON u.id=g.user_id WHERE g.id=?"); $stD->execute([$detG]); $dg=$stD->fetch(PDO::FETCH_ASSOC);
+            if($dg){ [$pl,$pv]=$planLabel($dg); $h .= '<div class="client-card"><h3>Detalhe: ' . e($dg['name']) . '</h3><p class="meta">Dono: ' . e((string)($dg['owner_name']??'')) . ' (' . e((string)($dg['owner_email']??'')) . ') · Categoria: ' . e($dg['category']) . ' · Status: ' . e($dg['status']) . (!empty($dg['block_reason'])?' · Motivo: '.e($dg['block_reason']):'') . '</p>'
+                . '<p>' . e((string)$dg['description']) . '</p>' . (!empty($dg['rules'])?'<p class="meta">Regras: '.e((string)$dg['rules']).'</p>':'')
+                . '<p class="meta">Plano: <strong>' . e($pl) . '</strong> · ' . e($pv) . ' · Cliques ' . (int)$dg['clicks'] . ' · Vistas ' . (int)$dg['views'] . ' · Impressões ' . (int)($dg['impressions']??0) . ' · Link: ' . e((string)($dg['link_status']??'unknown')) . (!empty($dg['link_checked_at'])?' (verificado '.e(date('d/m/Y H:i',strtotime((string)$dg['link_checked_at']))).')':'') . ' · Cadastro: ' . e(date('d/m/Y H:i',strtotime((string)$dg['created_at']))) . (!empty($dg['city'])?' · '.e($dg['city']).'/'.e((string)($dg['state']??'')):'') . '</p>'
+                . '<p class="meta">Convite: ' . e((string)$dg['invite_url']) . '</p></div>'; }
+        }
+        $h .= '<div class="admin-wrap"><table class="admin-table"><tr><th>Grupo</th><th>Dono</th><th>Categoria</th><th>Status</th><th>Plano</th><th>Vencimento</th><th>Cliques/Vistas</th><th>Link</th><th>Ações</th></tr>';
+        foreach ($allGroups as $g) { [$pl, $pv] = $planLabel($g);
+            $acts='<a href="?p=admin&aba=grupos&grupo_id=' . (int)$g['id'] . '">Detalhe</a>'
+                . '<form method="post" action="?p=admin&aba=grupos" style="display:inline">' . $csrfField . '<input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="return_aba" value="grupos"><button class="btn-ghost" type="submit" name="admin_group_action" value="revalidate">Revalidar link</button></form> '
+                . ($g['status']==='blocked'
+                    ? '<form method="post" action="?p=admin&aba=grupos" style="display:inline">' . $csrfField . '<input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="return_aba" value="grupos"><button class="btn-ghost" type="submit" name="admin_group_action" value="approve">Desbloquear/aprovar</button></form>'
+                    : '<form method="post" action="?p=admin&aba=grupos" style="display:inline" onsubmit="return confirm(\'Bloquear este grupo? Ele sai do ar.\')">' . $csrfField . '<input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="return_aba" value="grupos"><button class="btn-ghost" type="submit" name="admin_group_action" value="block">Bloquear</button></form>');
+            $h .= '<tr><td><strong>' . e($g['name']) . '</strong></td><td>' . e((string)($g['owner_name'] ?? '')) . '<br>' . e((string)($g['owner_email'] ?? '')) . '</td><td>' . e($g['category']) . '</td><td>' . e($g['status']) . (($g['source'] ?? '') === 'garimpado' ? ' · garimpado' : '') . '</td><td>' . e($pl) . '</td><td>' . e($pv) . '</td><td>' . (int)$g['clicks'] . ' / ' . (int)$g['views'] . '</td><td>' . e((string)($g['link_status'] ?? 'unknown')) . '</td><td>' . $acts . '</td></tr>'; }
+        if (!$allGroups) $h .= '<tr><td colspan="9">Nenhum grupo encontrado.</td></tr>';
+        $h .= '</table></div>';
+        $baseG='?p=admin&aba=grupos&q='.urlencode($qG).'&status='.urlencode($fStatus).'&cat='.urlencode($fCat).'&link='.urlencode($fLink).'&sort='.urlencode($sortG);
+        if($pgG>1) $h .= '<a class="btn-ghost" href="' . $baseG . '&pg=' . ($pgG-1) . '">← Anterior</a> ';
+        if($pgG*$perG<$cntG) $h .= '<a class="btn-ghost" href="' . $baseG . '&pg=' . ($pgG+1) . '">Próxima →</a>';
     } elseif ($abaAdmin === 'planos') {
         $pcfg = plans_config();
         $planRows = '';
@@ -1537,9 +1688,10 @@ if ($p === 'admin') {
             . '<p class="meta">Altere preço e duração de cada plano e ative/desative quando quiser. Salvou aqui, o site inteiro usa os valores novos na hora: páginas de planos, oferta de extensão, painel do anunciante e checkout do Mercado Pago. Sem preço fixo no código.</p>'
             . '<form method="post" action="?p=admin&aba=planos">' . $csrfField . $planRows
             . '<p><button class="btn" type="submit" name="save_plans" value="1">Salvar planos</button></p></form>'
-            . '<h2>Pagamentos recebidos</h2>';
-        foreach ($pays as $pay) $h .= '<p>#' . (int)$pay['id'] . ' ' . e($pay['name']) . ' — ' . (is_express_days((int)$pay['plan_days']) ? 'Prorrogação expressa +' . (int)($pay['plan_hours'] ?? express_hours()) . 'h' : (int)$pay['plan_days'] . ' dias') . ' · R$ ' . number_format((float)$pay['amount'], 2, ',', '.') . ' · ' . e($pay['status']) . '</p>';
-        if (!$pays) $h .= '<p class="meta">Nenhum pagamento ainda.</p>';
+            . '<h2>Destaques ativos / vencendo (assinaturas vigentes)</h2>';
+        foreach ($active as $g) $h .= '<p>' . e($g['name']) . ' — até ' . e(date('d/m/Y H:i', strtotime($g['highlight_until']))) . '</p>';
+        if (!$active) $h .= '<p class="meta">Nenhum destaque ativo.</p>';
+        $h .= '<p class="meta">Pagamentos completos ficam em Comercial &gt; Pagamentos.</p>';
     } elseif ($abaAdmin === 'shopee') {
         // Pedido nº 74: configuracao da tela de passagem + contagem dos
         // cliques em cada botao dela (click_events, origem tela de passagem).
@@ -1611,12 +1763,102 @@ if ($p === 'admin') {
             if ($lines) { $h .= '<h3>Últimos envios registrados</h3>'; foreach ($lines as $ln) $h .= '<p class="meta">' . e($ln) . '</p>'; }
         }
         $h .= '<form method="post" action="?p=admin&aba=email">' . $csrfField . '<button class="btn" name="mail_test" value="1">Enviar e-mail de teste pro meu e-mail</button></form>';
+        // Nº 76: tipos de notificacao automatica ao anunciante (leitura).
+        $h .= '<h3>Notificações automáticas ao anunciante (tipos existentes)</h3>';
+        try { $nt76=db()->query("SELECT DISTINCT type FROM notifications ORDER BY type")->fetchAll(PDO::FETCH_COLUMN); foreach($nt76 as $t76) $h .= '<p class="meta">' . e((string)$t76) . '</p>'; if(!$nt76) $h .= '<p class="meta">Nenhuma notificação registrada ainda.</p>'; } catch(Throwable $e){ $h .= '<p class="meta">Tabela de notificações indisponível.</p>'; }
     } elseif ($abaAdmin === 'denuncias') {
-        $h .= '<h2>Denúncias recebidas</h2>';
-        foreach ($reports as $r) $h .= '<p>' . (!empty($r['priority']) ? '<strong>[PRIORITÁRIA +18]</strong> ' : '') . '<strong>' . e($r['name']) . '</strong> — ' . e($r['reason']) . ' · ' . e(date('d/m/Y H:i', strtotime((string)$r['created_at']))) . '</p>';
-        if (!$reports) $h .= '<p class="meta">Nenhuma denúncia.</p>';
+        // Nº 76 (G1/G2): filtro por estado, paginacao simples e acoes de resolucao.
+        $rf=(string)($_GET['rf'] ?? 'abertas'); if(!in_array($rf,['abertas','resolvidas','todas'],true)) $rf='abertas';
+        $h .= '<h2>Denúncias recebidas</h2><p class="quick-grid"><a href="?p=admin&aba=denuncias&rf=abertas">Abertas (' . $reportsOpenCount . ')</a><a href="?p=admin&aba=denuncias&rf=resolvidas">Resolvidas</a><a href="?p=admin&aba=denuncias&rf=todas">Todas (' . $reportsCount . ')</a></p>';
+        foreach ($reports as $r) {
+            $resolved=!empty($r['resolved_at']);
+            $h .= '<div class="client-card"><p>' . (!empty($r['priority']) ? '<strong>[PRIORITÁRIA +18]</strong> ' : '') . '<strong>' . e($r['name']) . '</strong> — ' . e($r['reason']) . ' · ' . e(date('d/m/Y H:i', strtotime((string)$r['created_at']))) . ($resolved ? ' · <strong>Resolvida em ' . e(date('d/m/Y H:i', strtotime((string)$r['resolved_at']))) . '</strong>' : ' · <strong>Aberta</strong>') . '</p>';
+            if(!$resolved){
+                $h .= '<form method="post" action="?p=admin&aba=denuncias" style="display:inline">' . $csrfField . '<input type="hidden" name="report_id" value="' . (int)$r['id'] . '"><button class="btn-ghost" type="submit" name="admin_report_action" value="resolve">Marcar resolvida</button></form> '
+                    . '<form method="post" action="?p=admin&aba=denuncias" style="display:inline" onsubmit="return confirm(\'Resolver e bloquear o grupo denunciado?\')">' . $csrfField . '<input type="hidden" name="report_id" value="' . (int)$r['id'] . '"><button class="btn-ghost" type="submit" name="admin_report_action" value="resolve_block_group">Resolver e bloquear grupo</button></form> '
+                    . '<form method="post" action="?p=admin&aba=denuncias" style="display:inline" onsubmit="return confirm(\'Resolver, bloquear todos os grupos e banir o anunciante?\')">' . $csrfField . '<input type="hidden" name="report_id" value="' . (int)$r['id'] . '"><button class="btn-ghost" type="submit" name="admin_report_action" value="resolve_ban">Resolver e banir anunciante</button></form>';
+            }
+            $h .= '</div>';
+        }
+        if (!$reports) $h .= '<p class="meta">Nenhuma denúncia neste filtro.</p>';
+    } elseif ($abaAdmin === 'categorias') {
+        // Nº 76: Categorias em LEITURA (mapa §7B3) — lista fixa categories() + contagens reais.
+        $h .= '<h2>Categorias (somente leitura)</h2><p class="meta">Lista fixa atual do código (categories(), 18 categorias). Editar categorias é decisão separada do dono; aqui é só exibição com contagens reais.</p><div class="admin-wrap"><table class="admin-table"><tr><th>Categoria</th><th>Grupos</th><th>Cliques</th><th>Visualizações</th></tr>';
+        $catStats=[]; foreach(db()->query("SELECT category, COUNT(*) n, COALESCE(SUM(clicks),0) c, COALESCE(SUM(views),0) v FROM groups_whats GROUP BY category")->fetchAll(PDO::FETCH_ASSOC) as $cs) $catStats[$cs['category']]=$cs;
+        foreach(categories() as $cc){ $cs=$catStats[$cc]??['n'=>0,'c'=>0,'v'=>0]; $h .= '<tr><td><strong>' . e($cc) . '</strong></td><td>' . (int)$cs['n'] . '</td><td>' . (int)$cs['c'] . '</td><td>' . (int)$cs['v'] . '</td></tr>'; }
+        $h .= '</table></div>';
+    } elseif ($abaAdmin === 'antifraude') {
+        // Nº 76: fila antifraude (bloqueados/pendentes), regras em leitura, links quebrados e votos.
+        $h .= '<h2>Antifraude — bloqueados</h2>';
+        foreach ($blocked as $g) $h .= '<div class="client-card"><p><strong>' . e($g['name']) . '</strong> — ' . e((string)($g['block_reason']??'')) . '</p><form method="post" action="?p=admin&aba=antifraude" style="display:inline">' . $csrfField . '<input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="return_aba" value="antifraude"><button class="btn-ghost" type="submit" name="admin_group_action" value="approve">Desbloquear/aprovar</button></form> <form method="post" action="?p=admin&aba=antifraude" style="display:inline">' . $csrfField . '<input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="return_aba" value="antifraude"><button class="btn-ghost" type="submit" name="admin_group_action" value="revalidate">Revalidar link</button></form></div>';
+        if (!$blocked) $h .= '<p class="meta">Nenhum bloqueio.</p>';
+        $h .= '<h2>Aguardando análise (pendentes)</h2>';
+        foreach ($pendingGroups as $g) $h .= '<div class="client-card"><p><strong>' . e($g['name']) . '</strong> — ' . e($g['category']) . ' · cadastrado em ' . e(date('d/m/Y H:i', strtotime((string)$g['created_at']))) . '</p><form method="post" action="?p=admin&aba=antifraude" style="display:inline">' . $csrfField . '<input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="return_aba" value="antifraude"><button class="btn-ghost" type="submit" name="admin_group_action" value="approve">Aprovar</button></form> <form method="post" action="?p=admin&aba=antifraude" style="display:inline" onsubmit="return confirm(\'Bloquear este grupo pendente?\')">' . $csrfField . '<input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="return_aba" value="antifraude"><button class="btn-ghost" type="submit" name="admin_group_action" value="block">Bloquear</button></form></div>';
+        if (!$pendingGroups) $h .= '<p class="meta">Nenhum grupo pendente.</p>';
+        $h .= '<h2>Regras atuais da antifraude (somente leitura)</h2><p class="meta">Aplicadas automaticamente no cadastro (antifraud()): banner obrigatório e formato das imagens, link oficial chat.whatsapp.com, casa de aposta bloqueada, termos de golpe/spam, adulto só na categoria Adulto 18+ (referência a menor e descrição explícita bloqueiam), descrição mínima, excesso de links, duplicado no ar e carência de 7 dias do grátis. Revalidação de links: destaques a cada 6h, demais a cada 24h (probe oficial do convite; sem prova, o selo não muda).</p>';
+        $h .= '<h2>Links quebrados</h2>';
+        $brk76=db()->query("SELECT id,name,category,link_checked_at,COALESCE(link_reports_broken,0) b,COALESCE(link_reports_ok,0) okv FROM groups_whats WHERE link_status='broken' ORDER BY link_checked_at DESC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
+        foreach($brk76 as $b) $h .= '<p><strong>' . e($b['name']) . '</strong> · ' . e($b['category']) . ' · ' . (int)$b['b'] . ' aviso(s) de quebrado · ' . (int)$b['okv'] . ' confirmação(ões) de funcionando' . (!empty($b['link_checked_at'])?' · verificado em '.e(date('d/m/Y H:i',strtotime((string)$b['link_checked_at']))):'') . '</p>';
+        if(!$brk76) $h .= '<p class="meta">Nenhum link quebrado no momento.</p>';
+        $h .= '<h2>Votos recentes da comunidade (link_reports)</h2>';
+        try { foreach(db()->query("SELECT lr.*, g.name FROM link_reports lr LEFT JOIN groups_whats g ON g.id=lr.group_id ORDER BY lr.created_at DESC LIMIT 20")->fetchAll(PDO::FETCH_ASSOC) as $lr) $h .= '<p class="meta">' . e((string)($lr['name']??'Grupo')) . ' — voto: ' . e((string)$lr['vote']) . ' · ' . e(date('d/m/Y H:i',strtotime((string)$lr['created_at']))) . '</p>'; } catch(Throwable $e){}
+    } elseif ($abaAdmin === 'pagamentos') {
+        // Nº 76: fonte UNICA de pagamentos (antes duplicada em visao/planos).
+        $fPay=(string)($_GET['status'] ?? ''); $pgP=max(1,(int)($_GET['pg'] ?? 1)); $perP=20; $wP=[]; $parP=[];
+        if(in_array($fPay,['approved','pending'],true)){ $wP[]="p.status=?"; $parP[]=$fPay; }
+        $whereP=$wP?('WHERE '.implode(' AND ',$wP)):'';
+        $stCnt=db()->prepare("SELECT COUNT(*) FROM payments p $whereP"); $stCnt->execute($parP); $cntP=(int)$stCnt->fetchColumn();
+        $stP2=db()->prepare("SELECT p.*, COALESCE(g.name,'(grupo excluído pelo anunciante)') AS name, u.email AS user_email FROM payments p LEFT JOIN groups_whats g ON g.id=p.group_id LEFT JOIN users u ON u.id=p.user_id $whereP ORDER BY p.created_at DESC LIMIT $perP OFFSET ".(($pgP-1)*$perP)); $stP2->execute($parP); $payRows=$stP2->fetchAll(PDO::FETCH_ASSOC);
+        $h .= '<h2>Pagamentos (Mercado Pago)</h2><div class="stat-cards"><div class="stat-card"><strong>R$ ' . number_format($revenue,2,',','.') . '</strong><span>Total recebido (aprovados)</span></div><div class="stat-card"><strong>' . $cntP . '</strong><span>Pagamentos no filtro</span></div></div>'
+            . '<form class="admin-filters" method="get"><input type="hidden" name="p" value="admin"><input type="hidden" name="aba" value="pagamentos"><label>Status<select name="status"><option value="">Todos</option><option value="approved"'.($fPay==='approved'?' selected':'').'>Aprovado</option><option value="pending"'.($fPay==='pending'?' selected':'').'>Pendente</option></select></label><button class="btn" type="submit">Filtrar</button></form>'
+            . '<div class="admin-wrap"><table class="admin-table"><tr><th>#</th><th>Grupo</th><th>Cliente</th><th>Plano</th><th>Valor</th><th>Status</th><th>Criado</th><th>Pago em</th><th>MP payment / preference</th></tr>';
+        foreach($payRows as $pay) $h .= '<tr><td>' . (int)$pay['id'] . '</td><td><strong>' . e($pay['name']) . '</strong></td><td>' . e((string)($pay['user_email']??'')) . '</td><td>' . (is_express_days((int)$pay['plan_days']) ? 'Expressa +' . (int)($pay['plan_hours'] ?? express_hours()) . 'h' : (int)$pay['plan_days'] . ' dias') . '</td><td>R$ ' . number_format((float)$pay['amount'],2,',','.') . '</td><td>' . e($pay['status']) . '</td><td>' . e(date('d/m/Y H:i',strtotime((string)$pay['created_at']))) . '</td><td>' . (!empty($pay['paid_at'])?e(date('d/m/Y H:i',strtotime((string)$pay['paid_at']))):'—') . '</td><td class="meta">' . e((string)($pay['mp_payment_id']??'')) . ' / ' . e((string)($pay['mp_preference_id']??'')) . '</td></tr>';
+        if(!$payRows) $h .= '<tr><td colspan="9">Nenhum pagamento neste filtro.</td></tr>';
+        $h .= '</table></div><h2>Receita por dia (aprovados, últimos 30 dias)</h2>';
+        $revDays=db()->query("SELECT substr(COALESCE(paid_at,created_at),1,10) d, SUM(amount) t, COUNT(*) n FROM payments WHERE status='approved' AND COALESCE(paid_at,created_at)>='" . date('Y-m-d',time()-29*86400) . " 00:00:00' GROUP BY d ORDER BY d DESC")->fetchAll(PDO::FETCH_ASSOC);
+        foreach($revDays as $rd) $h .= '<p>' . e($rd['d']) . ' — R$ ' . number_format((float)$rd['t'],2,',','.') . ' · ' . (int)$rd['n'] . ' pagamento(s)</p>';
+        if(!$revDays) $h .= '<p class="meta">Sem receita aprovada nos últimos 30 dias.</p>';
+        if($pgP>1) $h .= '<a class="btn-ghost" href="?p=admin&aba=pagamentos&pg=' . ($pgP-1) . '&status=' . urlencode($fPay) . '">← Anterior</a> ';
+        if($pgP*$perP<$cntP) $h .= '<a class="btn-ghost" href="?p=admin&aba=pagamentos&pg=' . ($pgP+1) . '&status=' . urlencode($fPay) . '">Próxima →</a>';
+    } elseif ($abaAdmin === 'gerais') {
+        $cfg76=cfg(); $drv76=''; try{$drv76=(string)db()->getAttribute(PDO::ATTR_DRIVER_NAME);}catch(Throwable $e){}
+        $h .= '<h2>Configurações gerais (somente leitura)</h2><p class="meta">Estes valores vivem no config.php do servidor (fora do GitHub) e não são editáveis aqui — nenhum segredo é exibido.</p><div class="admin-wrap"><table class="admin-table">'
+            . '<tr><th>Site (site_url)</th><td>' . e(site_base()) . '</td></tr>'
+            . '<tr><th>Banco em uso</th><td>' . e($drv76==='mysql'?'MySQL (configurado)':'SQLite local (db_name vazio no config)') . '</td></tr>'
+            . '<tr><th>cron_key configurada</th><td>' . (!empty($cfg76['cron_key'])?'Sim':'Não') . '</td></tr>'
+            . '<tr><th>E-mail do dono (admin_email)</th><td>' . e(admin_email()) . '</td></tr></table></div>';
+    } elseif ($abaAdmin === 'integracoes') {
+        $cfg76=cfg(); $lastPay='—'; try{$lp=db()->query("SELECT COALESCE(paid_at,created_at) FROM payments WHERE status='approved' ORDER BY id DESC LIMIT 1")->fetchColumn(); if($lp) $lastPay=date('d/m/Y H:i',strtotime((string)$lp));}catch(Throwable $e){}
+        $bkCount=0; $bkDir=__DIR__.'/data/backups'; if(is_dir($bkDir)){ $f76=glob($bkDir.'/*'); $bkCount=$f76?count($f76):0; }
+        $smtp76=mail_smtp_config();
+        $h .= '<h2>Integrações (somente leitura, sem exibir segredos)</h2><div class="admin-wrap"><table class="admin-table">'
+            . '<tr><th>Mercado Pago</th><td>Token ' . (!empty($cfg76['mp_access_token'])?'configurado':'NÃO configurado') . ' · Webhook: ' . e(site_base()) . '/webhook.php · Última confirmação aprovada: ' . e($lastPay) . '</td></tr>'
+            . '<tr><th>Cron</th><td>Chave ' . (!empty($cfg76['cron_key'])?'configurada':'não configurada') . ' · Tarefas: ofertas de expiração, vencer destaques, fim do grátis 24h, revalidação de links, resumo diário de cliques e backup diário (' . $bkCount . ' arquivo(s) em data/backups)</td></tr>'
+            . '<tr><th>WhatsApp / sonda de convites</th><td>Probe oficial chat.whatsapp.com no cadastro, no cron e no botão Revalidar link (Operação &gt; Grupos/Antifraude)</td></tr>'
+            . '<tr><th>E-mail (SMTP)</th><td>' . (($smtp76['host']!==''&&$smtp76['user']!==''&&$smtp76['pass']!=='')?'SMTP autenticado configurado':'SMTP não configurado — usa mail() do servidor; detalhes em Configurações &gt; E-mail') . '</td></tr>'
+            . '<tr><th>Shopee</th><td>Fica em Comercial &gt; Shopee (decisão do mapa)</td></tr></table></div>';
+    } elseif ($abaAdmin === 'administradores') {
+        $h .= '<h2>Administradores e permissões (somente leitura)</h2><p class="meta">Realidade atual: dono único. O admin só abre pra conta logada com o e-mail do dono (admin_email) + a senha própria do admin. Multi-admin e papéis não existem — criar é decisão separada do dono.</p>'
+            . '<p class="meta">Dono: <strong>' . e(admin_email()) . '</strong> · Você está logado como: ' . e((string)($u['email']??'')) . '</p><h3>Contas com is_admin</h3>';
+        $admUsers=db()->query("SELECT name,email,created_at FROM users WHERE is_admin=1 ORDER BY created_at")->fetchAll(PDO::FETCH_ASSOC);
+        foreach($admUsers as $au) $h .= '<p>' . e($au['name']) . ' — ' . e($au['email']) . ' · desde ' . e(date('d/m/Y',strtotime((string)$au['created_at']))) . '</p>';
+        if(!$admUsers) $h .= '<p class="meta">Nenhuma conta com is_admin (o acesso do dono é pelo casamento de e-mail com admin_email).</p>';
+        $h .= '<p class="meta">Reset one-time nº 64: ' . (setting_get('admin_pass_reset_64_done')?'executado':'não registrado') . ' · Código único nº 67: ' . ((setting_get('owner_code_67_used')||setting_get('owner_code_67_hash'))?'registrado no banco (estado interno)':'sem registro visível') . '</p>';
+    } elseif ($abaAdmin === 'seguranca') {
+        $h .= '<h2>Segurança</h2>' . $mailTestMsg
+            . '<p class="meta">Trava do admin: ' . (admin_is_locked()?'BLOQUEADO até '.e(date('d/m/Y H:i',admin_locked_until())):'liberado') . ' · Tentativas registradas: ' . e((string)(setting_get('admin_fail_count')??'0')) . '</p>'
+            . '<p class="meta">Recuperação: <a href="?p=admin&acao=esqueci">Esqueci minha senha</a> (link de uso único, 1h, só pro e-mail do dono). CSRF: padronizado em todos os formulários do admin, incluindo Planos e Shopee (nº 76, G8). HTTPS forçado e proteções do nº 35 seguem no servidor.</p>'
+            . '<details open><summary><strong>Trocar a senha do admin</strong></summary>'
+            . '<form method="post" action="?p=admin&aba=seguranca">' . $csrfField
+            . '<label>Senha atual<input name="current_password" type="password" required autocomplete="current-password"></label>'
+            . '<label>Nova senha<input name="password" type="password" required minlength="10" placeholder="Mínimo 10 caracteres, com letras e números" autocomplete="new-password"></label>'
+            . '<label>Repita a nova senha<input name="password2" type="password" required minlength="10" autocomplete="new-password"></label>'
+            . '<p><button class="btn" type="submit" name="change_admin_pass" value="1">Trocar senha</button></p></form></details>'
+            . '<h3>Tentativas de login da conta (login_attempts)</h3>';
+        try { foreach(db()->query("SELECT throttle_key, fails, locked_until FROM login_attempts ORDER BY fails DESC LIMIT 20")->fetchAll(PDO::FETCH_ASSOC) as $la) $h .= '<p class="meta">Chave ' . e(substr((string)$la['throttle_key'],0,12)) . '… · falhas: ' . (int)$la['fails'] . ((int)$la['locked_until']>time()?' · bloqueado até '.e(date('d/m/Y H:i',(int)$la['locked_until'])):'') . '</p>'; } catch(Throwable $e){ $h .= '<p class="meta">Sem registros.</p>'; }
+        $bkDir=__DIR__.'/data/backups'; $bkList=is_dir($bkDir)?(glob($bkDir.'/*')?:[]):[]; $h .= '<p class="meta">Backup diário: ' . count($bkList) . ' arquivo(s) em data/backups (o cron mantém os últimos 14).</p>';
     }
-    layout('Admin', $h . '</section>'); exit;
+    layout('Admin', $h . '</div></div></section>'); exit;
 }
 
 layout('AcheGrupo', '<section class="box"><p>Página não encontrada.</p></section>');

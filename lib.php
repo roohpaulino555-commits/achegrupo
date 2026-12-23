@@ -193,6 +193,8 @@ function db(): PDO {
     // usuario BANIDO (users.banned=1) nao entra nem cadastra grupo — usado
     // na remocao imediata por suspeita envolvendo menor.
     ensure_column($pdo, 'reports', 'priority', "INTEGER NOT NULL DEFAULT 0");
+    // Pedido nº 76 (Fase 2 SaaS): denuncia resolvida pelo dono no admin.
+    ensure_column($pdo, 'reports', 'resolved_at', "TEXT DEFAULT NULL");
     ensure_column($pdo, 'reports', 'is_adult', "INTEGER NOT NULL DEFAULT 0");
     ensure_column($pdo, 'users', 'banned', "INTEGER NOT NULL DEFAULT 0");
     // Migracao pedido nº 1: banner, regras, cidade/estado no cadastro do grupo.
