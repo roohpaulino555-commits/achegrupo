@@ -684,7 +684,7 @@ if ($p === 'cadastrar-grupo') {
         }
     }
 
-    // Etapa 2: banner obrigatorio, foto, categoria, nome, descricao, regras, cidade/estado.
+    // Etapa 2: banner opcional, foto, categoria, nome, descricao, regras, cidade/estado.
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['step'] ?? '') === '2') {
         $reg = $_SESSION['reg'] ?? null;
         if (!$reg) { header('Location: ?p=cadastrar-grupo'); exit; }
