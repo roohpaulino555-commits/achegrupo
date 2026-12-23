@@ -709,7 +709,10 @@ if ($p === 'cadastrar-grupo') {
         if (!$meta['ok']) {
             $msg = '<p class="err">' . e($meta['error']) . '</p>';
         } else {
-            $_SESSION['reg'] = ['invite_url' => $meta['invite_url'], 'name' => $meta['name'], 'photo_url' => $meta['photo_url'], 'link_status' => $meta['link_status'] ?? 'unknown'];
+            // Pedido nº 119: guarda tambem a DESCRICAO puxada pelo link
+            // (quando o WhatsApp expoe) pra etapa 2 ja abrir com ela
+            // preenchida e editavel; sem descricao exposta, vai ''.
+            $_SESSION['reg'] = ['invite_url' => $meta['invite_url'], 'name' => $meta['name'], 'photo_url' => $meta['photo_url'], 'description' => $meta['description'] ?? '', 'link_status' => $meta['link_status'] ?? 'unknown'];
             header('Location: ?p=cadastrar-grupo&step=2'); exit;
         }
     }
@@ -821,6 +824,11 @@ if ($p === 'cadastrar-grupo') {
         $checks = '';
         foreach (rules_options() as $r) $checks .= '<label class="check"><input type="checkbox" name="rules[]" value="' . e($r) . '"> ' . e($r) . '</label>';
         $fetchedPhoto = $reg['photo_url'] ? '<p class="meta">Foto encontrada pelo link — ela já aparece aqui no redondinho, do jeito que vai ficar no anúncio:</p><img class="avatar preview" width="72" height="72" src="' . e($reg['photo_url']) . '" alt="">' : '';
+        // Pedido nº 119: descricao puxada pelo link entra PREENCHIDA no
+        // campo (editavel) e ganha um avisinho; sem descricao exposta pelo
+        // WhatsApp, o campo fica vazio pro cliente escrever (vale o minimo).
+        $fetchedDesc = trim((string)($reg['description'] ?? ''));
+        $fetchedDescNote = $fetchedDesc !== '' ? '<p class="meta">Descrição encontrada pelo link — já preenchemos o campo pra você. Confira e edite se quiser:</p>' : '';
         // Pedido nº 48: PREVIA AO VIVO do cartao de verdade (foto redonda,
         // nome, resuminho de umas 5 palavras, cliques e botao Entrar),
         // atualizada por JS conforme a pessoa preenche, antes de publicar.
@@ -849,7 +857,8 @@ if ($p === 'cadastrar-grupo') {
             . '<input type="hidden" name="photo_url" value="' . e($reg['photo_url']) . '">'
             . '<input id="regName" name="name" required value="' . e($reg['name']) . '" placeholder="Nome do grupo">'
             . '<select id="regCategory" name="category">' . $opts . '</select>'
-            . '<textarea id="regDescription" name="description" required minlength="20" placeholder="Descrição do grupo (mínimo 20 caracteres): objetivo e regras"></textarea>'
+            . $fetchedDescNote
+            . '<textarea id="regDescription" name="description" required minlength="20" placeholder="Descrição do grupo (mínimo 20 caracteres): objetivo e regras">' . e($fetchedDesc) . '</textarea>'
             . '<fieldset class="rules-box"><legend>Regras do grupo</legend>' . $checks . '</fieldset>'
             . '<input name="city" placeholder="Cidade (opcional)">'
             . '<select name="state">' . $ufs . '</select>'
@@ -862,9 +871,9 @@ if ($p === 'cadastrar-grupo') {
 
     layout('Divulgar meu grupo', '<section class="box"><p class="steps"><strong>Etapa 1 de 2</strong> · Etapa 2: banner e dados</p><h1>Divulgar meu grupo (grátis)</h1>' . plan_benefits_html() . $msg
         . '<form method="post"><input type="hidden" name="step" value="1">'
-        . '<input name="invite_url" required placeholder="Cole o link de convite https://chat.whatsapp.com/...">'
+        . '<input name="invite_url" required placeholder="Cole o link: chat.whatsapp.com/... (grupo/comunidade) ou whatsapp.com/channel/... (canal)">'
         . '<button class="btn">Validar link e continuar</button></form>'
-        . '<p class="meta">Na próxima etapa você pode enviar o banner (opcional) e completa o cadastro: a foto do grupo é pedida quadrada (1:1), pro redondinho do anúncio, e você vê uma prévia de como seu grupo vai aparecer nas listas antes de publicar. Divulgado, seu grupo fica no ar grátis por 24 horas e ganha visibilidade pra quem procura esse tema.</p></section>');
+        . '<p class="meta">Pelo link, o site puxa sozinho a foto, o nome e — quando o WhatsApp mostra — a descrição do grupo, da comunidade ou do canal, já preenchidos pra você só conferir. Na próxima etapa você pode enviar o banner (opcional) e completa o cadastro: a foto do grupo é pedida quadrada (1:1), pro redondinho do anúncio, e você vê uma prévia de como seu grupo vai aparecer nas listas antes de publicar. Divulgado, seu grupo fica no ar grátis por 24 horas e ganha visibilidade pra quem procura esse tema.</p></section>');
     exit;
 }
 

@@ -367,9 +367,49 @@ function classify_invite_html($html, int $httpCode): string {
     return 'unknown';
 }
 
-// Busca a pagina do convite uma vez e devolve [veredito, nome, foto].
+// Pedido nº 119: limpa a descricao crua que a pagina oficial do WhatsApp
+// expoe (og:description / meta description) e devolve SO a descricao real
+// do grupo/comunidade/canal — ou '' quando o WhatsApp nao expoe nenhuma.
+// Formatos reais conferidos em links de verdade (2026-12-23):
+//  - Canal: "Channel • 1.9K followers • <descricao>" (a descricao vem
+//    depois do segundo •; sem descricao, a pagina traz so o contador ou
+//    o texto generico "Follow this WhatsApp Channel...").
+//  - Grupo/comunidade (chat.whatsapp.com): og:description generico
+//    "WhatsApp Group Invite" — nesses casos NAO ha descricao exposta e
+//    o retorno e '' (o campo fica vazio pro cliente escrever).
+//  - Se um dia o grupo/comunidade expor no mesmo formato de marcador
+//    ("Group • N members • <descricao>" / "Community • ... • <descricao>"),
+//    o mesmo corte pelo ultimo marcador vale.
+function clean_invite_description(string $raw, string $name = ''): string {
+    $d = trim(preg_replace('/\s+/u', ' ', html_entity_decode($raw, ENT_QUOTES, 'UTF-8')));
+    if ($d === '') return '';
+    $generic = ['whatsapp group invite', 'whatsapp channel', 'whatsapp group', 'whatsapp',
+        'follow this whatsapp channel for the latest updates directly on whatsapp.',
+        'follow this whatsapp channel for the latest updates directly on whatsapp',
+        'convite de grupo do whatsapp', 'canal do whatsapp'];
+    if (in_array(mb_strtolower($d), $generic, true)) return '';
+    // Formato com marcadores: "<Tipo> • <contador> • <descricao>".
+    if (preg_match('/^(?:channel|canal|group|grupo|community|comunidade)(?:\s+chat)?\s*•\s*(.+)$/iu', $d, $m)) {
+        $rest = trim($m[1]);
+        if (preg_match('/^[^•]+•\s*(.+)$/u', $rest, $m2)) {
+            $d = trim($m2[1]);
+        } elseif (preg_match('/^[\d.,]+\s*[kmb]?\s*(?:followers|seguidores|members|membros|inscritos)?$/iu', $rest)) {
+            return ''; // so o contador, sem descricao nenhuma
+        } else {
+            $d = $rest;
+        }
+    }
+    $d = trim($d);
+    if ($d === '') return '';
+    if (in_array(mb_strtolower($d), $generic, true)) return '';
+    if ($name !== '' && mb_strtolower($d) === mb_strtolower(trim($name))) return '';
+    if (mb_strlen($d) > 1000) $d = trim(mb_substr($d, 0, 1000));
+    return $d;
+}
+
+// Busca a pagina do convite uma vez e devolve [veredito, nome, foto, descricao].
 function probe_invite(string $url): array {
-    $name = ''; $photo = ''; $verdict = 'unknown';
+    $name = ''; $photo = ''; $description = ''; $verdict = 'unknown';
     if (function_exists('curl_init')) {
         $ch = curl_init($url);
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 5,
@@ -382,23 +422,32 @@ function probe_invite(string $url): array {
             if (preg_match('/property="og:image"\s+content="([^"]+)"/i', $html, $m)) $photo = html_entity_decode($m[1], ENT_QUOTES, 'UTF-8');
             $name = trim(str_replace(['| WhatsApp', 'WhatsApp'], '', $name));
             if ($photo && !preg_match('#^https://#', $photo)) $photo = '';
+            // Pedido nº 119: descricao exposta pela pagina oficial —
+            // og:description primeiro; meta description como reserva.
+            $rawDesc = '';
+            if (preg_match('/property="og:description"\s+content="([^"]+)"/i', $html, $m)) $rawDesc = $m[1];
+            if (clean_invite_description($rawDesc, $name) === '' && preg_match('/name="description"\s+content="([^"]+)"/i', $html, $m)) $rawDesc = $m[1];
+            $description = clean_invite_description($rawDesc, $name);
         }
         $verdict = classify_invite_html(is_string($html) ? $html : '', $code);
     }
-    return ['verdict' => $verdict, 'name' => $name, 'photo_url' => $photo];
+    return ['verdict' => $verdict, 'name' => $name, 'photo_url' => $photo, 'description' => $description];
 }
 
 // Etapa 1: valida o link e busca nome/foto do grupo na pagina oficial do convite.
-function normalize_invite_url(string $raw): string { $s = trim($raw); if ($s === '') return ''; if (preg_match('#(?:https?://)?chat\.whatsapp\.com/(?:invite/)?([A-Za-z0-9_-]{10,30})#i', $s, $m)) return 'https://chat.whatsapp.com/' . $m[1]; return ''; }  function fetch_invite_meta(string $url): array {
+function normalize_invite_url(string $raw): string { $s = trim($raw); if ($s === '') return ''; if (preg_match('#(?:https?://)?chat\.whatsapp\.com/(?:invite/)?([A-Za-z0-9_-]{10,30})#i', $s, $m)) return 'https://chat.whatsapp.com/' . $m[1]; if (preg_match('#(?:https?://)?(?:www\.)?whatsapp\.com/channel/([A-Za-z0-9_-]{10,40})#i', $s, $m)) return 'https://whatsapp.com/channel/' . $m[1]; return ''; }  function fetch_invite_meta(string $url): array {
     $url = trim($url);
     $canonical = normalize_invite_url($url); if ($canonical === '') {
-        return ['ok' => false, 'error' => 'Link de convite inválido: use o link oficial chat.whatsapp.com do grupo.'];
+        return ['ok' => false, 'error' => 'Link inválido: use o link oficial do WhatsApp — chat.whatsapp.com do grupo/comunidade ou whatsapp.com/channel do canal.'];
     }
     $probe = probe_invite($canonical);
     if (false) { // Pedido 33: a sonda so tenta nome/foto; bloqueio do WhatsApp nunca rejeita o link.
         return ['ok' => false, 'error' => 'Este link de convite não está funcionando (revogado, expirado ou grupo lotado). Gere um link novo no WhatsApp e tente de novo.'];
     }
+    // Pedido nº 119: junto de nome/foto, a sonda devolve tambem a DESCRICAO
+    // exposta pela pagina oficial ('' quando o WhatsApp nao expoe nenhuma).
     return ['ok' => true, 'invite_url' => $canonical, 'name' => $probe['name'], 'photo_url' => $probe['photo_url'],
+        'description' => $probe['description'] ?? '',
         'link_status' => $probe['verdict'] === 'ok' ? 'ok' : 'unknown'];
 }
 
@@ -1779,6 +1828,9 @@ function expire_highlights(): void {
 function free_cooldown_days(): int { return 7; }
 function invite_code(string $url): string {
     if (preg_match('#chat\.whatsapp\.com/(?:invite/)?([A-Za-z0-9]{10,})#', trim($url), $m)) return $m[1];
+    // Pedido nº 119: canal (whatsapp.com/channel/...) usa o proprio codigo,
+    // com prefixo pra nunca colidir com codigo de grupo/comunidade.
+    if (preg_match('#whatsapp\.com/channel/([A-Za-z0-9]{10,})#', trim($url), $m)) return 'canal-' . $m[1];
     return '';
 }
 function normalize_group_name(string $name): string {
