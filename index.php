@@ -2038,6 +2038,7 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
         $smtp76=mail_smtp_config();
         $h .= '<h2>Integrações (somente leitura, sem exibir segredos)</h2><div class="admin-wrap"><table class="admin-table">'
             . '<tr><th>Mercado Pago</th><td>Token ' . (!empty($cfg76['mp_access_token'])?'configurado':'NÃO configurado') . ' · Webhook: ' . e(site_base()) . '/webhook.php · Última confirmação aprovada: ' . e($lastPay) . '</td></tr>'
+            . '<tr><th>Pix (checkout próprio, nº 109)</th><td>' . (($pixErr109 = setting_get('pix_last_error_109')) ? 'Último erro ao gerar Pix: ' . e($pixErr109) : 'Sem erro registrado na geração de Pix.') . '</td></tr>'
             . '<tr><th>Cron</th><td>Chave ' . (!empty($cfg76['cron_key'])?'configurada':'não configurada') . ' · Tarefas: ofertas de expiração, vencer destaques, fim do grátis 24h, revalidação de links, resumo diário de cliques e backup diário (' . $bkCount . ' arquivo(s) em data/backups)</td></tr>'
             . '<tr><th>WhatsApp / sonda de convites</th><td>Probe oficial chat.whatsapp.com no cadastro, no cron e no botão Revalidar link (Operação &gt; Grupos/Antifraude)</td></tr>'
             . '<tr><th>E-mail (SMTP)</th><td>' . (($smtp76['host']!==''&&$smtp76['user']!==''&&$smtp76['pass']!=='')?'SMTP autenticado configurado':'SMTP não configurado — usa mail() do servidor; detalhes em Configurações &gt; E-mail') . '</td></tr>'

@@ -1950,9 +1950,26 @@ function mp_create_pix_payment(int $payId, float $amount, string $description, s
     // Chave de idempotencia = a linha do pagamento: repetir a chamada (duplo
     // clique, recarregar) devolve o MESMO Pix em vez de criar outro.
     $res = mp_api('POST', '/v1/payments', $body, ['X-Idempotency-Key: achegrupo-pix-' . $payId]);
-    if (!$res || empty($res['id'])) return null;
+    if (!$res || empty($res['id']) || empty($res['point_of_interaction']['transaction_data']['qr_code'] ?? null)) {
+        // Diagnostico (pedido nº 109): guarda o motivo REAL devolvido pela
+        // API (sem token e sem dados do pagador) pra leitura do dono em
+        // Admin > Configuracoes > Integracoes. Sem isso, a falha e cega.
+        try {
+            $errParts = [];
+            if (is_array($res)) {
+                if (!empty($res['message'])) $errParts[] = (string)$res['message'];
+                if (!empty($res['error'])) $errParts[] = 'error=' . (string)$res['error'];
+                if (!empty($res['status'])) $errParts[] = 'status=' . (string)$res['status'];
+                foreach (($res['cause'] ?? []) as $c) {
+                    if (is_array($c)) $errParts[] = 'cause ' . (string)($c['code'] ?? '') . ': ' . (string)($c['description'] ?? '');
+                }
+            }
+            setting_set('pix_last_error_109', date('Y-m-d H:i:s') . ' — ' . ($errParts ? implode(' | ', $errParts) : 'resposta vazia/sem QR da API'));
+        } catch (Throwable $e) { /* diagnostico nunca derruba o checkout */ }
+        return null;
+    }
+    try { setting_set('pix_last_error_109', ''); } catch (Throwable $e) {}
     $td = $res['point_of_interaction']['transaction_data'] ?? [];
-    if (empty($td['qr_code'])) return null;
     return [
         'id' => (string)$res['id'],
         'status' => (string)($res['status'] ?? 'pending'),
