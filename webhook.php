@@ -1,6 +1,9 @@
 <?php
-// Webhook do Mercado Pago: o MP avisa aqui, o site confirma na API do MP
-// e ativa/renova o destaque na hora, sem nenhuma acao manual do dono.
+// Webhook de pagamentos (pedido nº 109: checkout proprio com Pix): o
+// provedor avisa aqui, o site confirma na API e ativa/renova o destaque
+// na hora, sem nenhuma acao manual do dono. E o segundo caminho de
+// confirmacao — o primeiro e a consulta de status da propria pagina do
+// Pix (?p=pix-status, payment_sync_status() em lib.php).
 // Pedido nº 35 (item 7): nada e ativado so pelo aviso — confirm_payment()
 // reconsulta o pagamento na API oficial do MP, exige status approved,
 // valor >= valor da linha e external_reference batendo com a linha.

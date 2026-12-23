@@ -40,7 +40,9 @@ function security_headers(): void {
     header('Referrer-Policy: strict-origin-when-cross-origin');
     header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
     $frameAncestors = $isAdminArea ? "'self'" : "'self' https:";
-    header("Content-Security-Policy: default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-ancestors {$frameAncestors}; base-uri 'self'; form-action 'self' https://www.mercadopago.com.br https://www.mercadopago.com");
+    // Pedido nº 109: checkout PROPRIO com Pix — nenhum formulario posta pra
+    // fora do site, entao o form-action volta a ser so 'self'.
+    header("Content-Security-Policy: default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-ancestors {$frameAncestors}; base-uri 'self'; form-action 'self'");
     if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
         header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
     }
@@ -193,6 +195,13 @@ function db(): PDO {
     // mudar a configuracao depois, o pagamento ja feito vale pelo que foi
     // comprado, nao pelo valor novo.
     ensure_column($pdo, 'payments', 'plan_hours', "INTEGER DEFAULT NULL");
+    // Migracao pedido nº 109: checkout proprio com Pix — o QR Code e o
+    // codigo copia e cola gerados na criacao do pagamento ficam guardados
+    // na linha, pra pagina de pagamento do site poder mostrar de novo
+    // (recarregar/voltar) sem gerar outro Pix.
+    ensure_column($pdo, 'payments', 'pix_qr_base64', "TEXT DEFAULT ''");
+    ensure_column($pdo, 'payments', 'pix_copy_paste', "TEXT DEFAULT ''");
+    ensure_column($pdo, 'payments', 'pix_expires_at', "TEXT DEFAULT NULL");
     // Migracao pedido nº 49: denuncia de grupo +18 tem ANALISE PRIORITARIA
     // (priority=1) e a denuncia guarda se o grupo era adulto (is_adult);
     // usuario BANIDO (users.banned=1) nao entra nem cadastra grupo — usado
@@ -797,7 +806,7 @@ function category_seo(string $c): array {
 function guides(): array {
  return [
   'como-entrar-em-grupo-de-whatsapp'=>['Como entrar em um grupo de WhatsApp pelo link de convite','Aprenda como entrar em grupo de WhatsApp pelo link: passo a passo no celular, o que fazer quando o link não funciona e como sair de um grupo.','<h2>Passo a passo para entrar pelo link</h2><p>1. Encontre o grupo que você quer no AcheGrupo, usando a busca ou as categorias. 2. Toque em <strong>Entrar</strong>: você é levado ao link oficial de convite (chat.whatsapp.com). 3. Na tela do WhatsApp, toque em <strong>Entrar no grupo</strong>. Pronto: você já é membro e pode ler as regras fixadas.</p><h2>O link não funcionou. E agora?</h2><p>Links podem ser revogados pelo dono do grupo, expirar ou o grupo pode lotar (máximo de 1.024 membros). No AcheGrupo cada grupo mostra o selo <strong>Link funcionando</strong> com a data da última verificação, e você pode avisar na página do grupo se o link falhar: o dono é notificado e o selo é atualizado sozinho.</p><h2>Como sair de um grupo</h2><p>Abra a conversa do grupo no WhatsApp, toque no nome do grupo no topo e depois em <strong>Sair do grupo</strong>. Você pode sair a qualquer momento, sem avisar ninguém além do registro na conversa.</p>'],
-  'como-divulgar-grupo-de-whatsapp'=>['Como divulgar seu grupo de WhatsApp e ganhar membros','Divulgue seu grupo de WhatsApp grátis no AcheGrupo: como cadastrar, usar o banner e destacar o grupo para ganhar membros mais rápido.','<h2>Divulgar grátis em 2 etapas</h2><p>No AcheGrupo, quem divulga cria uma conta grátis e cadastra o grupo: cola o link de convite oficial (o site busca nome e foto sozinho), envia o <strong>banner do grupo</strong> (opcional — imagem horizontal 2:1), escolhe a categoria e escreve a descrição com objetivo e regras.</p><h2>Seu grupo no ar grátis por 24 horas</h2><p>Cadastrado, seu grupo já aparece nas listas, na busca e na categoria do AcheGrupo, ganha visibilidade pra quem procura exatamente esse tema e fica no ar grátis por 1 dia (24 horas). Conteúdo adulto fica só na área 18+.</p><h2>Por que destacar no AcheGrupo?</h2><p>1) <strong>Sem anúncios atrapalhando:</strong> este site não é cheio de propaganda — navegação limpa e rápida, e as pessoas preferem usar aqui.</p><p>2) <strong>Visibilidade:</strong> quem destaca aparece primeiro — na home e no topo das categorias e da busca.</p><p>3) <strong>Pessoas reais:</strong> público de verdade procurando grupo, só com grupos de verdade, num ambiente limpo e organizado.</p><h2>Quer ficar mais tempo e aparecer primeiro?</h2><p>Só depois dos benefícios, os planos: com o destaque pago (pelo Mercado Pago com ativação automática), seu grupo fica no ar pelo prazo do plano escolhido, aparece na faixa de Destaques da home, no topo da busca e da categoria, com selo dourado e cartão maior com a foto do grupo.</p>'],
+  'como-divulgar-grupo-de-whatsapp'=>['Como divulgar seu grupo de WhatsApp e ganhar membros','Divulgue seu grupo de WhatsApp grátis no AcheGrupo: como cadastrar, usar o banner e destacar o grupo para ganhar membros mais rápido.','<h2>Divulgar grátis em 2 etapas</h2><p>No AcheGrupo, quem divulga cria uma conta grátis e cadastra o grupo: cola o link de convite oficial (o site busca nome e foto sozinho), envia o <strong>banner do grupo</strong> (opcional — imagem horizontal 2:1), escolhe a categoria e escreve a descrição com objetivo e regras.</p><h2>Seu grupo no ar grátis por 24 horas</h2><p>Cadastrado, seu grupo já aparece nas listas, na busca e na categoria do AcheGrupo, ganha visibilidade pra quem procura exatamente esse tema e fica no ar grátis por 1 dia (24 horas). Conteúdo adulto fica só na área 18+.</p><h2>Por que destacar no AcheGrupo?</h2><p>1) <strong>Sem anúncios atrapalhando:</strong> este site não é cheio de propaganda — navegação limpa e rápida, e as pessoas preferem usar aqui.</p><p>2) <strong>Visibilidade:</strong> quem destaca aparece primeiro — na home e no topo das categorias e da busca.</p><p>3) <strong>Pessoas reais:</strong> público de verdade procurando grupo, só com grupos de verdade, num ambiente limpo e organizado.</p><h2>Quer ficar mais tempo e aparecer primeiro?</h2><p>Só depois dos benefícios, os planos: com o destaque pago (Pix aqui no site, com ativação automática), seu grupo fica no ar pelo prazo do plano escolhido, aparece na faixa de Destaques da home, no topo da busca e da categoria, com selo dourado e cartão maior com a foto do grupo.</p>'],
   'como-criar-grupo-de-whatsapp'=>['Como criar um grupo de WhatsApp: passo a passo completo','Como criar grupo no WhatsApp passo a passo: criar, colocar foto e descrição, gerar o link de convite, definir admins e regras para o grupo crescer organizado.','<h2>Criando o grupo</h2><p>No WhatsApp, toque em nova conversa &gt; <strong>Novo grupo</strong>, escolha pelo menos um contato, defina o nome (até 100 caracteres), a foto e a descrição. Depois, em Dados do grupo &gt; Convidar via link, gere o <strong>link de convite</strong>: é esse link (chat.whatsapp.com/...) que você divulga no AcheGrupo.</p><h2>Regras que evitam bagunça</h2><p>Grupos que crescem têm regras claras desde o primeiro dia: proibido spam e links fora do tema, nada de conteúdo adulto fora de grupos 18+, respeito nas discussões e horários para divulgação, se houver. Escreva as regras na descrição: o AcheGrupo mostra as regras na página do seu grupo.</p><h2>Depois de criar, divulgue</h2><p>Grupo novo sem divulgação não ganha membros sozinho. Cadastre o link no AcheGrupo na categoria certa, com banner e descrição completa: é assim que quem pesquisa o tema no Google encontra o seu grupo.</p>'],
   'seguranca-em-grupos-de-whatsapp'=>['Segurança em grupos de WhatsApp: como não cair em golpe','Dicas de segurança para grupos de WhatsApp: reconheça golpes de Pix, links falsos e promoções impossíveis, proteja seu número e denuncie grupos suspeitos.','<h2>Sinais de golpe</h2><p>Desconfie de promessa de dinheiro fácil, Pix em dobro, lucro garantido, promoção boa demais e pedido de código de verificação do WhatsApp. Nenhuma empresa séria pede sua senha ou código por mensagem.</p><h2>Proteja sua conta</h2><p>Ative a <strong>confirmação em duas etapas</strong> do WhatsApp (Ajustes &gt; Conta), limite quem vê sua foto de perfil e não compartilhe documentos ou dados bancários em grupos com desconhecidos.</p><h2>No AcheGrupo</h2><p>Aqui cada grupo mostra o selo de link funcionando e qualquer visitante pode <strong>denunciar</strong> um grupo na página dele. Conteúdo adulto fica em área separada 18+.</p>'],
  'grupos-de-whatsapp-de-figurinhas'=>['Grupos de WhatsApp de figurinhas: como encontrar, baixar e trocar stickers','Encontre grupos de WhatsApp de figurinhas: pacotes de stickers, figurinhas animadas e memes para baixar e trocar, com links verificados no AcheGrupo.','<h2>Como encontrar grupos de figurinhas no AcheGrupo</h2><p>Para encontrar grupos de figurinhas, abra a categoria Figurinhas do AcheGrupo e escolha um grupo com o tema que você procura, como figurinhas engraçadas, figurinhas animadas ou memes.</p><h2>Como baixar pacotes de stickers</h2><p>Ao entrar no grupo, veja as mensagens fixadas e os pacotes de stickers compartilhados pelos membros. Toque no pacote para adicionar as figurinhas ao seu WhatsApp e baixar os stickers que você gostou.</p><h2>Como trocar figurinhas com outros membros</h2><p>Troque figurinhas com outros membros enviando seus pacotes e pedindo os que faltam na sua coleção. Respeite as regras do grupo, não envie spam e não compartilhe figurinhas ofensivas.</p>'],
@@ -810,7 +819,7 @@ function guides(): array {
 function faq_home(): array {
  return [
   ['Como entrar em um grupo de WhatsApp pelo AcheGrupo?','Encontre o grupo pela busca ou pela categoria, toque em Entrar e confirme na tela do WhatsApp. O botão usa o link oficial de convite (chat.whatsapp.com) de cada grupo.'],
-  ['Divulgar meu grupo é grátis?','Sim. O cadastro é grátis e o grupo fica no ar por 1 dia (24 horas), aparecendo nas listas, na busca e na categoria. ' . plan_benefits_text() . ' Para continuar no ar e aparecer em destaque, há os planos pagos pelo Mercado Pago, com ativação automática: ' . expiry_plans_text() . '.' . (express_active() ? ' E há a prorrogação expressa: +' . express_hours() . ' horas por R$ ' . number_format(express_price(), 2, ',', '.') . ', a opção mais barata e rápida quando o prazo está acabando.' : '')],
+  ['Divulgar meu grupo é grátis?','Sim. O cadastro é grátis e o grupo fica no ar por 1 dia (24 horas), aparecendo nas listas, na busca e na categoria. ' . plan_benefits_text() . ' Para continuar no ar e aparecer em destaque, há os planos pagos com Pix aqui no site, com ativação automática: ' . expiry_plans_text() . '.' . (express_active() ? ' E há a prorrogação expressa: +' . express_hours() . ' horas por R$ ' . number_format(express_price(), 2, ',', '.') . ', a opção mais barata e rápida quando o prazo está acabando.' : '')],
   ['Como sei se o link do grupo está funcionando?','Cada grupo mostra o selo Link funcionando com a data da última verificação. O site revalida os links periodicamente e a comunidade pode avisar na página do grupo quando um link falha.'],
   ['Quais grupos não são aceitos?','Grupos de casa de aposta são bloqueados, assim como golpe e spam. Conteúdo adulto só é aceito na área separada Adulto 18+, com confirmação de maioridade.'],
  ];
@@ -1366,8 +1375,8 @@ function parse_brl_price(string $raw): ?float {
 // pergunta "Quer que seu grupo fique mais tempo?", os CLIQUES que o grupo ja
 // recebeu (pra pessoa ver o valor antes de decidir) e os planos pra continuar
 // (7 dias R$ 9,90 · 20 dias R$ 19,90 · 30 dias R$ 29,90, alem da prorrogacao
-// expressa do pedido nº 8), com botoes diretos pro checkout do Mercado Pago
-// no painel. Quando o prazo ACABA, vai um lembrete final com o mesmo convite
+// expressa do pedido nº 8), com botoes diretos pro checkout proprio com
+// Pix do site (pedido nº 109) no painel. Quando o prazo ACABA, vai um lembrete final com o mesmo convite
 // pra reativar. Cada aviso sai UMA vez por ciclo de prazo: os marcadores
 // *_warned_at / *_expired_notified_at sao limpos quando um pagamento novo
 // e ativado (activate_paid_period), entao a renovacao rearma os avisos.
@@ -1437,7 +1446,7 @@ function expiry_plans_text(): string {
 function expiry_offer_body(array $g, string $situation): string {
     return 'Quer que seu grupo fique mais tempo? ' . $situation . ' '
         . 'Seu grupo "' . $g['name'] . '" já recebeu ' . (int)$g['clicks'] . ' clique(s) no botão Entrar — é gente de verdade chegando ao seu grupo pelo AcheGrupo. '
-        . 'Pra continuar, escolha no seu painel (botão direto pro checkout do Mercado Pago, ativação automática): '
+        . 'Pra continuar, escolha no seu painel (pagamento com Pix aqui no site, ativação automática): '
         . plan_benefits_text() . chr(10) . chr(10) . expiry_plans_text() . '.' . (express_active() ? ' Opção mais barata e rápida: prorrogação expressa de +' . express_hours() . ' horas por R$ ' . number_format(express_price(), 2, ',', '.') . '.' : '');
 }
 // Notifica painel + e-mail SEM deduplicacao eterna: quem chama controla a
@@ -1451,7 +1460,7 @@ function notify_owner_expiry(array $g, string $type, string $title, string $body
     db()->prepare("INSERT INTO notifications (user_id, group_id, type, source, title, body) VALUES (?,?,?, 'sistema', ?, ?)")
         ->execute([(int)$owner['id'], (int)$g['id'], $type, $title, $body]);
     $panelUrl = (cfg()['site_url'] ?? 'https://achegrupo.store') . '/?p=painel';
-    notify_email($owner['email'], $title, "Olá, {$owner['name']}!\n\n{$body}\n\nContinuar agora pelo Mercado Pago: {$panelUrl}\n");
+    notify_email($owner['email'], $title, "Olá, {$owner['name']}!\n\n{$body}\n\nContinuar agora: {$panelUrl}\n");
     return true;
 }
 // Aviso do plano PAGO acabando: faltando 2 dias (48h) ou menos pro
@@ -1481,8 +1490,8 @@ function process_expiry_offers(int $limit = 100): int {
 // quando o prazo (gratis ou pago) esta acabando. NAO e um plano de destaque:
 // ela PRORROGA o prazo que o grupo ja tem — quem esta no dia gratis ganha
 // +24h de visibilidade gratis (free_expires_at); quem esta num plano pago
-// ganha +24h no vencimento do plano (highlight_until). Pagamento pelo
-// Mercado Pago, ativacao automatica pelo webhook (confirm_payment).
+// ganha +24h no vencimento do plano (highlight_until). Pagamento com Pix
+// no checkout proprio do site (nº 109), ativacao automatica (confirm_payment).
 // Nos pagamentos, a prorrogacao expressa e gravada com plan_days = 1
 // (os planos de verdade sao 7/20/30, entao nao ha ambiguidade).
 // Preco definido pelo dono em 2026-12-21; ele pode ajustar aqui.
@@ -1566,7 +1575,7 @@ function free_countdown_text(array $g): string {
 // cadastro/painel do anunciante e NADA e apagado: no painel ele continua
 // listado como EXPIRADO, com os cliques que recebeu, e com as opcoes bem
 // visiveis "Fazer upgrade" (plano 7/20/30 dias) e "Prolongar" (expressa
-// +24h por R$ 2,90) pra reativar pagando pelo Mercado Pago quando quiser.
+// +24h por R$ 2,90) pra reativar pagando com Pix no site quando quiser.
 function is_expired_group(array $g): bool {
     return ($g['status'] ?? '') === 'approved' && !is_visible_on_site($g);
 }
@@ -1695,7 +1704,7 @@ function free_reuse_block_reason(?int $usedTs): string {
     return 'Você só pode mandar o mesmo grupo de graça a cada 7 dias.' . $when
         . ' Este grupo já foi divulgado de graça há menos de 7 dias, então o cadastro grátis dele está bloqueado agora. '
         . plan_benefits_text() . chr(10) . chr(10) . 'Pra divulgar antes disso, utilize os planos: ' . (express_active() ? 'prorrogação expressa de +' . express_hours() . ' horas por R$ ' . number_format(express_price(), 2, ',', '.') . ' ou ' : '')
-        . 'um plano (' . expiry_plans_text() . '), pelo Mercado Pago com ativação automática. '
+        . 'um plano (' . expiry_plans_text() . '), com Pix aqui no site e ativação automática. '
         . 'Se o grupo é seu, abra Meu painel: o grupo original continua lá — atualize o link dele se precisar (sem custo) e pague nele pra reativar. '
         . 'Passados 7 dias do último uso, o mesmo grupo pode usar o dia grátis de novo. Grupo diferente do mesmo dono pode usar o grátis normalmente.';
 }
@@ -1902,20 +1911,88 @@ function antifraud(array $g): array {
     return ['approved', '', $review ? ('Revisão posterior (nº 103): ' . implode('; ', $review)) : '', ''];
 }
 
-function mp_api(string $method, string $path, ?array $body = null): ?array {
+function mp_api(string $method, string $path, ?array $body = null, array $extraHeaders = []): ?array {
     $token = cfg()['mp_access_token'];
     if (!$token) return null;
     $ch = curl_init('https://api.mercadopago.com' . $path);
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true, CURLOPT_CUSTOMREQUEST => $method,
-        CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token, 'Content-Type: application/json'],
+        CURLOPT_HTTPHEADER => array_merge(['Authorization: Bearer ' . $token, 'Content-Type: application/json'], $extraHeaders),
         CURLOPT_POSTFIELDS => $body ? json_encode($body) : null, CURLOPT_TIMEOUT => 20,
     ]);
     $out = curl_exec($ch); curl_close($ch);
     return $out ? json_decode($out, true) : null;
 }
 
-// Chamado pelo webhook e pela pagina de retorno: confirma no Mercado Pago e ativa o destaque.
+// ---------- Pedido nº 109: checkout PROPRIO com Pix, sem sair do site ----------
+// O comprador NAO e redirecionado pra nenhuma tela externa e NENHUM nome ou
+// logo de provedor aparece pra ele: a pagina de pagamento do proprio site
+// cria o Pix direto na API de pagamentos (POST /v1/payments,
+// payment_method_id=pix), mostra o QR Code e o codigo copia e cola ali
+// mesmo e acompanha a confirmacao por consulta de status (a pagina pergunta
+// de tempos em tempos) + webhook (webhook.php) — os dois caminhos chamam
+// confirm_payment(), que reconsulta o pagamento na API e so entao ativa.
+function mp_create_pix_payment(int $payId, float $amount, string $description, string $payerEmail, string $payerName): ?array {
+    $parts = $payerName !== '' ? (preg_split('/\s+/', trim($payerName)) ?: []) : [];
+    $body = [
+        'transaction_amount' => round($amount, 2),
+        'description' => $description,
+        'payment_method_id' => 'pix',
+        'external_reference' => (string)$payId,
+        'notification_url' => cfg()['site_url'] . '/webhook.php',
+        'date_of_expiration' => date('c', time() + 30 * 60), // Pix vale 30 min
+        'payer' => [
+            'email' => $payerEmail,
+            'first_name' => $parts[0] ?? 'Cliente',
+            'last_name' => count($parts) > 1 ? implode(' ', array_slice($parts, 1)) : 'AcheGrupo',
+        ],
+    ];
+    // Chave de idempotencia = a linha do pagamento: repetir a chamada (duplo
+    // clique, recarregar) devolve o MESMO Pix em vez de criar outro.
+    $res = mp_api('POST', '/v1/payments', $body, ['X-Idempotency-Key: achegrupo-pix-' . $payId]);
+    if (!$res || empty($res['id'])) return null;
+    $td = $res['point_of_interaction']['transaction_data'] ?? [];
+    if (empty($td['qr_code'])) return null;
+    return [
+        'id' => (string)$res['id'],
+        'status' => (string)($res['status'] ?? 'pending'),
+        'qr_code' => (string)$td['qr_code'],
+        'qr_code_base64' => (string)($td['qr_code_base64'] ?? ''),
+        'expires_at' => (string)($res['date_of_expiration'] ?? ''),
+    ];
+}
+
+// Consulta o estado REAL do pagamento na API e reflete na linha: aprovado
+// ativa o destaque via confirm_payment() (idempotente); cancelado/recusado/
+// vencido marca a linha pra pagina de pagamento avisar o comprador.
+// Usado pela pagina de pagamento (polling) — o webhook e o outro caminho.
+function payment_sync_status(int $payId): string {
+    $st = db()->prepare("SELECT * FROM payments WHERE id = ?");
+    $st->execute([$payId]);
+    $row = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$row) return 'not_found';
+    if ($row['status'] === 'approved') return 'approved';
+    $mpId = (string)($row['mp_payment_id'] ?? '');
+    if ($mpId === '') return (string)$row['status'];
+    $pay = mp_api('GET', '/v1/payments/' . urlencode($mpId));
+    if (!$pay) return (string)$row['status'];
+    $mpStatus = (string)($pay['status'] ?? '');
+    if ($mpStatus === 'approved') {
+        confirm_payment($payId, $mpId);
+        $st2 = db()->prepare("SELECT status FROM payments WHERE id = ?");
+        $st2->execute([$payId]);
+        return (string)($st2->fetchColumn() ?: 'pending');
+    }
+    if (in_array($mpStatus, ['cancelled', 'rejected', 'expired', 'refunded', 'charged_back'], true) && $row['status'] === 'pending') {
+        $new = $mpStatus === 'expired' ? 'expired' : 'cancelled';
+        db()->prepare("UPDATE payments SET status = ? WHERE id = ?")->execute([$new, $payId]);
+        return $new;
+    }
+    return (string)$row['status'];
+}
+
+// Chamado pelo webhook e pela consulta de status da pagina do Pix
+// (payment_sync_status): reconsulta o pagamento na API e ativa o destaque.
 function confirm_payment(int $paymentRowId, string $mpPaymentId): void {
     $pay = mp_api('GET', '/v1/payments/' . urlencode($mpPaymentId));
     if (!$pay || ($pay['status'] ?? '') !== 'approved') return;
@@ -2571,7 +2648,8 @@ function paid_first_order(string $then): string {
 // destaque ate/quando vence e prioridade de revalidacao (6h contra 24h).
 // Pedido nº 11: caixa de acoes do grupo EXPIRADO no painel do anunciante.
 // Duas opcoes bem visiveis, com esses nomes, pro dono reativar quando quiser
-// pagando pelo Mercado Pago (ativacao automatica, sem atendimento):
+// pagando com Pix no checkout proprio do site (pedido nº 109, ativacao
+// automatica, sem atendimento):
 // - "Prolongar": prorrogacao expressa de +24h por R$ 2,90 (pedido nº 8);
 // - "Fazer upgrade": plano de destaque de 7, 20 ou 30 dias.
 function expired_panel_actions_html(array $g): string {
@@ -2583,7 +2661,7 @@ function expired_panel_actions_html(array $g): string {
     }
     return '<div class="expired-box"><p>' . plan_benefits_list_html() . '</p><strong>' . icon_svg('ban') . ' Grupo expirado' . $when . ' — fora do ar</strong>'
         . '<br>Ele saiu da página inicial, do feed de grupos, das categorias e da busca, mas <strong>continua aqui no seu painel</strong>, com os <strong>' . (int)$g['clicks'] . ' clique(s)</strong> que já recebeu. Nada foi apagado do seu cadastro.'
-        . '<br><span class="meta">Reative quando quiser, pagando pelo Mercado Pago (ativação automática):</span>'
+        . '<br><span class="meta">Reative quando quiser, pagando com Pix aqui no site (ativação automática):</span>'
         . '<div class="expired-actions">'
         . (express_active() ? '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . express_days() . '"><button class="btn-sm btn">' . icon_svg('refresh') . ' Prolongar (+' . express_hours() . 'h — R$ ' . number_format(express_price(), 2, ',', '.') . ')</button></form>' : '')
         . '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><select name="days">' . $upgradeOpts . '</select><button class="btn-sm btn btn-upgrade">' . icon_svg('star') . ' Fazer upgrade</button></form>'

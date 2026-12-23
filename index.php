@@ -225,7 +225,7 @@ if ($p === 'home') {
         layout($cs['title'], $body, ['description'=>$cs['description'],'canonical'=>category_url($cat),'schema'=>$schema,'robots'=> $cat==='Adulto 18+' ? 'noindex,follow' : 'index,follow']);
     } else {
         $faqHtml = '<section class="box seo-text"><h2>Como o AcheGrupo funciona</h2>'
-            . '<p>O AcheGrupo é um diretório de <strong>grupos de WhatsApp</strong>: quem procura encontra grupos por categoria — figurinhas, amizade, vagas de emprego, promoções, futebol, jogos e muito mais — e entra em 1 clique pelo link oficial de convite. Quem tem um grupo divulga grátis por 24 horas, aparece nas listas, na busca e nas categorias e, se quiser ficar mais tempo e aparecer primeiro, destaca pelo Mercado Pago com ativação automática.</p>'
+            . '<p>O AcheGrupo é um diretório de <strong>grupos de WhatsApp</strong>: quem procura encontra grupos por categoria — figurinhas, amizade, vagas de emprego, promoções, futebol, jogos e muito mais — e entra em 1 clique pelo link oficial de convite. Quem tem um grupo divulga grátis por 24 horas, aparece nas listas, na busca e nas categorias e, se quiser ficar mais tempo e aparecer primeiro, destaca com Pix aqui no site, com ativação automática.</p>'
             . '<h2>Perguntas frequentes sobre grupos de WhatsApp</h2>';
         $faqSchema = [];
         // Pedido nº 63: FAQ em CAIXINHAS que expandem ao clicar (details/summary
@@ -255,7 +255,7 @@ if ($p === 'grupo') {
     if (!$g) { http_response_code(404); layout('Não encontrado', '<section class="box"><h1>Grupo não encontrado</h1><p>Este grupo não existe ou foi removido.</p><p><a href="?p=home">Ver outros grupos</a></p></section>', ['robots'=>'noindex,follow']); exit; }
     if ($g['is_adult'] && empty($_SESSION['adult_ok'])) { header('Location: ?p=home&cat=' . urlencode('Adulto 18+')); exit; }
     // Pedido nº 5: gratis vencido (e sem plano pago ativo) = grupo fora do ar.
-    if (!is_visible_on_site($g)) { layout('Grupo fora do ar', '<section class="box"><h1>Este grupo saiu do ar</h1>' . plan_benefits_html() . '<p>O dia grátis de divulgação deste grupo acabou e ele não tem plano pago ativo. Quem é o dono pode reativar pelo painel' . (express_active() ? ': prorrogação expressa de +' . express_hours() . ' horas por R$ ' . number_format(express_price(), 2, ',', '.') . ' ou um plano de destaque (' . expiry_plans_text() . ')' : ': um plano de destaque (' . expiry_plans_text() . ')') . ', pelo Mercado Pago.</p><p><a href="?p=home">Ver outros grupos</a></p></section>', ['robots'=>'noindex,follow']); exit; }
+    if (!is_visible_on_site($g)) { layout('Grupo fora do ar', '<section class="box"><h1>Este grupo saiu do ar</h1>' . plan_benefits_html() . '<p>O dia grátis de divulgação deste grupo acabou e ele não tem plano pago ativo. Quem é o dono pode reativar pelo painel' . (express_active() ? ': prorrogação expressa de +' . express_hours() . ' horas por R$ ' . number_format(express_price(), 2, ',', '.') . ' ou um plano de destaque (' . expiry_plans_text() . ')' : ': um plano de destaque (' . expiry_plans_text() . ')') . ', com Pix aqui no site.</p><p><a href="?p=home">Ver outros grupos</a></p></section>', ['robots'=>'noindex,follow']); exit; }
     // Pedido nº 20: cada visita a pagina do grupo soma 1 visualizacao.
     register_group_view((int)$g['id']);
     $g['views'] = (int)($g['views'] ?? 0) + 1;
@@ -484,7 +484,7 @@ if ($p === 'denunciar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 if ($p === 'termos') {
     $termos = '<section class="box seo-text"><h1>Termos de uso do AcheGrupo</h1>'
         . '<h2>1. O que é o AcheGrupo</h2><p>O AcheGrupo é um diretório de links de convite para grupos de WhatsApp. O AcheGrupo não administra e não participa dos grupos listados: cada grupo é responsabilidade exclusiva dos seus donos e administradores.</p>'
-        . '<h2>2. Cadastro de grupos</h2><p>Quem cadastra um grupo declara ser responsável por ele e garante que o link é o convite oficial. O grupo cadastrado fica visível grátis por 24 horas, aparecendo nas listas, na busca e na categoria; a permanência e o destaque seguem os planos pagos pelo Mercado Pago, com ativação automática. Casa de aposta, golpe e spam não são permitidos.</p>'
+        . '<h2>2. Cadastro de grupos</h2><p>Quem cadastra um grupo declara ser responsável por ele e garante que o link é o convite oficial. O grupo cadastrado fica visível grátis por 24 horas, aparecendo nas listas, na busca e na categoria; a permanência e o destaque seguem os planos pagos com Pix no próprio site, com ativação automática. Casa de aposta, golpe e spam não são permitidos.</p>'
         . '<h2>3. Área Adulto 18+</h2><p>Grupos da categoria Adulto 18+ ficam somente dentro da área separada Adulto 18+, atrás de confirmação de maioridade ("Você tem 18 anos ou mais?"), e nunca aparecem na página inicial, nos destaques nem nas listas gerais. A foto, o banner e as demais imagens cadastradas de grupo +18 são exibidos dentro da área Adulto 18+, somente após a confirmação de maioridade, junto com nome, descrição (sem conteúdo explícito) e link. É proibido qualquer conteúdo envolvendo menor de idade: qualquer suspeita causa remoção imediata do grupo e banimento permanente de quem o cadastrou, sem aviso prévio. Todo grupo +18 tem botão Denunciar.</p>'
         . '<h2>4. Denúncias e remoção</h2><p>Qualquer visitante pode denunciar um grupo na página dele. O AcheGrupo pode remover grupos e banir contas que violem estes termos, a qualquer momento e sem aviso prévio.</p>'
         . '<h2>5. Responsabilidade</h2><p>Ao entrar em um grupo pelo link, você sai do AcheGrupo e passa a estar sujeito às regras daquele grupo e aos termos do WhatsApp. O AcheGrupo não se responsabiliza por conteúdo, conversas, negociações ou danos ocorridos dentro dos grupos.</p>'
@@ -763,7 +763,7 @@ if ($p === 'cadastrar-grupo') {
                         . '<p class="ok">Publicado de graça por <strong>24 horas</strong> (até ' . date('d/m/Y H:i', time() + 86400) . '). Depois ele sai do ar sozinho e avisamos você por e-mail. O mesmo grupo só pode usar o dia grátis de novo depois de 7 dias.</p>'
                         . '<p><a class="btn" href="?p=grupo&id=' . $newGroupId . '">Ver meu grupo publicado</a></p>'
                         . plan_benefits_html()
-                        . '<div class="express-box"><strong>Quer que seu grupo fique mais tempo?</strong><br><span class="meta">Escolha um plano e continue pro checkout do Mercado Pago (ativação automática, sem atendimento):</span><div class="offer-plans">' . $offerForms26 . '</div></div>'
+                        . '<div class="express-box"><strong>Quer que seu grupo fique mais tempo?</strong><br><span class="meta">Escolha um plano e pague com Pix aqui no site (ativação automática, sem atendimento):</span><div class="offer-plans">' . $offerForms26 . '</div></div>'
                         . '<p style="margin-top:16px"><a class="btn btn-publish-free" href="?p=painel">Não quero plano agora — concluir no grátis e ir pro meu painel</a></p>'
                         . '<p class="meta">Sem problema: seu grupo já está publicado no grátis por 24 horas. Você pode escolher um plano depois, no seu painel, a qualquer momento.</p></section>';
                     layout('Divulgar meu grupo', $doneHtml);
@@ -988,7 +988,7 @@ if ($p === 'painel') {
         // Pedidos nº 7 e 8: oferta "Quer que seu grupo fique mais tempo?"
         // quando o prazo esta acabando (gratis nas ultimas 6h ou ja encerrado;
         // pago faltando 48h ou menos): mostra os cliques do grupo e botoes
-        // DIRETOS pro checkout do Mercado Pago de cada opcao — prorrogacao
+        // DIRETOS pro checkout proprio com Pix (nº 109) de cada opcao — prorrogacao
         // expressa (+24h por R$ 2,90, pedido nº 8) e planos de 7/20/30 dias.
         $expressBox = '';
         if ($g['status'] === 'approved') {
@@ -1006,7 +1006,7 @@ if ($p === 'painel') {
                 }
                 $expressBox = '<div class="express-box"><p>' . plan_benefits_list_html() . '</p><strong>' . icon_svg('clock') . ' Quer que seu grupo fique mais tempo?</strong>'
                     . '<br>Ele já recebeu <strong>' . (int)$g['clicks'] . ' clique(s)</strong> no botão Entrar — gente de verdade chegando pelo AcheGrupo.'
-                    . '<br><span class="meta">Escolha e pague direto pelo Mercado Pago (ativação automática, sem atendimento):</span>'
+                    . '<br><span class="meta">Escolha e pague com Pix aqui no site (ativação automática, sem atendimento):</span>'
                     . '<div class="offer-plans">' . $offerForms . '</div></div>';
             }
         }
@@ -1025,7 +1025,7 @@ if ($p === 'painel') {
         $progressiveBox = '';
         if ($g['status'] === 'approved' && !is_highlight($g) && !is_expired_group($g) && !is_garimpado($g)) {
             $progressiveBox = '<div class="express-box"><p>' . plan_benefits_list_html() . '</p><strong>Esse grupo ficará disponível por 24 horas grátis</strong> a partir da aprovação.'
-                . '<br><span class="meta">Quer que ele fique mais tempo? Escolha um plano logo abaixo, junto do grupo — pagamento pelo Mercado Pago, ativação automática.</span></div>';
+                . '<br><span class="meta">Quer que ele fique mais tempo? Escolha um plano logo abaixo, junto do grupo — pagamento com Pix aqui no site, ativação automática.</span></div>';
         }
         $downSince = (($g['link_status'] ?? '') === 'broken' && !empty($g['link_down_since'])) ? ' · caiu em ' . e(date('d/m/Y H:i', strtotime($g['link_down_since']))) : '';
         $h .= '<div class="row' . (is_expired_group($g) ? ' row-expired' : '') . '" id="grupo-' . (int)$g['id'] . '"><div><strong>' . e($g['name']) . '</strong>'
@@ -1050,14 +1050,20 @@ if ($p === 'painel') {
             if ($progressiveBox === '' && $expressBox === '' && $expiredBox === '') $h .= plan_benefits_html(); $h .= '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><select name="days">';
             if (express_active()) $h .= '<option value="' . express_days() . '">' . e(express_label()) . '</option>';
             foreach (plans() as $d => $price) $h .= '<option value="' . $d . '">' . $d . ' dias — R$ ' . number_format($price, 2, ',', '.') . '</option>';
-            $h .= '</select><button class="btn-sm btn">' . (is_visible_on_site($g) ? 'Pagar e manter no ar (Mercado Pago)' : 'Pagar e voltar ao ar (Mercado Pago)') . '</button></form>';
+            $h .= '</select><button class="btn-sm btn">' . (is_visible_on_site($g) ? 'Pagar com Pix e manter no ar' : 'Pagar com Pix e voltar ao ar') . '</button></form>';
         }
         $h .= '</div>';
     }
     layout('Meu painel', $h . '</section>'); exit;
 }
 
-// ---------- Checkout Mercado Pago ----------
+// ---------- Pedido nº 109: checkout PROPRIO com Pix, sem sair do site ----------
+// Vale pros planos (7/20/30 dias), pra prorrogacao expressa (+24h) e pra
+// renovacao — tudo passa por ?p=destacar. NENHUM redirecionamento pra tela
+// externa e NENHUM nome/logo de provedor pro comprador: ele escolhe o plano,
+// a pagina gera o Pix (QR Code + copia e cola) NA HORA e ali mesmo, paga no
+// banco dele e a propria pagina identifica a confirmacao sozinha
+// (consulta de status em ?p=pix-status + webhook) e ativa o destaque.
 if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $u = current_user();
     if (!$u) { header('Location: ?p=entrar-conta'); exit; }
@@ -1071,10 +1077,9 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $st->execute([$gid, $u['id']]);
     $g = $st->fetch(PDO::FETCH_ASSOC);
     if (!$price || !$hours || !$g) { layout('Erro', '<section class="box">' . plan_benefits_html() . '<p>Plano ou grupo inválido.</p></section>'); exit; }
-    // Pedido nº 94: PAGINA DE CHECKOUT do AcheGrupo (antes de ir pro
-    // Mercado Pago): resumo do pedido, botao de pagar, carrossel de
-    // avaliacoes e notificacoes de grupos reais recem-publicados.
-    // So cria o pagamento e abre o Mercado Pago na confirmacao
+    // Pedido nº 94: PAGINA DE CHECKOUT do AcheGrupo: resumo do pedido,
+    // botao de gerar o Pix, carrossel de avaliacoes e notificacoes de
+    // grupos reais recem-publicados. So cria o pagamento na confirmacao
     // (confirm=1), pra nao registrar pendente de quem so viu a pagina.
     if (($_POST['confirm'] ?? '') !== '1') {
         $planLabel = is_express_days($days)
@@ -1082,8 +1087,8 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             : 'Destaque de ' . $days . ' dias';
         $chk = '<section class="box"><h1>Checkout do destaque</h1>' . plan_benefits_html()
             . '<p><strong>Grupo:</strong> ' . e((string)$g['name']) . '<br><strong>Plano:</strong> ' . e($planLabel) . '<br><strong>Total:</strong> R$ ' . number_format($price, 2, ',', '.') . '</p>'
-            . '<p class="meta">Pagamento pelo Mercado Pago, com ativação automática do destaque assim que o pagamento é confirmado — sem atendimento e sem comprovante.</p>'
-            . '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . $days . '"><input type="hidden" name="confirm" value="1"><button class="btn" style="width:100%;padding:16px 18px;font-size:1.08rem">Pagar pelo Mercado Pago</button></form>'
+            . '<p class="meta">Pagamento com <strong>Pix aqui mesmo, nesta página</strong>: você gera o código, paga no aplicativo do seu banco e o destaque é ativado automaticamente assim que o pagamento é confirmado — sem sair do site, sem atendimento e sem comprovante.</p>'
+            . '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . $days . '"><input type="hidden" name="confirm" value="1"><button class="btn" style="width:100%;padding:16px 18px;font-size:1.08rem">Gerar Pix de R$ ' . number_format($price, 2, ',', '.') . '</button></form>'
             . '<p class="meta" style="text-align:center;margin-top:10px"><a href="?p=painel">Voltar ao meu painel</a></p>'
             . checkout_social_html_94()
             . '</section>';
@@ -1092,24 +1097,76 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     db()->prepare("INSERT INTO payments (group_id, user_id, plan_days, amount, plan_hours) VALUES (?,?,?,?,?)")->execute([$gid, $u['id'], $days, $price, $hours]);
     $payId = (int)db()->lastInsertId();
     if (!cfg()['mp_access_token']) {
-        layout('Pagamento', '<section class="box"><h1>Quase lá</h1>' . plan_benefits_html() . '<p>O checkout do Mercado Pago aguarda o Access Token do dono no arquivo config.php do servidor (veja o README). Seu pedido de destaque ficou registrado como pendente (#' . $payId . ').</p></section>');
+        layout('Pagamento', '<section class="box"><h1>Quase lá</h1>' . plan_benefits_html() . '<p>O pagamento com Pix aguarda a configuração do dono no servidor. Seu pedido de destaque ficou registrado como pendente (#' . $payId . ').</p></section>');
         exit;
     }
     $itemTitle = is_express_days($days)
         ? 'Prorrogação expressa AcheGrupo +' . $hours . ' horas — ' . $g['name']
         : 'Destaque AcheGrupo ' . $days . ' dias — ' . $g['name'];
-    $pref = mp_api('POST', '/checkout/preferences', [
-        'items' => [['title' => $itemTitle, 'quantity' => 1, 'unit_price' => $price, 'currency_id' => 'BRL']],
-        'external_reference' => (string)$payId,
-        'notification_url' => cfg()['site_url'] . '/webhook.php',
-        'back_urls' => ['success' => cfg()['site_url'] . '/?p=painel', 'failure' => cfg()['site_url'] . '/?p=painel', 'pending' => cfg()['site_url'] . '/?p=painel'],
-        'auto_return' => 'approved',
-    ]);
-    if (!empty($pref['init_point'])) {
-        db()->prepare("UPDATE payments SET mp_preference_id=? WHERE id=?")->execute([$pref['id'] ?? '', $payId]);
-        header('Location: ' . $pref['init_point']); exit;
+    $pix = mp_create_pix_payment($payId, (float)$price, $itemTitle, (string)$u['email'], (string)$u['name']);
+    if (!$pix) {
+        layout('Erro', '<section class="box">' . plan_benefits_html() . '<p>Não foi possível gerar o Pix agora. Tente de novo em instantes.</p></section>'); exit;
     }
-    layout('Erro', '<section class="box">' . plan_benefits_html() . '<p>Não foi possível abrir o checkout do Mercado Pago agora. Tente de novo em instantes.</p></section>'); exit;
+    db()->prepare("UPDATE payments SET mp_payment_id=?, pix_qr_base64=?, pix_copy_paste=?, pix_expires_at=? WHERE id=?")
+        ->execute([$pix['id'], $pix['qr_code_base64'], $pix['qr_code'], $pix['expires_at'] !== '' ? date('Y-m-d H:i:s', strtotime($pix['expires_at'])) : null, $payId]);
+    // Vai pra PAGINA DE PAGAMENTO DO PROPRIO SITE (GET, sem repost no F5).
+    header('Location: ?p=pix&pay=' . $payId); exit;
+}
+
+// ---------- Pedido nº 109: pagina do Pix (QR + copia e cola, no site) ----------
+if ($p === 'pix' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    $u = current_user();
+    if (!$u) { header('Location: ?p=entrar-conta'); exit; }
+    $payId = (int)($_GET['pay'] ?? 0);
+    $st = db()->prepare("SELECT pay.*, gw.name AS group_name FROM payments pay JOIN groups_whats gw ON gw.id = pay.group_id WHERE pay.id=? AND pay.user_id=?");
+    $st->execute([$payId, $u['id']]);
+    $row = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$row) { layout('Erro', '<section class="box"><p>Pagamento não encontrado.</p></section>'); exit; }
+    if ($row['status'] === 'approved') {
+        layout('Pagamento', '<section class="box"><h1>Pagamento confirmado!</h1><p class="ok">Seu Pix foi confirmado e o plano já está ativo no grupo <strong>' . e((string)$row['group_name']) . '</strong>.</p><p><a class="btn" href="?p=painel">Ir para o meu painel</a></p></section>'); exit;
+    }
+    if ($row['status'] !== 'pending' || empty($row['pix_copy_paste'])) {
+        layout('Pagamento', '<section class="box"><h1>Este Pix não vale mais</h1><p>Este código Pix venceu ou foi cancelado. Volte ao seu painel e gere um novo para ativar o plano.</p><p><a class="btn" href="?p=painel">Ir para o meu painel</a></p></section>'); exit;
+    }
+    $planLabel = is_express_days((int)$row['plan_days'])
+        ? 'Prorrogação expressa +' . (int)($row['plan_hours'] ?? express_hours()) . ' horas'
+        : 'Destaque de ' . (int)$row['plan_days'] . ' dias';
+    $expTs = !empty($row['pix_expires_at']) ? strtotime($row['pix_expires_at']) : time() + 1800;
+    $qrImg = !empty($row['pix_qr_base64'])
+        ? '<img src="data:image/png;base64,' . e((string)$row['pix_qr_base64']) . '" alt="QR Code do Pix" style="width:240px;height:240px;max-width:80vw;border:1px solid #e2e2e2;border-radius:12px;background:#fff;padding:8px">'
+        : '';
+    $pixHtml = '<section class="box" style="text-align:center"><h1>Pague com Pix</h1>'
+        . '<p><strong>Grupo:</strong> ' . e((string)$row['group_name']) . '<br><strong>Plano:</strong> ' . e($planLabel) . '<br><strong>Total: R$ ' . number_format((float)$row['amount'], 2, ',', '.') . '</strong></p>'
+        . '<p class="meta">Escaneie o QR Code com o aplicativo do seu banco:</p>'
+        . '<p>' . $qrImg . '</p>'
+        . '<p class="meta">Ou copie o código Pix e cole no seu banco:</p>'
+        . '<textarea id="pixCode109" readonly rows="4" style="width:100%;max-width:520px;font-size:.82rem;padding:10px;border:1px solid #ccc;border-radius:10px">' . e((string)$row['pix_copy_paste']) . '</textarea>'
+        . '<p><button type="button" class="btn" id="pixCopyBtn109" style="padding:12px 22px">Copiar código Pix</button></p>'
+        . '<p class="meta" id="pixTimer109">Este código vale até ' . e(date('H:i', $expTs)) . ' de hoje.</p>'
+        . '<div id="pixStatus109" style="margin-top:14px"><p class="meta">Aguardando o pagamento… assim que ele for confirmado, seu plano é ativado sozinho e esta página avisa. Pode deixar esta página aberta.</p></div>'
+        . '<p class="meta" style="margin-top:10px"><a href="?p=painel">Voltar ao meu painel</a> (se você já pagou, a ativação acontece sozinha mesmo com a página fechada)</p>'
+        . '<script>(function(){var payId=' . $payId . ';var box=document.getElementById("pixStatus109");var btn=document.getElementById("pixCopyBtn109");var ta=document.getElementById("pixCode109");'
+        . 'btn.addEventListener("click",function(){ta.select();ta.setSelectionRange(0,99999);var done=function(){btn.textContent="Código copiado!";setTimeout(function(){btn.textContent="Copiar código Pix";},2500);};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(ta.value).then(done).catch(function(){document.execCommand("copy");done();});}else{document.execCommand("copy");done();}});'
+        . 'var tries=0;function check(){tries++;fetch("?p=pix-status&pay="+payId,{headers:{"Accept":"application/json"}}).then(function(r){return r.json();}).then(function(d){'
+        . 'if(d.status==="approved"){box.innerHTML="<p class=\\"ok\\" style=\\"font-size:1.1rem\\"><strong>Pagamento confirmado!</strong> Seu plano já está ativo.</p>";setTimeout(function(){window.location.href="?p=painel";},2500);return;}'
+        . 'if(d.status==="expired"||d.status==="cancelled"){box.innerHTML="<p class=\\"err\\">Este código Pix venceu ou foi cancelado. Volte ao painel e gere um novo.</p>";return;}'
+        . 'if(tries<180){setTimeout(check,5000);}}).catch(function(){if(tries<180){setTimeout(check,7000);}});}'
+        . 'setTimeout(check,4000);})();</script>'
+        . '</section>';
+    layout('Pagamento', $pixHtml); exit;
+}
+
+// ---------- Pedido nº 109: consulta de status do Pix (a pagina pergunta) ----------
+if ($p === 'pix-status' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    $u = current_user();
+    header('Content-Type: application/json; charset=utf-8');
+    if (!$u) { http_response_code(401); echo json_encode(['status' => 'unauthorized']); exit; }
+    $payId = (int)($_GET['pay'] ?? 0);
+    $st = db()->prepare("SELECT id FROM payments WHERE id=? AND user_id=?");
+    $st->execute([$payId, $u['id']]);
+    if (!$st->fetch()) { http_response_code(404); echo json_encode(['status' => 'not_found']); exit; }
+    echo json_encode(['status' => payment_sync_status($payId)]);
+    exit;
 }
 
 // ---------- Admin do dono (pedido nº 34: senha criada pelo dono) ----------
