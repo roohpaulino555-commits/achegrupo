@@ -363,3 +363,15 @@ body .card-vip-lg{grid-column:auto!important}
 img[width][height]{height:auto}
 .card-round-img,.detail-photo-lg{height:auto}
 .card-round .card-round-img{height:100%}
+
+/* Pedido nº 88: icones um pouco maiores, aproveitando o espaco */
+.ic{width:1.3em;height:1.3em}
+.ic-cat{width:40px;height:40px}
+.cat-icon{width:68px;height:68px}
+.cat-row a{max-width:88px}
+.ic-nav{width:27px;height:27px}
+.ic-h2{width:28px;height:28px}
+.bottom-nav a.b-center .b-icon{width:54px;height:54px;margin-top:-26px}
+.bottom-nav a.b-center .b-icon .ic{width:30px;height:30px}
+.empty-state .ic-empty{width:88px;height:88px;padding:20px}
+@media(max-width:380px){.cat-icon{width:62px;height:62px}.ic-cat{width:36px;height:36px}}
