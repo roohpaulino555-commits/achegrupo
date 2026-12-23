@@ -202,6 +202,10 @@ function db(): PDO {
     ensure_column($pdo, 'payments', 'pix_qr_base64', "TEXT DEFAULT ''");
     ensure_column($pdo, 'payments', 'pix_copy_paste', "TEXT DEFAULT ''");
     ensure_column($pdo, 'payments', 'pix_expires_at', "TEXT DEFAULT NULL");
+    // Migracao pedido nº 111: checkout transparente pela Orders API — a
+    // order do provedor (ORD...) fica guardada na linha, separada do id da
+    // transacao de pagamento (PAY.../id numerico do fluxo antigo).
+    ensure_column($pdo, 'payments', 'mp_order_id', "TEXT DEFAULT ''");
     // Migracao pedido nº 49: denuncia de grupo +18 tem ANALISE PRIORITARIA
     // (priority=1) e a denuncia guarda se o grupo era adulto (is_adult);
     // usuario BANIDO (users.banned=1) nao entra nem cadastra grupo — usado
@@ -1996,16 +2000,162 @@ function mp_create_pix_payment(int $payId, float $amount, string $description, s
     ];
 }
 
+// ---------- Pedido nº 111: checkout TRANSPARENTE pela Orders API ----------
+// Complemento tecnico do nº 109, confirmado na documentacao oficial do
+// Mercado Pago (developers, referencia "Crear order" POST /v1/orders e
+// guia de Pix do Checkout Transparente): o checkout invisivel do MP e o
+// Checkout Transparente, e no Brasil a criacao passa pela ORDERS API.
+// POST /v1/orders (type=online, processing automatic) com
+// transactions.payments[0].payment_method.id=pix e type=bank_transfer
+// devolve, na propria resposta, transactions.payments[0].payment_method
+// .qr_code (copia e cola) e .qr_code_base64 (imagem do QR) — a pagina do
+// site exibe os dois sem sair do AcheGrupo, igual ao nº 109.
+// Confirmacao: (1) webhook com topico de order (configurado no painel
+// "Suas integracoes" do MP apontando pra webhook.php) e (2) a consulta
+// GET /v1/orders/{order_id} feita pelo polling da pagina — order com
+// status=processed / status_detail=accredited e confirm_order_payment().
+// Requisitos de conta (fora do codigo): Access Token de PRODUCAO no
+// config.php (o site ja usa) e CHAVE PIX cadastrada na conta do MP.
+// Sem chave Pix a API recusa a criacao: o erro real fica gravado em
+// pix_last_error_111 (Admin > Configuracoes > Integracoes) e, quando o
+// erro indica falta de chave, pix_key_hint_111 guarda o passo exato pro
+// dono (app/site do Mercado Pago > Pix > cadastrar chave Pix).
+function mp_record_order_error_111(?array $res, string $fallback = ''): void {
+    try {
+        $errParts = [];
+        if (is_array($res)) {
+            if (!empty($res['message'])) $errParts[] = (string)$res['message'];
+            if (!empty($res['error'])) $errParts[] = 'error=' . (string)$res['error'];
+            if (!empty($res['status'])) $errParts[] = 'status=' . (string)$res['status'];
+            $causes = $res['cause'] ?? ($res['causes'] ?? []);
+            foreach ((array)$causes as $c) {
+                if (is_array($c)) $errParts[] = 'cause ' . (string)($c['code'] ?? '') . ': ' . (string)($c['description'] ?? '');
+            }
+        }
+        $msg = $errParts ? implode(' | ', $errParts) : $fallback;
+        if ($msg === '') return;
+        setting_set('pix_last_error_111', date('Y-m-d H:i:s') . ' — ' . $msg);
+        $low = strtolower($msg);
+        if (strpos($low, 'pix') !== false && (strpos($low, 'key') !== false || strpos($low, 'chave') !== false || strpos($low, 'without') !== false || strpos($low, 'not registered') !== false || strpos($low, 'nao cadastr') !== false)) {
+            setting_set('pix_key_hint_111', 'A conta do Mercado Pago parece NAO ter chave Pix cadastrada. Passo do dono: no app ou site do Mercado Pago, abra a area Pix e cadastre uma chave Pix (CPF, e-mail, celular ou aleatoria) na MESMA conta do Access Token de producao do site. Sem esse cadastro a Orders API recusa a geracao do Pix.');
+        }
+    } catch (Throwable $e) { /* diagnostico nunca derruba o checkout */ }
+}
+
+function mp_create_pix_order_111(int $payId, float $amount, string $description, string $payerEmail, string $payerName, string $payerCpf = ''): ?array {
+    $parts = $payerName !== '' ? (preg_split('/\s+/', trim($payerName)) ?: []) : [];
+    $payer = [
+        'email' => $payerEmail,
+        'first_name' => $parts[0] ?? 'Cliente',
+        'last_name' => count($parts) > 1 ? implode(' ', array_slice($parts, 1)) : 'AcheGrupo',
+        'entity_type' => 'individual',
+    ];
+    $cpfDigits = preg_replace('/\D/', '', $payerCpf) ?? '';
+    if ($cpfDigits !== '') $payer['identification'] = ['type' => 'CPF', 'number' => $cpfDigits];
+    $amt = number_format(round($amount, 2), 2, '.', '');
+    $body = [
+        'type' => 'online',
+        'processing_mode' => 'automatic',
+        'external_reference' => (string)$payId,
+        'total_amount' => $amt,
+        'description' => $description,
+        'items' => [[
+            'title' => $description,
+            'unit_price' => $amt,
+            'quantity' => 1,
+        ]],
+        'payer' => $payer,
+        'transactions' => ['payments' => [[
+            'amount' => $amt,
+            'payment_method' => ['id' => 'pix', 'type' => 'bank_transfer'],
+            'expiration_time' => 'PT30M', // Pix vale 30 min (duracao ISO 8601)
+        ]]],
+    ];
+    // Idempotencia = a linha do pagamento: repetir a chamada devolve a
+    // MESMA order em vez de criar outra cobranca.
+    $res = mp_api('POST', '/v1/orders', $body, ['X-Idempotency-Key: achegrupo-order-' . $payId]);
+    $pay = is_array($res) ? ($res['transactions']['payments'][0] ?? null) : null;
+    $pm = is_array($pay) ? ($pay['payment_method'] ?? []) : [];
+    if (!$res || empty($res['id']) || !is_array($pay) || empty($pm['qr_code'])) {
+        mp_record_order_error_111(is_array($res) ? $res : null, 'resposta vazia/sem QR da Orders API');
+        return null;
+    }
+    try {
+        setting_set('pix_last_error_111', '');
+        setting_set('pix_key_hint_111', '');
+    } catch (Throwable $e) {}
+    $expires = '';
+    if (!empty($pay['date_of_expiration'])) $expires = (string)$pay['date_of_expiration'];
+    elseif (!empty($res['expiration_time']) && strtotime((string)$res['expiration_time'])) $expires = (string)$res['expiration_time'];
+    if ($expires === '' || !strtotime($expires)) $expires = date('Y-m-d\TH:i:s.000P', time() + 30 * 60);
+    return [
+        'order_id' => (string)$res['id'],
+        'id' => (string)($pay['id'] ?? $res['id']),
+        'status' => (string)($res['status'] ?? 'created'),
+        'qr_code' => (string)$pm['qr_code'],
+        'qr_code_base64' => (string)($pm['qr_code_base64'] ?? ''),
+        'expires_at' => $expires,
+    ];
+}
+
+// Confirma uma ORDER na API e ativa o plano: so com status processed
+// (status_detail accredited), valor pago cobrindo o valor da linha e
+// external_reference batendo com a linha. Idempotente.
+function confirm_order_payment(int $paymentRowId, string $mpOrderId): void {
+    $ord = mp_api('GET', '/v1/orders/' . urlencode($mpOrderId));
+    if (!$ord) return;
+    $status = (string)($ord['status'] ?? '');
+    $detail = (string)($ord['status_detail'] ?? '');
+    if (!($status === 'processed' || $detail === 'accredited')) return;
+    $st = db()->prepare("SELECT * FROM payments WHERE id = ?");
+    $st->execute([$paymentRowId]);
+    $row = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$row || $row['status'] === 'approved') return; // idempotente
+    $paid = $ord['total_paid_amount'] ?? ($ord['transactions']['payments'][0]['paid_amount'] ?? ($ord['total_amount'] ?? null));
+    if ($paid !== null && (float)$paid + 0.01 < (float)$row['amount']) return;
+    if (!empty($ord['external_reference']) && is_numeric($ord['external_reference']) && (int)$ord['external_reference'] !== $paymentRowId) return;
+    $txId = (string)($ord['transactions']['payments'][0]['id'] ?? '');
+    db()->prepare("UPDATE payments SET status='approved', mp_order_id=?, mp_payment_id=CASE WHEN ? <> '' THEN ? ELSE mp_payment_id END, paid_at=? WHERE id=?")
+        ->execute([$mpOrderId, $txId, $txId, date('Y-m-d H:i:s'), $paymentRowId]);
+    $hours = isset($row['plan_hours']) && $row['plan_hours'] !== null && (int)$row['plan_hours'] > 0
+        ? (int)$row['plan_hours'] : null;
+    activate_paid_period((int)$row['group_id'], (int)$row['plan_days'], $hours);
+}
+
 // Consulta o estado REAL do pagamento na API e reflete na linha: aprovado
 // ativa o destaque via confirm_payment() (idempotente); cancelado/recusado/
 // vencido marca a linha pra pagina de pagamento avisar o comprador.
 // Usado pela pagina de pagamento (polling) — o webhook e o outro caminho.
+// Pedido nº 111: linha com order consulta a ORDER primeiro (GET
+// /v1/orders/{id}); linha antiga (sem order) segue no fluxo do nº 109.
 function payment_sync_status(int $payId): string {
     $st = db()->prepare("SELECT * FROM payments WHERE id = ?");
     $st->execute([$payId]);
     $row = $st->fetch(PDO::FETCH_ASSOC);
     if (!$row) return 'not_found';
     if ($row['status'] === 'approved') return 'approved';
+    // Pedido nº 111: fluxo da Orders API — consulta a order antes de tudo.
+    $orderId = (string)($row['mp_order_id'] ?? '');
+    if ($orderId !== '') {
+        $ord = mp_api('GET', '/v1/orders/' . urlencode($orderId));
+        if ($ord) {
+            $oStatus = (string)($ord['status'] ?? '');
+            $oDetail = (string)($ord['status_detail'] ?? '');
+            if ($oStatus === 'processed' || $oDetail === 'accredited') {
+                confirm_order_payment($payId, $orderId);
+                $st2 = db()->prepare("SELECT status FROM payments WHERE id = ?");
+                $st2->execute([$payId]);
+                return (string)($st2->fetchColumn() ?: 'pending');
+            }
+            if (in_array($oStatus, ['canceled', 'cancelled', 'expired', 'failed', 'refunded'], true) && $row['status'] === 'pending') {
+                $new = $oStatus === 'expired' ? 'expired' : 'cancelled';
+                db()->prepare("UPDATE payments SET status = ? WHERE id = ?")->execute([$new, $payId]);
+                return $new;
+            }
+            return (string)$row['status']; // created/action_required/processing: segue aguardando
+        }
+        return (string)$row['status'];
+    }
     $mpId = (string)($row['mp_payment_id'] ?? '');
     if ($mpId === '') return (string)$row['status'];
     $pay = mp_api('GET', '/v1/payments/' . urlencode($mpId));

@@ -1113,12 +1113,20 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $itemTitle = is_express_days($days)
         ? 'Prorrogação expressa AcheGrupo +' . $hours . ' horas — ' . $g['name']
         : 'Destaque AcheGrupo ' . $days . ' dias — ' . $g['name'];
-    $pix = mp_create_pix_payment($payId, (float)$price, $itemTitle, (string)$u['email'], (string)$u['name'], (string)($_POST['payer_cpf'] ?? ''));
+    // Pedido nº 111: caminho PRINCIPAL e a Orders API do Checkout
+    // Transparente (mp_create_pix_order_111). Se a conta recusar a order
+    // (ex.: chave Pix ainda nao cadastrada — erro real gravado em
+    // pix_last_error_111 pro admin), o fluxo do nº 109 (POST /v1/payments)
+    // entra como reserva pra nenhum checkout travar por causa da troca.
+    $pix = mp_create_pix_order_111($payId, (float)$price, $itemTitle, (string)$u['email'], (string)$u['name'], (string)($_POST['payer_cpf'] ?? ''));
+    $orderId111 = '';
+    if ($pix) { $orderId111 = (string)($pix['order_id'] ?? ''); }
+    else { $pix = mp_create_pix_payment($payId, (float)$price, $itemTitle, (string)$u['email'], (string)$u['name'], (string)($_POST['payer_cpf'] ?? '')); }
     if (!$pix) {
         layout('Erro', '<section class="box">' . plan_benefits_html() . '<p>Não foi possível gerar o Pix agora. Tente de novo em instantes.</p></section>'); exit;
     }
-    db()->prepare("UPDATE payments SET mp_payment_id=?, pix_qr_base64=?, pix_copy_paste=?, pix_expires_at=? WHERE id=?")
-        ->execute([$pix['id'], $pix['qr_code_base64'], $pix['qr_code'], $pix['expires_at'] !== '' ? date('Y-m-d H:i:s', strtotime($pix['expires_at'])) : null, $payId]);
+    db()->prepare("UPDATE payments SET mp_payment_id=?, mp_order_id=?, pix_qr_base64=?, pix_copy_paste=?, pix_expires_at=? WHERE id=?")
+        ->execute([$pix['id'], $orderId111, $pix['qr_code_base64'], $pix['qr_code'], $pix['expires_at'] !== '' ? date('Y-m-d H:i:s', strtotime($pix['expires_at'])) : null, $payId]);
     // Vai pra PAGINA DE PAGAMENTO DO PROPRIO SITE (GET, sem repost no F5).
     header('Location: ?p=pix&pay=' . $payId); exit;
 }
@@ -2049,6 +2057,7 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
         $h .= '<h2>Integrações (somente leitura, sem exibir segredos)</h2><div class="admin-wrap"><table class="admin-table">'
             . '<tr><th>Mercado Pago</th><td>Token ' . (!empty($cfg76['mp_access_token'])?'configurado':'NÃO configurado') . ' · Webhook: ' . e(site_base()) . '/webhook.php · Última confirmação aprovada: ' . e($lastPay) . '</td></tr>'
             . '<tr><th>Pix (checkout próprio, nº 109)</th><td>' . (($pixErr109 = setting_get('pix_last_error_109')) ? 'Último erro ao gerar Pix: ' . e($pixErr109) : 'Sem erro registrado na geração de Pix.') . '</td></tr>'
+            . '<tr><th>Pix — Checkout Transparente / Orders API (nº 111)</th><td>' . (($pixErr111 = setting_get('pix_last_error_111')) ? 'Último erro ao gerar Pix pela Orders API: ' . e($pixErr111) : 'Sem erro registrado na geração de Pix pela Orders API (caminho principal desde o nº 111; o nº 109 segue como reserva).') . (($pixKey111 = setting_get('pix_key_hint_111')) ? '<br><strong>Chave Pix:</strong> ' . e($pixKey111) : '') . '<br>Webhook de orders: assine o evento de Order no painel do Mercado Pago (Suas integrações &gt; Webhooks) apontando para ' . e(site_base()) . '/webhook.php — a página do Pix também confirma sozinha por consulta, mesmo sem o aviso.</td></tr>'
             . '<tr><th>Cron</th><td>Chave ' . (!empty($cfg76['cron_key'])?'configurada':'não configurada') . ' · Tarefas: ofertas de expiração, vencer destaques, fim do grátis 24h, revalidação de links, resumo diário de cliques e backup diário (' . $bkCount . ' arquivo(s) em data/backups)</td></tr>'
             . '<tr><th>WhatsApp / sonda de convites</th><td>Probe oficial chat.whatsapp.com no cadastro, no cron e no botão Revalidar link (Operação &gt; Grupos/Antifraude)</td></tr>'
             . '<tr><th>E-mail (SMTP)</th><td>' . (($smtp76['host']!==''&&$smtp76['user']!==''&&$smtp76['pass']!=='')?'SMTP autenticado configurado':'SMTP não configurado — usa mail() do servidor; detalhes em Configurações &gt; E-mail') . '</td></tr>'
