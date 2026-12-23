@@ -1,5 +1,9 @@
 # AcheGrupo — Diretório de grupos de WhatsApp
 
+## Pedido nº 116 — Botões de categoria de volta ao tamanho menor
+- Os botões/chips de categoria da inicial tinham aumentado (pedido nº 88: círculo de 68px, ícone de 40px, largura de 88px). Voltaram ao tamanho menor e compacto: círculo `.cat-icon` de 48px (44px em telas ≤380px), ícone `.ic-cat` de 26px (24px), `.cat-row a` com largura máxima de 64px, fonte de .74rem e espaçamento de 10px; chips `.chips a` com padding de 6px 11px e fonte de .85rem. Proporcionais ao restante da página, sem perder a legibilidade no celular.
+- Correção aplicada nos dois lugares onde o tamanho grande vivia: `assets/style.css` (bloco do nº 116 no fim do arquivo) e o CSS embutido no `layout()` em `index.php` (que vem depois do link do CSS e venceria o arquivo externo), com a versão do CSS subida pra `style.css?v=116` pra furar o cache.
+
 ## Pedido nº 113 — Antifraude: botões com nome, falso positivo de adulto e fluxo certo
 - **Botões com nome e texto sempre visível:** todos os botões da aba Antifraude usam a classe `adm-act` com cor de texto forçada (no CSS inline do admin e no `style.css?v=113`; `.btn-ghost` também ganhou cor explícita) — nada de botão branco sem texto. Nomes claros: "Liberar — publicar este grupo", "Manter bloqueado", "Revalidar link (não libera nem bloqueia)", "Bloquear este grupo", "Excluir definitivamente", "Manter publicado — limpar marcação (já revisei)", "Voltar pra Antifraude (decidir de novo)". Ação destrutiva (Bloquear/Excluir/Liberar) pede confirmação com o nome do grupo. Novas ações no handler: `keep_blocked`, `delete_group` e `restore_blocked`; liberar grupo fora da categoria adulta também tira a marca `is_adult`.
 - **Grupo que sumiu:** nova seção "Grupos recentes — todos os status" na Antifraude, com os 20 grupos mais recentes de qualquer status e o botão "Voltar pra Antifraude", que devolve o grupo pra lista de bloqueados pra o dono decidir de novo, sabendo.
