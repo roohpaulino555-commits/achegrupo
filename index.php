@@ -107,7 +107,7 @@ function fetch_groups(string $where, array $params, string $order, int $limit = 
 
 if ($p === 'categoria') {
     $catName = category_from_slug((string)($_GET['slug'] ?? ''));
-    if ($catName === null) { layout('Categoria não encontrada', '<section class="box"><h1>Categoria não encontrada</h1><p><a href="?p=home">Ver todas as categorias</a></p></section>', ['robots'=>'noindex,follow']); exit; }
+    if ($catName === null) { http_response_code(404); layout('Categoria não encontrada', '<section class="box"><h1>Categoria não encontrada</h1><p><a href="?p=home">Ver todas as categorias</a></p></section>', ['robots'=>'noindex,follow']); exit; }
     $_GET['cat'] = $catName; $p = 'home';
 }
 if ($p === 'guia') {
@@ -236,7 +236,7 @@ if ($p === 'grupo') {
     $st = db()->prepare("SELECT * FROM groups_whats WHERE id=? AND status='approved'");
     $st->execute([(int)($_GET['id'] ?? 0)]);
     $g = $st->fetch(PDO::FETCH_ASSOC);
-    if (!$g) { layout('Não encontrado', '<section class="box"><p>Grupo não encontrado.</p></section>'); exit; }
+    if (!$g) { http_response_code(404); layout('Não encontrado', '<section class="box"><h1>Grupo não encontrado</h1><p>Este grupo não existe ou foi removido.</p><p><a href="?p=home">Ver outros grupos</a></p></section>', ['robots'=>'noindex,follow']); exit; }
     if ($g['is_adult'] && empty($_SESSION['adult_ok'])) { header('Location: ?p=home&cat=' . urlencode('Adulto 18+')); exit; }
     // Pedido nº 5: gratis vencido (e sem plano pago ativo) = grupo fora do ar.
     if (!is_visible_on_site($g)) { layout('Grupo fora do ar', '<section class="box"><h1>Este grupo saiu do ar</h1>' . plan_benefits_html() . '<p>O dia grátis de divulgação deste grupo acabou e ele não tem plano pago ativo. Quem é o dono pode reativar pelo painel' . (express_active() ? ': prorrogação expressa de +' . express_hours() . ' horas por R$ ' . number_format(express_price(), 2, ',', '.') . ' ou um plano de destaque (' . expiry_plans_text() . ')' : ': um plano de destaque (' . expiry_plans_text() . ')') . ', pelo Mercado Pago.</p><p><a href="?p=home">Ver outros grupos</a></p></section>'); exit; }
@@ -433,7 +433,7 @@ if ($p === 'entrar') {
         bump('click');
         header('Location: ' . $url); exit;
     }
-    layout('Não encontrado', '<section class="box"><p>Grupo não encontrado.</p></section>'); exit;
+    http_response_code(404); layout('Não encontrado', '<section class="box"><h1>Grupo não encontrado</h1><p>Este grupo não existe ou foi removido.</p><p><a href="?p=home">Ver outros grupos</a></p></section>', ['robots'=>'noindex,follow']); exit;
 }
 
 if ($p === 'denunciar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
