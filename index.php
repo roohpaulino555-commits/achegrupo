@@ -1021,6 +1021,24 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $st->execute([$gid, $u['id']]);
     $g = $st->fetch(PDO::FETCH_ASSOC);
     if (!$price || !$hours || !$g) { layout('Erro', '<section class="box">' . plan_benefits_html() . '<p>Plano ou grupo inválido.</p></section>'); exit; }
+    // Pedido nº 94: PAGINA DE CHECKOUT do AcheGrupo (antes de ir pro
+    // Mercado Pago): resumo do pedido, botao de pagar, carrossel de
+    // avaliacoes e notificacoes de grupos reais recem-publicados.
+    // So cria o pagamento e abre o Mercado Pago na confirmacao
+    // (confirm=1), pra nao registrar pendente de quem so viu a pagina.
+    if (($_POST['confirm'] ?? '') !== '1') {
+        $planLabel = is_express_days($days)
+            ? 'Prorrogação expressa +' . $hours . ' horas'
+            : 'Destaque de ' . $days . ' dias';
+        $chk = '<section class="box"><h1>Checkout do destaque</h1>' . plan_benefits_html()
+            . '<p><strong>Grupo:</strong> ' . e((string)$g['name']) . '<br><strong>Plano:</strong> ' . e($planLabel) . '<br><strong>Total:</strong> R$ ' . number_format($price, 2, ',', '.') . '</p>'
+            . '<p class="meta">Pagamento pelo Mercado Pago, com ativação automática do destaque assim que o pagamento é confirmado — sem atendimento e sem comprovante.</p>'
+            . '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . $days . '"><input type="hidden" name="confirm" value="1"><button class="btn" style="width:100%;padding:16px 18px;font-size:1.08rem">Pagar pelo Mercado Pago</button></form>'
+            . '<p class="meta" style="text-align:center;margin-top:10px"><a href="?p=painel">Voltar ao meu painel</a></p>'
+            . checkout_social_html_94()
+            . '</section>';
+        layout('Pagamento', $chk); exit;
+    }
     db()->prepare("INSERT INTO payments (group_id, user_id, plan_days, amount, plan_hours) VALUES (?,?,?,?,?)")->execute([$gid, $u['id'], $days, $price, $hours]);
     $payId = (int)db()->lastInsertId();
     if (!cfg()['mp_access_token']) {

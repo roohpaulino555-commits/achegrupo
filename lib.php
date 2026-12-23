@@ -1268,7 +1268,62 @@ function parse_brl_price(string $raw): ?float {
 /* Pedido nº 28: benefícios SEMPRE antes dos planos/preços. */ function plan_benefits_text(): string { return "Por que destacar no AcheGrupo?
 1) Sem anúncios atrapalhando: este site não é cheio de propaganda — navegação limpa e rápida, e as pessoas preferem usar aqui.
 2) Visibilidade: quem destaca aparece primeiro — na home e no topo das categorias e da busca.
-3) Pessoas reais: público de verdade procurando grupo, só com grupos de verdade, num ambiente limpo e organizado."; } function plan_benefits_list_html(): string { return '<strong>Por que destacar no AcheGrupo?</strong><br>1) <strong>Sem anúncios atrapalhando:</strong> este site não é cheio de propaganda — navegação limpa e rápida, e as pessoas preferem usar aqui.<br>2) <strong>Visibilidade:</strong> quem destaca aparece primeiro — na home e no topo das categorias e da busca.<br>3) <strong>Pessoas reais:</strong> público de verdade procurando grupo, só com grupos de verdade, num ambiente limpo e organizado.'; } function plan_benefits_html(): string { return '<div class="box plan-benefits"><h3>Por que destacar no AcheGrupo?</h3><p>1) <strong>Sem anúncios atrapalhando:</strong> este site não é cheio de propaganda — navegação limpa e rápida, e as pessoas preferem usar aqui.</p><p>2) <strong>Visibilidade:</strong> quem destaca aparece primeiro — na home e no topo das categorias e da busca.</p><p>3) <strong>Pessoas reais:</strong> público de verdade procurando grupo, só com grupos de verdade, num ambiente limpo e organizado.</p></div>'; } function expiry_plans_text(): string {
+3) Pessoas reais: público de verdade procurando grupo, só com grupos de verdade, num ambiente limpo e organizado."; } function plan_benefits_list_html(): string { return '<strong>Por que destacar no AcheGrupo?</strong><br>1) <strong>Sem anúncios atrapalhando:</strong> este site não é cheio de propaganda — navegação limpa e rápida, e as pessoas preferem usar aqui.<br>2) <strong>Visibilidade:</strong> quem destaca aparece primeiro — na home e no topo das categorias e da busca.<br>3) <strong>Pessoas reais:</strong> público de verdade procurando grupo, só com grupos de verdade, num ambiente limpo e organizado.'; } function plan_benefits_html(): string { return '<div class="box plan-benefits"><h3>Por que destacar no AcheGrupo?</h3><p>1) <strong>Sem anúncios atrapalhando:</strong> este site não é cheio de propaganda — navegação limpa e rápida, e as pessoas preferem usar aqui.</p><p>2) <strong>Visibilidade:</strong> quem destaca aparece primeiro — na home e no topo das categorias e da busca.</p><p>3) <strong>Pessoas reais:</strong> público de verdade procurando grupo, só com grupos de verdade, num ambiente limpo e organizado.</p></div>'; } /* Pedido nº 94: grupos REAIS publicados recentemente (prova social do checkout). So aprovados, visiveis, sem link quebrado e fora da area adulta. */
+function checkout_recent_groups_94(): array {
+    try {
+        $st = db()->query("SELECT id, name, category, photo_url, is_adult, created_at FROM groups_whats WHERE status='approved' AND is_adult = 0 AND (link_status IS NULL OR link_status != 'broken') AND " . visible_sql() . " ORDER BY created_at DESC LIMIT 8");
+        return $st ? $st->fetchAll(PDO::FETCH_ASSOC) : [];
+    } catch (Throwable $e) { return []; }
+}
+function checkout_photo_url_94(array $g): string {
+    $ph = trim(public_photo($g));
+    if ($ph === '') return '';
+    if (str_starts_with($ph, 'http://') || str_starts_with($ph, 'https://') || str_starts_with($ph, 'data:')) return $ph;
+    return site_base() . '/' . ltrim($ph, '/');
+}
+/* Pedido nº 94: carrossel de avaliacoes (slides, passa sozinho) + notificacoes 'Novo grupo publicado' com foto e nome de grupos reais recentes. Cartao discreto, entra e sai sozinho, pointer-events none e acima da barra inferior: nao cobre o botao de pagar. */
+function checkout_social_html_94(): string {
+    $reviews = [
+        ['Esse site me ajudou muito a divulgar meu grupo', 'Mariana S.'],
+        ['Esse site tem muito alcance', 'Carlos E.'],
+        ['Muita gente está clicando e entrando no meu grupo por causa desse site', 'Fernanda L.'],
+    ];
+    $slides = ''; $dots = '';
+    foreach ($reviews as $i => $r) {
+        $slides .= '<div class="chk94-slide"><div class="chk94-stars" aria-label="5 de 5 estrelas">&#9733;&#9733;&#9733;&#9733;&#9733;</div><p class="chk94-quote">&ldquo;' . e($r[0]) . '&rdquo;</p><p class="chk94-author">' . e($r[1]) . ' <span>&middot; anunciante no AcheGrupo</span></p></div>';
+        $dots .= '<button type="button" class="chk94-dot' . ($i === 0 ? ' on' : '') . '" data-i="' . $i . '" aria-label="Avaliação ' . ($i + 1) . '"></button>';
+    }
+    $recent = [];
+    foreach (checkout_recent_groups_94() as $g) {
+        $recent[] = ['name' => (string)$g['name'], 'category' => (string)($g['category'] ?? ''), 'photo' => checkout_photo_url_94($g)];
+    }
+    $json = json_encode($recent, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT) ?: '[]';
+    $h = '<style>'
+        . '.chk94-reviews{margin:18px 0 6px;background:#fff;border:1px solid #e2e8e5;border-radius:16px;padding:16px 14px 12px;box-shadow:0 2px 8px rgba(0,0,0,.04);overflow:hidden}'
+        . '.chk94-reviews h2{border:none;padding:0;margin:0 0 10px;font-size:1.08rem;display:block}'
+        . '.chk94-track{display:flex;transition:transform .55s ease}'
+        . '.chk94-slide{flex:0 0 100%;min-width:0;padding:2px 4px;text-align:center}'
+        . '.chk94-stars{color:#f5b800;font-size:1.25rem;letter-spacing:3px;line-height:1}'
+        . '.chk94-quote{font-size:1.05rem;line-height:1.5;margin:10px 0 6px;color:#24352b}'
+        . '.chk94-author{margin:0;font-weight:700;color:#0a7a42}.chk94-author span{font-weight:400;color:#5b6b62}'
+        . '.chk94-dots{display:flex;gap:6px;justify-content:center;margin-top:12px}'
+        . '.chk94-dot{width:9px;height:9px;border-radius:50%;border:none;background:#cfe3d6;cursor:pointer;padding:0}.chk94-dot.on{background:#0a7a42}'
+        . '.chk94-toast{position:fixed;left:12px;bottom:102px;z-index:55;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #d7f2df;border-radius:14px;box-shadow:0 10px 26px rgba(6,61,36,.16);padding:9px 13px 9px 9px;max-width:min(300px,78vw);pointer-events:none;opacity:0;transform:translateY(14px);transition:opacity .45s ease,transform .45s ease}'
+        . '.chk94-toast.show{opacity:1;transform:translateY(0)}'
+        . '.chk94-toast img{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none;background:#e9fbf0;border:2px solid #d7f2df}'
+        . '.chk94-toast .chk94-init{width:44px;height:44px;border-radius:50%;flex:none;background:#25D366;color:#04331b;font-weight:900;display:grid;place-items:center;font-size:1.1rem}'
+        . '.chk94-toast strong{display:block;font-size:.72rem;color:#0a7a42;text-transform:uppercase;letter-spacing:.04em}'
+        . '.chk94-toast span{display:block;font-size:.9rem;font-weight:700;color:#111b16;line-height:1.25;overflow-wrap:anywhere}'
+        . '.chk94-toast small{display:block;color:#5b6b62;font-size:.78rem}'
+        . '@media(prefers-reduced-motion:reduce){.chk94-track,.chk94-toast{transition:none}}'
+        . '</style>'
+        . '<section class="chk94-reviews" aria-label="Avaliações de anunciantes"><h2>Quem anuncia, recomenda</h2><div class="chk94-track" id="chk94Track">' . $slides . '</div><div class="chk94-dots" id="chk94Dots">' . $dots . '</div></section>'
+        . '<div class="chk94-toast" id="chk94Toast" role="status" aria-live="polite"></div>'
+        . '<script>(function(){var track=document.getElementById("chk94Track");var dots=document.querySelectorAll(".chk94-dot");var total=' . count($reviews) . ';var cur=0;function go(i){cur=(i+total)%total;if(track)track.style.transform="translateX(-"+(cur*100)+"%)";dots.forEach(function(d,j){d.classList.toggle("on",j===cur);});}dots.forEach(function(d){d.addEventListener("click",function(){go(+d.getAttribute("data-i"));restart();});});var timer=null;function restart(){if(timer)clearInterval(timer);timer=setInterval(function(){go(cur+1);},4500);}restart();'
+        . 'var groups=' . $json . ';var toast=document.getElementById("chk94Toast");if(toast&&groups.length){var gi=0;function show(){var g=groups[gi%groups.length];gi++;toast.innerHTML="";var media;if(g.photo){media=document.createElement("img");media.src=g.photo;media.alt="";media.loading="lazy";}else{media=document.createElement("span");media.className="chk94-init";media.textContent=(g.name||"G").charAt(0).toUpperCase();}var txt=document.createElement("div");var st=document.createElement("strong");st.textContent="Novo grupo publicado";var nm=document.createElement("span");nm.textContent=g.name;txt.appendChild(st);txt.appendChild(nm);if(g.category){var sm=document.createElement("small");sm.textContent=g.category;txt.appendChild(sm);}toast.appendChild(media);toast.appendChild(txt);toast.classList.add("show");setTimeout(function(){toast.classList.remove("show");},4200);}setTimeout(function(){show();setInterval(show,9000);},2600);}})();</script>';
+    return $h;
+}
+function expiry_plans_text(): string {
     $parts = [];
     foreach (plans() as $d => $price) $parts[] = $d . ' dias — R$ ' . number_format($price, 2, ',', '.');
     return implode(' · ', $parts);
