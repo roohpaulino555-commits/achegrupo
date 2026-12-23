@@ -1122,6 +1122,151 @@ if ($p === 'painel') {
     layout('Meu painel', $h . '</section>'); exit;
 }
 
+// ---------- Pedido nº 124: PAGINA DE PLANOS aprovada (mockup v4) ----------
+// Pagina ?p=planos IGUAL ao mockup aprovado em 2026-12-23 19:21: titulo
+// 'Destaque seu grupo', beneficios em fileira unica (Topo da home, Selo
+// Premium, Mais cliques), cartoes de plano IDENTICOS e alinhados (bolinha
+// na mesma coluna, preco a direita) com planos/precos vindos do ADMIN
+// (plans_config), expressa +24h DESTACADA em dourado com selo RAPIDO e
+// botao proprio, secao 'Quem ja divulgou aqui' com o carrossel de
+// avaliacoes do nº 94 e a lista de grupos REAIS recem-publicados (nº 94,
+// atualiza sozinha), e o botao 'Continuar pro pagamento' que entra no
+// checkout Pix do proprio site (nº 109/111, POST ?p=destacar).
+if ($p === 'planos' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    $u = current_user();
+    $myGroups = [];
+    if ($u) {
+        $st = db()->prepare("SELECT id, name FROM groups_whats WHERE user_id=? AND status='approved' ORDER BY created_at DESC");
+        $st->execute([(int)$u['id']]);
+        $myGroups = $st->fetchAll(PDO::FETCH_ASSOC);
+    }
+    $selGroup = null;
+    foreach ($myGroups as $mg) { if ((int)$mg['id'] === (int)($_GET['grupo'] ?? 0)) { $selGroup = $mg; break; } }
+    if (!$selGroup && $myGroups) $selGroup = $myGroups[0];
+    $cfgP = plans_config();
+    $planList = [];
+    foreach (['plan1', 'plan2', 'plan3'] as $k) {
+        $pp = $cfgP[$k];
+        if (!empty($pp['active']) && (float)$pp['price'] > 0) $planList[] = ['days' => (int)$pp['days'], 'price' => (float)$pp['price']];
+    }
+    usort($planList, fn($a, $b) => $a['days'] <=> $b['days']);
+    $subTexts = ['pra testar', 'o favorito', 'melhor custo'];
+    $favIdx = count($planList) >= 2 ? 1 : 0;
+    $cards = '';
+    foreach ($planList as $i => $pl) {
+        $isFav = $i === $favIdx && count($planList) >= 2;
+        $cards .= '<label class="pl124-plan' . ($isFav ? ' sel' : '') . '">'
+            . ($isFav ? '<span class="pl124-badge">' . icon_svg('star') . ' MAIS ESCOLHIDO</span>' : '')
+            . '<input type="radio" name="days" value="' . (int)$pl['days'] . '"' . ($isFav ? ' checked' : '') . '>'
+            . '<span class="pl124-radio" aria-hidden="true"></span>'
+            . '<span class="pl124-plan-txt"><strong>' . (int)$pl['days'] . ' dias</strong><span class="pl124-plan-sub"> &middot; ' . e($subTexts[$i] ?? '') . '</span></span>'
+            . '<span class="pl124-price">R$ ' . number_format($pl['price'], 2, ',', '.') . '</span></label>';
+    }
+    if ($cards === '') $cards = '<p class="meta">Nenhum plano ativo no momento.</p>';
+    $groupField = '';
+    if ($selGroup) {
+        if (count($myGroups) > 1) {
+            $opts = '';
+            foreach ($myGroups as $mg) $opts .= '<option value="' . (int)$mg['id'] . '"' . ((int)$mg['id'] === (int)$selGroup['id'] ? ' selected' : '') . '>' . e((string)$mg['name']) . '</option>';
+            $groupField = '<label class="pl124-group-pick"><span>Grupo</span><select name="group_id" id="pl124GroupSel">' . $opts . '</select></label>';
+        } else {
+            $groupField = '<input type="hidden" name="group_id" value="' . (int)$selGroup['id'] . '"><p class="pl124-group-one">Grupo: <strong>' . e((string)$selGroup['name']) . '</strong></p>';
+        }
+    }
+    $expressInner = '<div class="pl124-express-top"><span class="pl124-express-ic">' . icon_svg('clock') . '</span>'
+        . '<span class="pl124-express-txt"><span class="pl124-express-name">Prorrogação expressa <span class="pl124-rapido">' . icon_svg('zap') . ' RÁPIDO</span></span>'
+        . '<strong class="pl124-express-dur">+' . (int)express_hours() . 'h</strong></span>'
+        . '<span class="pl124-price">R$ ' . number_format(express_price(), 2, ',', '.') . '</span></div>';
+    if ($selGroup) {
+        $expressHtml = '<form method="post" action="?p=destacar" class="pl124-express"><input type="hidden" name="group_id" value="' . (int)$selGroup['id'] . '"><input type="hidden" name="days" value="' . express_days() . '">'
+            . $expressInner . '<button class="pl124-express-btn" type="submit">Prolongar agora <span class="pl124-chev">&rsaquo;</span></button></form>';
+    } else {
+        $expressHtml = '<div class="pl124-express">' . $expressInner
+            . '<a class="pl124-express-btn" href="' . ($u ? '?p=cadastrar-grupo' : '?p=entrar-conta') . '">Prolongar agora <span class="pl124-chev">&rsaquo;</span></a></div>';
+    }
+    $benefits = '<div class="pl124-benefits">'
+        . '<div class="pl124-benefit"><span class="pl124-benefit-ic ic-green">' . icon_svg('trophy') . '</span><span>Topo da<br>home</span></div>'
+        . '<div class="pl124-benefit"><span class="pl124-benefit-ic ic-gold">' . icon_svg('star') . '</span><span>Selo<br>Premium</span></div>'
+        . '<div class="pl124-benefit"><span class="pl124-benefit-ic ic-green"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 9 5 12 1.8-5.2L21 14Z"/><path d="M7.2 2.2 8 5.1"/><path d="M5.1 8 2.2 7.2"/><path d="M14 4.1 12 6"/></svg></span><span>Mais<br>cliques</span></div>'
+        . '</div>';
+    $social = '<h2 class="pl124-h2">Quem já divulgou aqui</h2>' . plans_reviews_html_124() . plans_recent_html_124();
+    $style124 = '<style>'
+        . '.pl124{max-width:520px;margin:0 auto;padding:6px 2px 0}'
+        . '.pl124 h1{font-size:2.05rem;line-height:1.12;letter-spacing:-.02em;text-align:center;margin:14px 0 8px;color:#12211a}.pl124 h1 em{font-style:normal;color:#1db954}'
+        . '.pl124-sub{text-align:center;color:#5b6b62;font-size:1.06rem;line-height:1.45;margin:0 0 20px}'
+        . '.pl124-benefits{display:flex;background:#fff;border:1px solid #e7ede9;border-radius:18px;box-shadow:0 3px 12px rgba(6,61,36,.05);padding:16px 6px;margin:0 0 22px}'
+        . '.pl124-benefit{flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;font-weight:700;font-size:.95rem;line-height:1.25;color:#24352b}'
+        . '.pl124-benefit + .pl124-benefit{border-left:1px solid #edf1ee}'
+        . '.pl124-benefit-ic{width:52px;height:52px;border-radius:50%;display:grid;place-items:center}.pl124-benefit-ic .ic{width:26px;height:26px}'
+        . '.pl124-benefit-ic.ic-green{background:#e2f7e9;color:#12a150}.pl124-benefit-ic.ic-gold{background:#fdf0c0;color:#d9a400}'
+        . '.pl124-h2{font-size:1.12rem;font-weight:800;color:#1c2b21;margin:22px 0 12px;border:none;padding:0;display:block}'
+        . '.pl124-plan{position:relative;display:flex;align-items:center;gap:13px;background:#fff;border:1.5px solid #e3eae5;border-radius:16px;padding:17px 16px;margin:0 0 12px;cursor:pointer;box-shadow:0 2px 8px rgba(6,61,36,.04)}'
+        . '.pl124-plan input{position:absolute;opacity:0;pointer-events:none}'
+        . '.pl124-radio{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid #c3cec6;background:#fff;display:grid;place-items:center;color:#fff}'
+        . '.pl124-plan.sel{border-color:#22b45e;background:#effaf2;box-shadow:0 4px 14px rgba(18,161,80,.13)}'
+        . '.pl124-plan.sel .pl124-radio{background:#1db954;border-color:#1db954}'
+        . '.pl124-plan.sel .pl124-radio::after{content:"";width:11px;height:6px;border-left:3px solid #fff;border-bottom:3px solid #fff;transform:rotate(-45deg) translate(1px,-1px)}'
+        . '.pl124-plan-txt{flex:1;min-width:0;font-size:1.06rem;color:#12211a}.pl124-plan-sub{color:#7a8a80;font-weight:500}'
+        . '.pl124-price{flex:none;font-size:1.28rem;font-weight:800;color:#12211a;letter-spacing:-.01em}'
+        . '.pl124-badge{position:absolute;top:-11px;right:16px;display:inline-flex;align-items:center;gap:4px;background:linear-gradient(180deg,#ffd94d,#f5b800);color:#5c4300;font-size:.68rem;font-weight:900;letter-spacing:.05em;padding:4px 10px;border-radius:999px;box-shadow:0 3px 8px rgba(217,164,0,.35)}.pl124-badge .ic{width:11px;height:11px}'
+        . '.pl124-express{background:linear-gradient(135deg,#fff6da,#fdeec0);border:1.5px solid #f0d48a;border-radius:16px;padding:16px;margin:0 0 6px;box-shadow:0 4px 14px rgba(217,164,0,.16)}'
+        . '.pl124-express-top{display:flex;align-items:center;gap:12px}'
+        . '.pl124-express-ic{flex:none;width:48px;height:48px;border-radius:50%;background:#fff;display:grid;place-items:center;color:#d9a400;box-shadow:0 2px 8px rgba(217,164,0,.25)}.pl124-express-ic .ic{width:25px;height:25px}'
+        . '.pl124-express-txt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}'
+        . '.pl124-express-name{font-weight:700;font-size:1rem;color:#3d2f00;display:flex;align-items:center;gap:8px;flex-wrap:wrap}'
+        . '.pl124-rapido{display:inline-flex;align-items:center;gap:3px;background:#f5b800;color:#fff;font-size:.66rem;font-weight:900;letter-spacing:.05em;padding:3px 8px;border-radius:999px}.pl124-rapido .ic{width:10px;height:10px}'
+        . '.pl124-express-dur{font-size:1.22rem;color:#12211a;line-height:1.15}'
+        . '.pl124-express-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:14px;background:#1db954;color:#fff;font-weight:800;font-size:1.02rem;padding:14px 16px;border:none;border-radius:12px;cursor:pointer;text-decoration:none;box-shadow:0 5px 14px rgba(18,161,80,.30)}'
+        . '.pl124-chev{margin-left:auto;font-size:1.3rem;line-height:1;background:rgba(255,255,255,.22);width:26px;height:26px;border-radius:50%;display:grid;place-items:center}'
+        . '.pl124-reviews{background:#fff;border:1px solid #e7ede9;border-radius:16px;padding:18px 14px 12px;box-shadow:0 2px 8px rgba(6,61,36,.04);overflow:hidden}'
+        . '.pl124-track{display:flex;transition:transform .55s ease}.pl124-slide{flex:0 0 100%;min-width:0;text-align:center;padding:0 6px}'
+        . '.pl124-stars{color:#f5b800;font-size:1.2rem;letter-spacing:3px;line-height:1}'
+        . '.pl124-quote{font-size:1.14rem;font-weight:600;line-height:1.45;color:#24352b;margin:10px 0 12px}'
+        . '.pl124-author{display:flex;align-items:center;justify-content:center;gap:9px;margin:0}'
+        . '.pl124-ava{width:38px;height:38px;border-radius:50%;background:#1db954;color:#fff;font-weight:800;font-size:.85rem;display:grid;place-items:center;flex:none}'
+        . '.pl124-author-txt{text-align:left;display:flex;flex-direction:column;line-height:1.25}.pl124-author-txt strong{color:#12211a;font-size:.95rem}.pl124-author-txt small{color:#7a8a80;font-size:.8rem}'
+        . '.pl124-dots{display:flex;gap:6px;justify-content:center;margin-top:14px}'
+        . '.pl124-dot{width:9px;height:9px;border-radius:99px;border:none;background:#cfe3d6;cursor:pointer;padding:0;transition:all .3s}.pl124-dot.on{background:#1db954;width:22px}'
+        . '.pl124-recent{background:#fff;border:1px solid #e7ede9;border-radius:16px;padding:14px 16px 8px;box-shadow:0 2px 8px rgba(6,61,36,.04);margin-top:14px}'
+        . '.pl124-recent-head{display:flex;align-items:center;gap:7px;font-weight:800;color:#12211a;margin:0 0 6px;font-size:1rem}.pl124-recent-head .ic{color:#1db954}'
+        . '.pl124-recent-row{display:flex;align-items:center;gap:11px;padding:9px 0;border-top:1px solid #f0f3f1}.pl124-recent-row:first-of-type{border-top:none}'
+        . '.pl124-recent-img{width:42px;height:42px;border-radius:50%;object-fit:cover;flex:none;background:#e9fbf0}'
+        . '.pl124-recent-init{width:42px;height:42px;border-radius:50%;flex:none;background:#25D366;color:#04331b;font-weight:900;display:grid;place-items:center}'
+        . '.pl124-recent-name{flex:1;min-width:0;font-weight:700;color:#24352b;overflow-wrap:anywhere}'
+        . '.pl124-recent-when{flex:none;display:inline-flex;align-items:center;gap:4px;color:#12a150;font-size:.82rem;font-weight:600}.pl124-recent-when .ic{width:15px;height:15px}'
+        . '.pl124-group-pick{display:flex;align-items:center;gap:10px;margin:0 0 14px;font-weight:700;color:#24352b}.pl124-group-pick select{flex:1;padding:11px;border:1.5px solid #dfe6e1;border-radius:11px;font:inherit;background:#fff;min-width:0}'
+        . '.pl124-group-one{margin:0 0 14px;color:#44564c}'
+        . '.pl124-cta{position:sticky;bottom:74px;padding:14px 0 4px;background:linear-gradient(180deg,rgba(247,248,247,0),#f7f8f7 38%);z-index:40}'
+        . '.pl124-cta-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;background:#1db954;color:#fff;font-weight:800;font-size:1.08rem;padding:17px 18px;border:none;border-radius:14px;cursor:pointer;text-decoration:none;box-shadow:0 8px 20px rgba(18,161,80,.35)}'
+        . '.pl124-cta-arrow{margin-left:auto;background:rgba(255,255,255,.25);width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:1.15rem;line-height:1}'
+        . '.pl124-cta-note{display:flex;align-items:center;justify-content:center;gap:6px;color:#5b6b62;font-size:.84rem;margin:10px 0 2px}.pl124-cta-note .ic{color:#12a150;width:16px;height:16px}'
+        . '@media(prefers-reduced-motion:reduce){.pl124-track{transition:none}}'
+        . '</style>';
+    $js124 = '<script>(function(){var cards=document.querySelectorAll(".pl124-plan");cards.forEach(function(c){c.addEventListener("click",function(){cards.forEach(function(x){x.classList.remove("sel");});c.classList.add("sel");var r=c.querySelector("input[type=radio]");if(r)r.checked=true;});});var sel=document.getElementById("pl124GroupSel");if(sel)sel.addEventListener("change",function(){window.location.href="?p=planos&grupo="+encodeURIComponent(sel.value);});})();</script>';
+    $head124 = '<div class="pl124"><h1>Destaque seu <em>grupo</em></h1><p class="pl124-sub">Mais gente entrando no seu grupo,<br>todos os dias</p>' . $benefits;
+    if ($selGroup) {
+        // Ordem do mockup: planos, expressa, social; o botao de continuar
+        // fica fixo no rodape da pagina e envia o form dos planos (form=).
+        $body124 = $style124 . $head124
+            . '<form method="post" action="?p=destacar" id="pl124Form">' . $groupField
+            . '<h2 class="pl124-h2">Escolha o plano</h2>' . $cards . '</form>'
+            . (express_active() ? '<h2 class="pl124-h2">Só precisa de mais um dia?</h2>' . $expressHtml : '')
+            . $social
+            . '<div class="pl124-cta"><button class="pl124-cta-btn" type="submit" form="pl124Form">Continuar pro pagamento <span class="pl124-cta-arrow">&rarr;</span></button>'
+            . '<p class="pl124-cta-note">' . icon_svg('check-circle') . ' Pix gerado aqui no site &middot; ativação automática</p></div></div>' . $js124;
+    } else {
+        $ctaHref = $u ? '?p=cadastrar-grupo' : '?p=entrar-conta';
+        $body124 = $style124 . $head124
+            . '<h2 class="pl124-h2">Escolha o plano</h2><div>' . $cards . '</div>'
+            . (express_active() ? '<h2 class="pl124-h2">Só precisa de mais um dia?</h2>' . $expressHtml : '')
+            . $social
+            . '<div class="pl124-cta"><a class="pl124-cta-btn" href="' . $ctaHref . '">Continuar pro pagamento <span class="pl124-cta-arrow">&rarr;</span></a>'
+            . '<p class="pl124-cta-note">' . icon_svg('check-circle') . ' Pix gerado aqui no site &middot; ativação automática</p></div></div>' . $js124;
+    }
+    layout('Destaque seu grupo', $body124, ['robots' => 'noindex,follow', 'description' => 'Destaque seu grupo de WhatsApp no AcheGrupo: planos de destaque com Pix aqui no site e ativação automática.']);
+    exit;
+}
+
 // ---------- Pedido nº 109: checkout PROPRIO com Pix, sem sair do site ----------
 // Vale pros planos (7/20/30 dias), pra prorrogacao expressa (+24h) e pra
 // renovacao — tudo passa por ?p=destacar. NENHUM redirecionamento pra tela

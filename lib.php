@@ -1576,6 +1576,52 @@ function checkout_social_html_94(): string {
         . 'var groups=' . $json . ';var toast=document.getElementById("chk94Toast");if(toast&&groups.length){var gi=0;function show(){var g=groups[gi%groups.length];gi++;toast.innerHTML="";var media;if(g.photo){media=document.createElement("img");media.src=g.photo;media.alt="";media.loading="lazy";}else{media=document.createElement("span");media.className="chk94-init";media.textContent=(g.name||"G").charAt(0).toUpperCase();}var txt=document.createElement("div");var st=document.createElement("strong");st.textContent="Novo grupo publicado";var nm=document.createElement("span");nm.textContent=g.name;txt.appendChild(st);txt.appendChild(nm);if(g.category){var sm=document.createElement("small");sm.textContent=g.category;txt.appendChild(sm);}toast.appendChild(media);toast.appendChild(txt);toast.classList.add("show");setTimeout(function(){toast.classList.remove("show");},4200);}setTimeout(function(){show();setInterval(show,9000);},2600);}})();</script>';
     return $h;
 }
+/* Pedido nº 124: pagina de planos aprovada (mockup v4). Avaliacoes = as
+   MESMAS frases do nº 94 (nada inventado aqui); publicados = grupos REAIS
+   recentes da mesma consulta do nº 94 (checkout_recent_groups_94). */
+function plans_reviews_124(): array {
+    return [
+        ['Esse site me ajudou muito a divulgar meu grupo', 'Mariana S.'],
+        ['Esse site tem muito alcance', 'Carlos E.'],
+        ['Muita gente está clicando e entrando no meu grupo por causa desse site', 'Fernanda L.'],
+    ];
+}
+function plans_time_ago_124(string $createdAt): string {
+    $ts = strtotime($createdAt);
+    if (!$ts) return 'publicado agora';
+    $diff = time() - $ts;
+    if ($diff < 3600) return 'publicado agora';
+    if ($diff < 86400) return 'publicado há ' . max(1, intdiv($diff, 3600)) . 'h';
+    $d = intdiv($diff, 86400);
+    return 'publicado há ' . $d . ($d === 1 ? ' dia' : ' dias');
+}
+function plans_reviews_html_124(): string {
+    $slides = ''; $dots = '';
+    foreach (plans_reviews_124() as $i => $r) {
+        $ini = '';
+        foreach (preg_split('//u', trim($r[1]), -1, PREG_SPLIT_NO_EMPTY) as $ch) { if (ctype_alpha($ch)) $ini .= $ch; if (strlen($ini) >= 2) break; }
+        $slides .= '<div class="pl124-slide"><div class="pl124-stars" aria-label="5 de 5 estrelas">&#9733;&#9733;&#9733;&#9733;&#9733;</div>'
+            . '<p class="pl124-quote">&ldquo;' . e($r[0]) . '&rdquo;</p>'
+            . '<p class="pl124-author"><span class="pl124-ava">' . e(strtoupper($ini ?: 'A')) . '</span><span class="pl124-author-txt"><strong>' . e($r[1]) . '</strong><small>anunciante no AcheGrupo</small></span></p></div>';
+        $dots .= '<button type="button" class="pl124-dot' . ($i === 0 ? ' on' : '') . '" data-i="' . $i . '" aria-label="Avaliação ' . ($i + 1) . '"></button>';
+    }
+    return '<div class="pl124-reviews"><div class="pl124-track" id="pl124Track">' . $slides . '</div><div class="pl124-dots" id="pl124Dots">' . $dots . '</div></div>'
+        . '<script>(function(){var t=document.getElementById("pl124Track");if(!t)return;var dots=document.querySelectorAll(".pl124-dot");var total=dots.length,cur=0,timer=null;function go(i){cur=(i+total)%total;t.style.transform="translateX(-"+(cur*100)+"%)";dots.forEach(function(d,j){d.classList.toggle("on",j===cur);});}function restart(){if(timer)clearInterval(timer);timer=setInterval(function(){go(cur+1);},4500);}dots.forEach(function(d){d.addEventListener("click",function(){go(+d.getAttribute("data-i"));restart();});});restart();})();</script>';
+}
+function plans_recent_html_124(): string {
+    $rows = array_slice(checkout_recent_groups_94(), 0, 3);
+    if (!$rows) return '';
+    $h = '<div class="pl124-recent"><p class="pl124-recent-head">' . icon_svg('zap') . ' Publicados agora há pouco</p>';
+    foreach ($rows as $g) {
+        $ph = checkout_photo_url_94($g);
+        $media = $ph !== ''
+            ? '<img class="pl124-recent-img" src="' . e($ph) . '" alt="" loading="lazy">'
+            : '<span class="pl124-recent-init">' . e(strtoupper(mb_substr((string)$g['name'], 0, 1))) . '</span>';
+        $h .= '<div class="pl124-recent-row">' . $media . '<span class="pl124-recent-name">' . e((string)$g['name']) . '</span>'
+            . '<span class="pl124-recent-when">' . icon_svg('check-circle') . ' ' . e(plans_time_ago_124((string)($g['created_at'] ?? ''))) . '</span></div>';
+    }
+    return $h . '</div>';
+}
 function expiry_plans_text(): string {
     $parts = [];
     foreach (plans() as $d => $price) $parts[] = $d . ' dias — R$ ' . number_format($price, 2, ',', '.');
