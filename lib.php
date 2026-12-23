@@ -854,6 +854,44 @@ function shopee_affiliate_link(): string {
 function shopee_passage_active(): bool {
     return shopee_passage_enabled() && shopee_affiliate_link() !== '';
 }
+// ---------- Pedido nº 77: Shopee em 2 cliques (SUBSTITUI a tela de passagem do nº 74) ----------
+// Decisao NOVA do dono em 2026-12-23: SEM tela de passagem.
+// 1o clique em ENTRAR NO GRUPO: abre a Shopee pelo LINK DE APLICATIVO
+// (formato que abre direto no app da Shopee, nao na web), plantando o
+// rastreio de afiliado (sub_id achegrupo); a pessoa volta e continua NA
+// MESMA PAGINA do AcheGrupo. 2o clique: vai pro convite do grupo e conta
+// o clique do grupo. Marcacao por cookie 'achegrupo_shopee' com validade
+// configuravel no admin (padrao 24h): dentro da validade, todo clique vai
+// direto pro grupo. Desligado ou link vazio = Entrar direto, como antes.
+// O link novo fica em shopee_app_link; se estiver vazio, vale o link ja
+// salvo pelo nº 74 em shopee_affiliate_link (nada se perde na troca).
+function shopee_app_link(): string {
+    $s = trim((string)(setting_get('shopee_app_link') ?? ''));
+    if ($s !== '') {
+        if (preg_match('#^shopeeid://#i', $s)) return $s;
+        if (preg_match('#^https://#i', $s) && filter_var($s, FILTER_VALIDATE_URL) !== false) return $s;
+        return '';
+    }
+    return shopee_affiliate_link();
+}
+function shopee_cookie_hours(): int {
+    $h = (int)(setting_get('shopee_cookie_hours') ?? 24);
+    if ($h < 1) $h = 24;
+    if ($h > 8760) $h = 8760;
+    return $h;
+}
+function shopee_strategy_active(): bool {
+    return shopee_passage_enabled() && shopee_app_link() !== '';
+}
+function shopee_cookie_valid(): bool {
+    return !empty($_COOKIE['achegrupo_shopee']);
+}
+function shopee_set_cookie(): void {
+    $exp = time() + shopee_cookie_hours() * 3600;
+    setcookie('achegrupo_shopee', '1', ['expires' => $exp, 'path' => '/', 'samesite' => 'Lax',
+        'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'), 'httponly' => false]);
+    $_COOKIE['achegrupo_shopee'] = '1';
+}
 
 // ---------- Pedido nº 34: senha do ADMIN criada pelo proprio dono ----------
 // No PRIMEIRO acesso a ?p=admin, o site pede pro dono criar a senha dele ali
@@ -2068,10 +2106,10 @@ function record_daily_stat(int $groupId, string $kind): void {
 // e hora. Origens validas: inicial, categoria, busca, grupo (pagina do
 // grupo), relacionados, direto (link sem origem identificada).
 function click_origin_label(string $o): string {
-    return ['inicial'=>'Página inicial','categoria'=>'Categoria','busca'=>'Busca','grupo'=>'Página do grupo','relacionados'=>'Grupos relacionados','direto'=>'Direto / sem origem','passagem_shopee'=>'Tela de passagem — Ver ofertas na Shopee','passagem_grupo'=>'Tela de passagem — Continuar pro grupo'] [$o] ?? 'Direto / sem origem';
+    return ['inicial'=>'Página inicial','categoria'=>'Categoria','busca'=>'Busca','grupo'=>'Página do grupo','relacionados'=>'Grupos relacionados','direto'=>'Direto / sem origem','passagem_shopee'=>'Shopee (nº 74, antigo)','passagem_grupo'=>'Grupo (nº 74, antigo)','primeiro_shopee'=>'Shopee — 1º clique (abre o app)','shopee_grupo'=>'Grupo — 2º clique (pós-Shopee)'] [$o] ?? 'Direto / sem origem';
 }
 function record_click_event(array $g, string $origin): void {
-    if (!in_array($origin, ['inicial','categoria','busca','grupo','relacionados','direto','passagem_shopee','passagem_grupo'], true)) $origin = 'direto';
+    if (!in_array($origin, ['inicial','categoria','busca','grupo','relacionados','direto','passagem_shopee','passagem_grupo','primeiro_shopee','shopee_grupo'], true)) $origin = 'direto';
     try {
         db()->prepare("INSERT INTO click_events (group_id, category, origin, day, hour) VALUES (?,?,?,?,?)")
             ->execute([(int)($g['id'] ?? 0), (string)($g['category'] ?? ''), $origin, date('Y-m-d'), (int)date('G')]);

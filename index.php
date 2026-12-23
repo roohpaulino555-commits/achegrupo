@@ -79,7 +79,20 @@ function layout(string $title, string $body, array $seo = []): void {
         . '<main>' . $body . '</main>'
         . '<footer><p>AcheGrupo — encontre e divulgue grupos de WhatsApp. Adulto 18+ fica em área separada.</p>'
         . '<p><a href="' . e(site_base()) . '/guia/como-entrar-em-grupo-de-whatsapp/">Como entrar em um grupo</a> · <a href="' . e(site_base()) . '/guia/como-divulgar-grupo-de-whatsapp/">Como divulgar seu grupo</a> · <a href="' . e(site_base()) . '/guia/como-criar-grupo-de-whatsapp/">Como criar um grupo</a> · <a href="' . e(site_base()) . '/guia/seguranca-em-grupos-de-whatsapp/">Segurança em grupos</a> · <a href="?p=termos">Termos de uso</a> · <a href="' . e(site_base()) . '/sitemap.xml">Sitemap</a></p></footer>'
-        . '<nav class="bottom-nav"><a href="' . e(site_base()) . '/"><span class="b-icon">' . icon_svg('home', 'ic ic-nav') . '</span>Início</a><a href="' . e(site_base()) . '/?p=home"><span class="b-icon">' . icon_svg('grid', 'ic ic-nav') . '</span>Categorias</a><a class="b-center" href="?p=cadastrar-grupo"><span class="b-icon">' . icon_svg('plus', 'ic ic-nav') . '</span>Divulgar</a><a href="?p=painel"><span class="b-icon">' . icon_svg('user', 'ic ic-nav') . '</span>Meu Painel</a></nav></body></html>';
+        . '<nav class="bottom-nav"><a href="' . e(site_base()) . '/"><span class="b-icon">' . icon_svg('home', 'ic ic-nav') . '</span>Início</a><a href="' . e(site_base()) . '/?p=home"><span class="b-icon">' . icon_svg('grid', 'ic ic-nav') . '</span>Categorias</a><a class="b-center" href="?p=cadastrar-grupo"><span class="b-icon">' . icon_svg('plus', 'ic ic-nav') . '</span>Divulgar</a><a href="?p=painel"><span class="b-icon">' . icon_svg('user', 'ic ic-nav') . '</span>Meu Painel</a></nav>' . shopee_flow_script() . '</body></html>';
+}
+
+// Pedido nº 77: script do fluxo Shopee em 2 cliques. So entra na pagina
+// quando a estrategia esta ATIVA. Intercepta o clique em Entrar no grupo:
+// sem a marcacao, marca o cookie (validade do admin), conta o clique da
+// Shopee no servidor (beacon, sem sair da pagina) e abre o link de
+// aplicativo da Shopee (app no celular); a pagina do AcheGrupo fica aberta
+// atras. Com a marcacao, nao intercepta: o clique segue pro ?p=entrar,
+// que vai direto pro grupo.
+function shopee_flow_script(): string {
+    if (!shopee_strategy_active()) return '';
+    $cfg = json_encode(['link' => shopee_app_link(), 'hours' => shopee_cookie_hours()], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    return '<script>(function(){var C=' . $cfg . ';function get(){var m=document.cookie.match(/(?:^|; )achegrupo_shopee=([^;]*)/);if(m)return true;try{var t=+localStorage.getItem("ag_shopee_ts")||0;return t>0&&(Date.now()-t<C.hours*3600*1000);}catch(e){return false;}}function set(){try{document.cookie="achegrupo_shopee=1; path=/; max-age="+(C.hours*3600)+"; SameSite=Lax";}catch(e){}try{localStorage.setItem("ag_shopee_ts",String(Date.now()));}catch(e){}}document.addEventListener("click",function(ev){var a=ev.target&&ev.target.closest?ev.target.closest("a"):null;if(!a)return;var href=a.getAttribute("href")||"";if(!/[?&]p=entrar(&|$)/.test(href))return;if(get())return;ev.preventDefault();ev.stopPropagation();set();var idm=href.match(/[?&]id=(\d+)/);var id=idm?idm[1]:"0";var url="?p=shopee&via=js&id="+encodeURIComponent(id);try{if(navigator.sendBeacon){navigator.sendBeacon(url);}else{fetch(url,{keepalive:true,credentials:"same-origin"}).catch(function(){});}}catch(e){}var w=document.createElement("a");w.href=C.link;w.target="_blank";w.rel="nofollow sponsored noopener";document.body.appendChild(w);w.click();w.remove();},true);})();</script>';
 }
 
 function fetch_groups(string $where, array $params, string $order, int $limit = 60): array {
@@ -366,19 +379,23 @@ if ($p === 'link-voto' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Location: ?p=grupo&id=' . $gid); exit;
 }
 
-// Pedido nº 74: clique no botao "Ver ofertas na Shopee" da TELA DE
-// PASSAGEM. Conta o clique (origem: tela de passagem) e so entao abre a
-// Shopee GERAL pelo link de afiliado configurado no admin. Sem estrategia
-// ativa, volta pra pagina do grupo (nada abre sozinho).
+// Pedido nº 77: 1o clique — conta o clique da Shopee, marca o cookie e
+// abre a Shopee pelo link de aplicativo. via=js (beacon do navegador):
+// so conta e marca, SEM redirecionar (a pagina do AcheGrupo continua
+// aberta atras do app). Sem via=js (reserva sem JavaScript): marca e
+// redireciona pro link da Shopee.
 if ($p === 'shopee') {
     $st = db()->prepare("SELECT * FROM groups_whats WHERE id=? AND status='approved'");
     $st->execute([(int)($_GET['id'] ?? 0)]);
     $row = $st->fetch(PDO::FETCH_ASSOC);
-    $link = shopee_passage_active() ? shopee_affiliate_link() : '';
-    if ($row && $link !== '') {
-        record_click_event($row, 'passagem_shopee'); // nº 74: conta na aba Analises, origem tela de passagem
+    $link = shopee_strategy_active() ? shopee_app_link() : '';
+    if ($link !== '') {
+        shopee_set_cookie();
+        if ($row) record_click_event($row, 'primeiro_shopee');
+        if (($_GET['via'] ?? '') === 'js') { http_response_code(204); exit; }
         header('Location: ' . $link); exit;
     }
+    if (($_GET['via'] ?? '') === 'js') { http_response_code(204); exit; }
     if ($row) { header('Location: ?p=grupo&id=' . (int)$row['id']); exit; }
     header('Location: ?p=home'); exit;
 }
@@ -397,31 +414,21 @@ if ($p === 'entrar') {
     $url = $row['invite_url'] ?? null;
     if ($url) {
         $origem = (string)($_GET['origem'] ?? 'direto');
-        // Pedido nº 74: TELA DE PASSAGEM transparente (estrategia Shopee).
-        // Sem continuar=1 e com a estrategia ativa, NAO conta clique nem
-        // redireciona: mostra a tela com o grupo escolhido e os dois
-        // botoes. "Continuar pro grupo" volta pra ca com continuar=1 e ai
-        // sim conta o clique (origem: tela de passagem) e vai pro WhatsApp.
-        if (empty($_GET['continuar']) && shopee_passage_active()) {
-            $photo = public_photo($row) ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr((string)$row['name'], 0, 1)) . '</text></svg>');
-            $body = '<section class="box" style="max-width:520px;text-align:center">'
-                . '<style>.pass-photo{width:96px;height:96px;border-radius:50%;object-fit:cover;display:block;margin:0 auto;background:#f2f5f3;border:3px solid #e9fbf0;box-shadow:0 4px 14px rgba(6,61,36,.14)}.pass-shopee{display:block;text-align:center;background:#fff;color:#d35400;font-weight:800;font-size:1.05rem;padding:15px 16px;border-radius:14px;text-decoration:none;border:2px solid #ff7337;margin:14px 0 10px}.pass-go{display:block;text-align:center;background:#25D366;color:#04331b;font-weight:800;font-size:1.2rem;padding:19px 16px;border-radius:14px;text-decoration:none;box-shadow:0 6px 16px rgba(37,211,102,.35)}</style>'
-                . '<img class="pass-photo" width="96" height="96" src="' . e($photo) . '" alt="Foto do grupo ' . e((string)$row['name']) . '">'
-                . '<h1 style="font-size:1.3rem;margin:12px 0 4px">' . e((string)$row['name']) . '</h1>'
-                . '<p class="meta">Você está entrando neste grupo</p>'
-                . '<p>Antes de continuar, você pode aproveitar para ver as ofertas da Shopee — ou ir direto pro grupo. Você escolhe:</p>'
-                . '<a class="pass-shopee" href="?p=shopee&id=' . (int)$row['id'] . '" rel="nofollow sponsored noopener">Ver ofertas na Shopee</a>'
-                . '<a class="pass-go" href="?p=entrar&id=' . (int)$row['id'] . '&origem=' . urlencode($origem) . '&continuar=1" rel="nofollow">Continuar pro grupo</a>'
-                . '<p class="meta" style="margin-top:12px"><a href="?p=grupo&id=' . (int)$row['id'] . '">Voltar à página do grupo</a></p>'
-                . '</section>';
-            layout('Você está entrando neste grupo', $body, ['robots' => 'noindex,nofollow']);
-            exit;
+        // Pedido nº 77 (SUBSTITUI a tela de passagem do nº 74, removida):
+        // estrategia ativa e SEM cookie valido = 1o clique: conta como
+        // clique da Shopee, marca o cookie e vai pro link de aplicativo
+        // da Shopee (reserva do fluxo com JavaScript, que mantem a pagina
+        // aberta; sem JS o navegador sai e a pessoa volta pelo historico).
+        // COM cookie (2o clique) ou estrategia desligada/vazia: direto
+        // pro grupo, contando o clique do grupo.
+        if (shopee_strategy_active() && !shopee_cookie_valid()) {
+            shopee_set_cookie();
+            record_click_event($row, 'primeiro_shopee');
+            header('Location: ' . shopee_app_link()); exit;
         }
         db()->prepare("UPDATE groups_whats SET clicks = clicks + 1 WHERE id=?")->execute([(int)$_GET['id']]);
         record_daily_stat((int)$_GET['id'], 'clicks'); // pedido nº 27: serie diaria da aba Analises
-        // nº 74: vindo da tela de passagem, a origem do evento e a tela de
-        // passagem; no caminho direto (estrategia desligada), a origem de sempre.
-        record_click_event($row, !empty($_GET['continuar']) && shopee_passage_active() ? 'passagem_grupo' : $origem); // pedido nº 57: origem + hora do clique
+        record_click_event($row, shopee_strategy_active() ? 'shopee_grupo' : $origem); // nº 77: com a estrategia ativa, este clique ja e o do grupo (2o clique); desligada, origem normal do nº 57
         bump('click');
         header('Location: ' . $url); exit;
     }
@@ -1219,18 +1226,24 @@ if ($p === 'admin') {
                 : '<p class="err">O envio FALHOU de verdade — nada foi entregue. Veja o diagnóstico na aba E-mail: em geral é o SPF/DKIM/MX do domínio ou o SMTP não configurado no config.php.</p>';
         }
     }
-    // Pedido nº 74: salvar a Estrategia Shopee transparente (liga/desliga +
-    // link GERAL de afiliado, sub_id achegrupo) em site_settings.
+    // Pedido nº 77: salvar a Estrategia Shopee em 2 cliques (liga/desliga +
+    // link DE APLICATIVO + validade do cookie em horas) em site_settings.
     $shopeeMsg = '';
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_shopee']) && !admin_csrf_ok()) {
         $shopeeMsg = '<p class="err">Sessão vencida (CSRF). Recarregue a página e tente de novo. Nada foi salvo.</p>';
     } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_shopee'])) {
-        $linkIn = trim((string)($_POST['shopee_affiliate_link'] ?? ''));
-        if ($linkIn !== '' && (!preg_match('#^https://#i', $linkIn) || filter_var($linkIn, FILTER_VALIDATE_URL) === false)) {
-            $shopeeMsg = '<p class="err">Link da Shopee inválido: use o endereço completo começando com https:// (ou deixe vazio pra desligar a tela de passagem). Nada foi salvo.</p>';
+        $linkIn = trim((string)($_POST['shopee_app_link'] ?? ($_POST['shopee_affiliate_link'] ?? '')));
+        $hoursIn = (int)($_POST['shopee_cookie_hours'] ?? 24);
+        $linkOk = $linkIn === '' || preg_match('#^shopeeid://#i', $linkIn) || (preg_match('#^https://#i', $linkIn) && filter_var($linkIn, FILTER_VALIDATE_URL) !== false);
+        if (!$linkOk) {
+            $shopeeMsg = '<p class="err">Link de aplicativo da Shopee inválido: use o link de aplicativo completo começando com https:// (ex.: link curto da Shopee) ou shopeeid:// (ou deixe vazio pra desligar a estratégia). Nada foi salvo.</p>';
+        } elseif ($hoursIn < 1 || $hoursIn > 8760) {
+            $shopeeMsg = '<p class="err">Validade do cookie inválida: use de 1 a 8760 horas (padrão 24). Nada foi salvo.</p>';
         } else {
             setting_set('shopee_passage_enabled', isset($_POST['shopee_passage_enabled']) ? '1' : '0');
+            setting_set('shopee_app_link', $linkIn);
             setting_set('shopee_affiliate_link', $linkIn);
+            setting_set('shopee_cookie_hours', (string)$hoursIn);
             header('Location: ?p=admin&aba=shopee&shopee=ok');
             exit;
         }
@@ -1693,24 +1706,25 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
         if (!$active) $h .= '<p class="meta">Nenhum destaque ativo.</p>';
         $h .= '<p class="meta">Pagamentos completos ficam em Comercial &gt; Pagamentos.</p>';
     } elseif ($abaAdmin === 'shopee') {
-        // Pedido nº 74: configuracao da tela de passagem + contagem dos
-        // cliques em cada botao dela (click_events, origem tela de passagem).
+        // Pedido nº 77: fluxo em 2 cliques (sem tela de passagem) +
+        // contadores SEPARADOS: Shopee (1o clique) x grupo (2o clique).
         $cntShopee = 0; $cntGrupo = 0;
         try {
-            $cntShopee = (int)db()->query("SELECT COUNT(*) FROM click_events WHERE origin='passagem_shopee'")->fetchColumn();
-            $cntGrupo = (int)db()->query("SELECT COUNT(*) FROM click_events WHERE origin='passagem_grupo'")->fetchColumn();
+            $cntShopee = (int)db()->query("SELECT COUNT(*) FROM click_events WHERE origin IN ('primeiro_shopee','passagem_shopee')")->fetchColumn();
+            $cntGrupo = (int)db()->query("SELECT COUNT(*) FROM click_events WHERE origin IN ('shopee_grupo','passagem_grupo')")->fetchColumn();
         } catch (Throwable $e) {}
-        $h .= '<h2>Estratégia Shopee — tela de passagem do botão Entrar</h2>'
-            . '<p class="meta">Transparente: ao tocar em <strong>Entrar no grupo</strong>, o visitante vê uma tela rápida com o grupo escolhido (&ldquo;Você está entrando neste grupo&rdquo;) e dois botões claros: <strong>Ver ofertas na Shopee</strong> (abre a Shopee geral pelo seu link de afiliado, sub_id achegrupo — não é um produto) e <strong>Continuar pro grupo</strong> (grande; vai pro convite do WhatsApp e conta o clique como sempre). Nada escondido e nada abre sozinho. Com a estratégia <strong>desligada</strong> ou o <strong>campo do link vazio</strong>, o Entrar volta a ir direto pro WhatsApp.</p>'
+        $h .= '<h2>Estratégia Shopee — 2 cliques no botão Entrar (sem tela de passagem)</h2>'
+            . '<p class="meta"><strong>1º clique</strong> em Entrar no grupo: abre a Shopee direto no <strong>aplicativo</strong> pelo seu link de afiliado (sub_id achegrupo), plantando o rastreio — a página do AcheGrupo continua aberta atrás. A pessoa volta e dá o <strong>2º clique</strong>: aí sim vai pro convite do grupo e conta o clique do grupo. A marcação fica num <strong>cookie</strong> pela validade abaixo (padrão 24h): dentro dela, todo clique vai direto pro grupo. Com a estratégia <strong>desligada</strong> ou o <strong>campo do link vazio</strong>, o Entrar vai direto pro grupo.</p>'
             . $shopeeMsg
             . '<form method="post" action="?p=admin&aba=shopee">' . $csrfField
-            . '<p><label><input type="checkbox" name="shopee_passage_enabled" value="1"' . (shopee_passage_enabled() ? ' checked' : '') . '> Estratégia ligada (mostrar a tela de passagem no botão Entrar)</label></p>'
-            . '<p><label>Link geral de afiliado da Shopee (sub_id achegrupo)<br><input type="url" name="shopee_affiliate_link" style="width:100%;max-width:640px" placeholder="https://shopee.com.br/... (link geral, não de um produto)" value="' . e(shopee_affiliate_link() !== '' ? shopee_affiliate_link() : (string)(setting_get('shopee_affiliate_link') ?? '')) . '"></label></p>'
+            . '<p><label><input type="checkbox" name="shopee_passage_enabled" value="1"' . (shopee_passage_enabled() ? ' checked' : '') . '> Estratégia ligada (1º clique abre a Shopee no app, 2º clique vai pro grupo)</label></p>'
+            . '<p><label>Link de aplicativo da Shopee (afiliado, sub_id achegrupo) — formato que abre direto no app, não na web<br><input type="url" name="shopee_app_link" style="width:100%;max-width:640px" placeholder="https://s.shopee.com.br/... (link de aplicativo gerado na sua conta de afiliado)" value="' . e(shopee_app_link()) . '"></label></p>'
+            . '<p><label>Validade da marcação (cookie) em horas<br><input type="number" name="shopee_cookie_hours" min="1" max="8760" step="1" style="width:120px" value="' . (int)shopee_cookie_hours() . '"></label> <span class="meta">Padrão: 24. Dentro da validade, os cliques vão direto pro grupo.</span></p>'
             . '<p><button class="btn" type="submit" name="save_shopee" value="1">Salvar estratégia Shopee</button></p></form>'
-            . '<h2>Cliques na tela de passagem</h2>'
-            . '<div class="stat-cards"><div class="stat-card"><strong>' . $cntShopee . '</strong><span>Ver ofertas na Shopee</span></div>'
-            . '<div class="stat-card"><strong>' . $cntGrupo . '</strong><span>Continuar pro grupo</span></div></div>'
-            . '<p class="meta">Os mesmos cliques aparecem separados na aba Análises, em &ldquo;Origem dos cliques&rdquo;, como &ldquo;Tela de passagem&rdquo;. Estado agora: <strong>' . (shopee_passage_active() ? 'ATIVA (tela de passagem ligada e link preenchido)' : 'DESLIGADA (Entrar vai direto pro WhatsApp)') . '</strong>.</p>';
+            . '<h2>Cliques separados</h2>'
+            . '<div class="stat-cards"><div class="stat-card"><strong>' . $cntShopee . '</strong><span>Shopee — 1º clique (abre o app)</span></div>'
+            . '<div class="stat-card"><strong>' . $cntGrupo . '</strong><span>Grupo — 2º clique (vai pro convite)</span></div></div>'
+            . '<p class="meta">Os mesmos cliques aparecem separados na aba Análises, em &ldquo;Origem dos cliques&rdquo;. Estado agora: <strong>' . (shopee_strategy_active() ? 'ATIVA (ligada, link de aplicativo preenchido, cookie de ' . (int)shopee_cookie_hours() . 'h)' : 'DESLIGADA (Entrar vai direto pro grupo)') . '</strong>.</p>';
     } elseif ($abaAdmin === 'banners') {
         $h .= '<h2>Banners da página inicial (carrossel)</h2>'
             . '<p class="meta">Os banners aparecem num carrossel retangular (largo e baixo) logo abaixo do cabeçalho da página inicial, acima do título e da busca, antes das categorias e dos grupos. Ele passa sozinho e a pessoa também passa com o dedo. Use pros seus avisos e anúncios: o link é opcional (só preencher quando o banner for um anúncio). Salvou aqui, muda na inicial na hora.</p>'
