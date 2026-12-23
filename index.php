@@ -793,7 +793,7 @@ if ($p === 'cadastrar-grupo') {
                         $offerForms26 .= '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . $newGroupId . '"><input type="hidden" name="days" value="' . (int)$dPlan26 . '"><button class="btn-sm btn">' . (int)$dPlan26 . ' dias — R$ ' . number_format($pricePlan26, 2, ',', '.') . '</button></form>';
                     }
                     $doneHtml = '<section class="box"><h1>Seu grupo já está no ar!</h1>'
-                        . '<p class="ok">Publicado de graça por <strong>24 horas</strong> (até ' . date('d/m/Y H:i', time() + 86400) . '). Depois ele sai do ar sozinho e avisamos você por e-mail. O mesmo grupo só pode usar o dia grátis de novo depois de 7 dias.</p>'
+                        . '<p class="ok">Publicado de graça por <strong>24 horas</strong> (até ' . date('d/m/Y H:i', time() + 86400) . '). Depois ele sai do ar sozinho e avisamos você por e-mail. O mesmo grupo só pode usar o dia grátis de novo depois de ' . free_cooldown_days() . ' dias.</p>'
                         . '<p><a class="btn" href="?p=grupo&id=' . $newGroupId . '">Ver meu grupo publicado</a></p>'
                         . plan_benefits_html()
                         . '<div class="express-box"><strong>Quer que seu grupo fique mais tempo?</strong><br><span class="meta">Escolha um plano e pague com Pix aqui no site (ativação automática, sem atendimento):</span><div class="offer-plans">' . $offerForms26 . '</div></div>'
@@ -808,7 +808,12 @@ if ($p === 'cadastrar-grupo') {
                     // analise; especifica so em regra de formulario/
                     // negocio). Motivo detalhado fica interno (admin).
                     $pub103 = trim((string)($publicReason103 ?? '')) !== '' ? (string)$publicReason103 : 'Este grupo não pôde ser publicado. Confira o link, o nome e a descrição e tente de novo.';
-                    $msg = '<p class="err">' . e($pub103) . '</p>';
+                    // Pedido nº 121: mesmo link dentro do intervalo = caixinha CURTA (sem textao), com botao pros planos (painel).
+                    if (is_free_reuse_reason($pub103)) {
+                        $msg = '<div class="free-reuse-box" style="background:#fff8e1;border:1px solid #f2d06b;border-radius:12px;padding:14px 16px;margin:0 0 14px;line-height:1.5"><p style="margin:0 0 10px;font-weight:600">' . e($pub103) . '</p><p style="margin:0"><a class="btn" href="?p=painel">Veja os planos</a></p></div>';
+                    } else {
+                        $msg = '<p class="err">' . e($pub103) . '</p>';
+                    }
                 }
             }
         }
@@ -874,7 +879,7 @@ if ($p === 'cadastrar-grupo') {
             . '</form>'
             . $previewCard
             . '<div class="publish-bar"><p class="reg-error" id="regError" role="alert"></p><button class="btn btn-publish" type="submit" form="regForm" id="regPublishBtn">Publicar grátis</button></div>' . $previewScript . $validateScript
-            . '<p class="meta">Banner opcional. <strong>Grátis por apenas 1 dia (24h):</strong> seu grupo fica divulgado de graça, aparece nas listas, na busca e na categoria e ganha visibilidade pra quem procura exatamente esse tema; depois ele sai do ar sozinho; só continua quem paga um plano (' . expiry_plans_text() . '). <strong>Mesmo grupo só de graça a cada 7 dias:</strong> antes de 7 dias, outro dia grátis do mesmo grupo não é liberado; nesse caso, utilize os planos' . (express_active() ? ' (prorrogação expressa de +' . express_hours() . 'h por R$ ' . number_format(express_price(), 2, ',', '.') . ' ou um plano de destaque)' : '') . '. Passados 7 dias, o mesmo grupo pode usar o dia grátis de novo. Grupo diferente pode usar o grátis normalmente.</p></section>');
+            . '<p class="meta">Banner opcional. <strong>Grátis por apenas 1 dia (24h):</strong> seu grupo fica divulgado de graça, aparece nas listas, na busca e na categoria e ganha visibilidade pra quem procura exatamente esse tema; depois ele sai do ar sozinho; só continua quem paga um plano (' . expiry_plans_text() . '). <strong>Mesmo grupo só de graça a cada ' . free_cooldown_days() . ' dias:</strong> antes de ' . free_cooldown_days() . ' dias, outro dia grátis do mesmo grupo não é liberado; nesse caso, utilize os planos' . (express_active() ? ' (prorrogação expressa de +' . express_hours() . 'h por R$ ' . number_format(express_price(), 2, ',', '.') . ' ou um plano de destaque)' : '') . '. Passados ' . free_cooldown_days() . ' dias, o mesmo grupo pode usar o dia grátis de novo. Grupo diferente pode usar o grátis normalmente.</p></section>');
         exit;
     }
 
@@ -907,7 +912,7 @@ if ($p === 'atualizar-link' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     // e atualizar o link NAO libera outro dia gratis nem reinicia a carencia
     // de 7 dias (register_free_use preserva a data original deste grupo).
     $reuse = find_free_reuse(['invite_url' => $newUrl, 'name' => '', 'photo_url' => '', 'user_id' => 0, 'user_email' => ''], $gid);
-    if ($reuse && (int)($reuse['group_id'] ?? 0) !== $gid) { $_SESSION['painel_err'] = 'Este link é de outro grupo que já foi divulgado no AcheGrupo e está na carência de 7 dias do dia grátis. Use o link de convite do seu próprio grupo.'; header('Location: ?p=painel'); exit; }
+    if ($reuse && (int)($reuse['group_id'] ?? 0) !== $gid) { $_SESSION['painel_err'] = 'Este link é de outro grupo que já foi divulgado no AcheGrupo e está na carência de ' . free_cooldown_days() . ' dias do dia grátis. Use o link de convite do seu próprio grupo.'; header('Location: ?p=painel'); exit; }
     $newStatus = ($meta['link_status'] ?? 'unknown') === 'ok' ? 'ok' : 'unknown';
     db()->prepare("UPDATE groups_whats SET invite_url=?, link_status=?, link_checked_at=?, link_down_since=NULL, link_reports_broken=0, link_reports_ok=0 WHERE id=?")
         ->execute([$newUrl, $newStatus, date('Y-m-d H:i:s'), $gid]);
@@ -1465,6 +1470,23 @@ if ($p === 'admin') {
         }
     }
     if (($_GET['shopee'] ?? '') === 'ok') $shopeeMsg = '<p class="ok">Estratégia Shopee salva! O botão Entrar já está usando a configuração nova.</p>';
+    // Pedido nº 121: salvar o INTERVALO do dia gratis (mesmo link).
+    $freeCooldownMsg = '';
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_free_cooldown'])) {
+        if (!admin_csrf_ok()) {
+            $freeCooldownMsg = '<p class="err">Sessão vencida (CSRF). Recarregue a página e tente de novo. Nada foi salvo.</p>';
+        } else {
+            $cdIn = (int)($_POST['free_cooldown_days'] ?? 0);
+            if ($cdIn < 1 || $cdIn > 365) {
+                $freeCooldownMsg = '<p class="err">Intervalo inválido: use de 1 a 365 dias. Nada foi salvo.</p>';
+            } else {
+                setting_set('free_cooldown_days', (string)$cdIn);
+                header('Location: ?p=admin&aba=gerais&free_cooldown=ok');
+                exit;
+            }
+        }
+    }
+    if (($_GET['free_cooldown'] ?? '') === 'ok') $freeCooldownMsg = '<p class="ok">Intervalo salvo! O site já está usando o novo intervalo no cálculo e na caixinha do mesmo link.</p>';
     // Pedido nº 25: salvar os planos configuraveis (preco, duracao, ativo).
     $planMsg = '';
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_plans']) && !admin_csrf_ok()) {
@@ -2159,6 +2181,12 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
         if($pgP*$perP<$cntP) $h .= '<a class="btn-ghost" href="?p=admin&aba=pagamentos&pg=' . ($pgP+1) . '&status=' . urlencode($fPay) . '">Próxima →</a>';
     } elseif ($abaAdmin === 'gerais') {
         $cfg76=cfg(); $drv76=''; try{$drv76=(string)db()->getAttribute(PDO::ATTR_DRIVER_NAME);}catch(Throwable $e){}
+        // Pedido nº 121: intervalo do dia gratis (mesmo link) CONFIGURAVEL.
+        $h .= '<h2>Dia grátis — intervalo do mesmo link</h2>' . $freeCooldownMsg
+            . '<p class="meta">De quantos em quantos dias o mesmo grupo pode usar o dia grátis de novo. Padrão: 7 dias. Ao salvar, o site passa a respeitar o novo valor na hora — no cálculo da data de liberação e no texto da caixinha curta que a pessoa vê.</p>'
+            . '<form method="post" action="?p=admin&aba=gerais">' . $csrfField
+            . '<label>Intervalo (em dias)<input name="free_cooldown_days" type="number" min="1" max="365" step="1" required value="' . (int)free_cooldown_days() . '"></label>'
+            . '<p><button class="btn" type="submit" name="save_free_cooldown" value="1">Salvar intervalo</button></p></form>';
         $h .= '<h2>Configurações gerais (somente leitura)</h2><p class="meta">Estes valores vivem no config.php do servidor (fora do GitHub) e não são editáveis aqui — nenhum segredo é exibido.</p><div class="admin-wrap"><table class="admin-table">'
             . '<tr><th>Site (site_url)</th><td>' . e(site_base()) . '</td></tr>'
             . '<tr><th>Banco em uso</th><td>' . e($drv76==='mysql'?'MySQL (configurado)':'SQLite local (db_name vazio no config)') . '</td></tr>'

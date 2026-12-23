@@ -1825,7 +1825,20 @@ function expire_highlights(): void {
 //   3) nome normalizado igual + MESMA foto do grupo.
 // Grupo DIFERENTE da mesma pessoa (nome, foto e link diferentes) usa o
 // gratis normalmente — a carencia e por GRUPO, nao por pessoa.
-function free_cooldown_days(): int { return 7; }
+// Pedido nº 121: intervalo CONFIGURAVEL pelo dono no admin
+// (Admin > Configuracoes > Gerais), gravado em site_settings
+// na chave free_cooldown_days. Padrao 7 dias; vale 1 a 365.
+// Lido a cada requisicao (sem cache), entao salvar no admin
+// muda na hora o calculo da liberacao e o texto da caixinha.
+function free_cooldown_days(): int {
+    $v = setting_get('free_cooldown_days');
+    if ($v === null || trim((string)$v) === '' || !is_numeric(trim((string)$v))) return 7;
+    $d = (int)trim((string)$v);
+    if ($d < 1) return 1;
+    if ($d > 365) return 365;
+    return $d;
+}
+function free_cooldown_release_ts(int $usedTs): int { return $usedTs + free_cooldown_days() * 86400; }
 function invite_code(string $url): string {
     if (preg_match('#chat\.whatsapp\.com/(?:invite/)?([A-Za-z0-9]{10,})#', trim($url), $m)) return $m[1];
     // Pedido nº 119: canal (whatsapp.com/channel/...) usa o proprio codigo,
@@ -1840,14 +1853,16 @@ function normalize_group_name(string $name): string {
     return trim(preg_replace('/\s+/', ' ', $n));
 }
 function free_reuse_block_reason(?int $usedTs): string {
-    $when = $usedTs ? ' O dia grátis deste grupo foi usado em ' . date('d/m/Y H:i', $usedTs)
-        . ' e libera de novo em ' . date('d/m/Y H:i', $usedTs + free_cooldown_days() * 86400) . '.' : '';
-    return 'Você só pode mandar o mesmo grupo de graça a cada 7 dias.' . $when
-        . ' Este grupo já foi divulgado de graça há menos de 7 dias, então o cadastro grátis dele está bloqueado agora. '
-        . plan_benefits_text() . chr(10) . chr(10) . 'Pra divulgar antes disso, utilize os planos: ' . (express_active() ? 'prorrogação expressa de +' . express_hours() . ' horas por R$ ' . number_format(express_price(), 2, ',', '.') . ' ou ' : '')
-        . 'um plano (' . expiry_plans_text() . '), com Pix aqui no site e ativação automática. '
-        . 'Se o grupo é seu, abra Meu painel: o grupo original continua lá — atualize o link dele se precisar (sem custo) e pague nele pra reativar. '
-        . 'Passados 7 dias do último uso, o mesmo grupo pode usar o dia grátis de novo. Grupo diferente do mesmo dono pode usar o grátis normalmente.';
+    // Pedido nº 121: caixinha CURTA, so o essencial (o textao antigo
+    // com regra + propaganda dos planos + instrucoes SUMIU).
+    // A data de liberacao usa o intervalo ATUAL do admin.
+    if ($usedTs) {
+        return 'Este grupo já usou o dia grátis. Ele libera de novo em ' . date('d/m/Y', free_cooldown_release_ts($usedTs)) . '. Quer divulgar antes? Veja os planos.';
+    }
+    return 'Este grupo já usou o dia grátis. Quer divulgar antes? Veja os planos.';
+}
+function is_free_reuse_reason(string $text): bool {
+    return str_contains($text, 'já usou o dia grátis');
 }
 // Procura o MESMO grupo entre quem usou o gratis ha MENOS de 7 dias
 // (registro permanente + historico de groups_whats aprovados). Devolve
