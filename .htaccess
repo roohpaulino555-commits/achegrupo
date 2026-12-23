@@ -5,6 +5,9 @@ DirectoryIndex index.php
 # redireciona; esta regra garante mesmo fora dela). Localhost fica fora.
 <IfModule mod_rewrite.c>
   RewriteEngine On
+  # SEO: www -> dominio principal (301)
+  RewriteCond %{HTTP_HOST} ^www\.achegrupo\.store$ [NC]
+  RewriteRule ^(.*)$ https://achegrupo.store/$1 [L,R=301]
   RewriteCond %{HTTPS} off
   RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1) [NC]
   RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
