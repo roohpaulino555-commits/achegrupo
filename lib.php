@@ -3957,7 +3957,8 @@ function paid_first_order(string $then): string {
     $img = '<span class="card-round"><img class="card-round-img" width="96" height="96" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '">'
         . ($isNew ? '<span class="new-ribbon new-ribbon-round">NOVO</span>' : '') . '</span>';
     // Pedido nº 137 (2026-12-23, CORRECAO do nº 136): o contador do CARTAO mostra SO o olhinho com o total de IMPRESSOES reais do grupo (impressions, cada exibicao do cartao nas listas, contadas por record_impressions — que ja inclui a exibicao atual). VISUALIZACOES e CLIQUES NAO aparecem no cartao: ficam DENTRO da pagina do grupo (os dois contadores la) e seguem no Meu Painel e nas Analises/admin, sem mudanca.
-    $stats = '<p class="meta card-stats">' . icon_svg('eye') . ' <strong>' . number_format((int)($g['impressions'] ?? 0), 0, ',', '.') . ' impressões</strong></p>';
+    // Pedido nº 168: cartao publico sem rotulo — so o olhinho + o numero.
+    $stats = '<p class="meta card-stats">' . icon_svg('eye') . ' <strong>' . number_format((int)($g['impressions'] ?? 0), 0, ',', '.') . '</strong></p>';
     // Pedido nº 43: CARTAO INTEIRO CLICAVEL. O .card-link e um link so,
     // com ::after cobrindo todo o <article> (stretched link): clicar na
     // foto, no nome, no resuminho, nos cliques ou em qualquer area vazia
@@ -4012,7 +4013,7 @@ function premium_card(array $g): string {
         . '<div class="pcard-head">'
         . '<h3 class="pcard-name">' . e($g['name']) . '</h3>'
         . '<p class="pcard-summary">' . e($desc162) . '</p></div></div>'
-        . '<div class="pcard-foot"><span class="pcard-clicks">' . icon_svg('eye') . ' ' . number_format((int)($g['impressions'] ?? 0), 0, ',', '.') . ' impressões</span>'
+        . '<div class="pcard-foot"><span class="pcard-clicks">' . icon_svg('eye') . ' ' . number_format((int)($g['impressions'] ?? 0), 0, ',', '.') . '</span>'
         . '<a class="pcard-join" href="' . e(site_base()) . '/?p=entrar&id=' . (int)$g['id'] . '&origem=premium" rel="nofollow">' . icon_svg('message') . ' Entrar no grupo</a></div></article>';
 }
 
