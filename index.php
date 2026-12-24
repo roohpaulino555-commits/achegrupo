@@ -14,6 +14,7 @@ $p = $_GET['p'] ?? 'home';
 if (!empty($_GET['ref'])) { $_SESSION['aff_ref'] = trim((string)$_GET['ref']); setcookie('achegrupo_ref', trim((string)$_GET['ref']), ['expires'=>time()+30*86400,'path'=>'/','samesite'=>'Lax','secure'=>(!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS']!=='off'),'httponly'=>false]); }
 fix_adult_false_positive_113(); // pedido nº 113: libera falso positivo de adulto (roda 1 vez)
 expire_highlights();
+autonomia_maybe_trigger(); // pedido nº 154: Central Autonoma — no maximo 1 ciclo leve a cada 30 min; se o cron parar, o site se recupera sozinho (pagamentos travados, destaques, links), tudo registrado em autonomia_log
 shopee_apply_link_78(); // pedido nº 78: uma unica vez, semeia o link de aplicativo oficial e liga a estrategia do nº 77
 // Pedido nº 118: sessao longa do CLIENTE — sem sessao PHP, mas com o
 // cookie seguro de 'manter conectado' valido (30 dias), o cliente volta
