@@ -1,7 +1,7 @@
 <?php
 // Copie para config.php no servidor e preencha. Veja README.md.
 return [
-    'site_url' => 'https://achegrupo.example.com',
+    'site_url' => 'https://whatsapp.achelinks.com.br',
     'db_host' => '',
     'db_name' => '',
     'db_user' => '',
