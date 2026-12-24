@@ -3086,13 +3086,19 @@ function admin_analytics(): array {
 
 // Pedido nº 27: cada exibicao do cartao de um grupo numa lista publica
 // (home, busca, categoria, relacionados) soma 1 IMPRESSAO daquele grupo.
-function record_impressions(array $rows): void {
-    foreach ($rows as $r) {
+// Pedido nº 137: as linhas sao recebidas POR REFERENCIA e o contador em
+// memoria tambem soma 1, pra o cartao (que mostra o total de impressoes)
+// exibir o numero REAL ja incluindo a exibicao atual — o mesmo total que
+// ficou gravado no banco nesta carga da pagina.
+function record_impressions(array &$rows): void {
+    foreach ($rows as &$r) {
         $gid = (int)($r['id'] ?? 0);
         if ($gid <= 0) continue;
         try { db()->prepare("UPDATE groups_whats SET impressions = COALESCE(impressions, 0) + 1 WHERE id = ?")->execute([$gid]); } catch (Throwable $e) {}
         record_daily_stat($gid, 'impressions');
+        $r['impressions'] = (int)($r['impressions'] ?? 0) + 1;
     }
+    unset($r);
 }
 // Pedido nº 27: dados da aba Analises — totais e por grupo (dos contadores
 // reais do proprio site) + serie dos ultimos 7 dias (da tabela diaria).
@@ -3301,8 +3307,8 @@ function paid_first_order(string $then): string {
     // de informacoes logo abaixo). A fitinha "VIP" sobre a foto saiu.
     $img = '<span class="card-round"><img class="card-round-img" width="96" height="96" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '">'
         . ($isNew ? '<span class="new-ribbon new-ribbon-round">NOVO</span>' : '') . '</span>';
-    // Pedido nº 136 (2026-12-23, substitui a exibicao do nº 41): o contador do CARTAO mostra VISUALIZACOES reais (views, aberturas da pagina do grupo, contadas por register_group_view), NAO cliques. Os cliques continuam existindo e aparecendo no Meu Painel e nas Analises/admin, sem mudanca.
-    $stats = '<p class="meta card-stats">' . icon_svg('eye') . ' <strong>' . number_format((int)($g['views'] ?? 0), 0, ',', '.') . ' visualizações</strong></p>';
+    // Pedido nº 137 (2026-12-23, CORRECAO do nº 136): o contador do CARTAO mostra SO o olhinho com o total de IMPRESSOES reais do grupo (impressions, cada exibicao do cartao nas listas, contadas por record_impressions — que ja inclui a exibicao atual). VISUALIZACOES e CLIQUES NAO aparecem no cartao: ficam DENTRO da pagina do grupo (os dois contadores la) e seguem no Meu Painel e nas Analises/admin, sem mudanca.
+    $stats = '<p class="meta card-stats">' . icon_svg('eye') . ' <strong>' . number_format((int)($g['impressions'] ?? 0), 0, ',', '.') . ' impressões</strong></p>';
     // Pedido nº 43: CARTAO INTEIRO CLICAVEL. O .card-link e um link so,
     // com ::after cobrindo todo o <article> (stretched link): clicar na
     // foto, no nome, no resuminho, nos cliques ou em qualquer area vazia
@@ -3324,7 +3330,8 @@ function paid_first_order(string $then): string {
 // num canto, sombra quente discreta, FOTO REDONDA com ANEL DOURADO,
 // selo PREMIUM dourado pequeno (so ele, sem VIP), nome em letra
 // elegante (serifada), resumo curto um pouco maior que o do cartao
-// comum, cliques e o botao verde "Entrar no grupo" ocupando a base.
+// comum, impressoes (olhinho, pedido nº 137) e o botao verde
+// "Entrar no grupo" ocupando a base.
 // O cartao inteiro segue clicavel pra pagina do grupo (link esticado),
 // com o botao Entrar acima da camada, indo direto pro convite.
 function premium_summary(array $g): string {
@@ -3350,7 +3357,7 @@ function premium_card(array $g): string {
         . '<div class="pcard-head"><p class="pcard-badge-row">' . premium_badge() . '</p>'
         . '<h3 class="pcard-name">' . e($g['name']) . '</h3>'
         . '<p class="pcard-summary">' . e(premium_summary($g)) . '</p></div></div>'
-        . '<p class="pcard-clicks">' . icon_svg('eye') . ' ' . number_format((int)($g['views'] ?? 0), 0, ',', '.') . ' visualizações</p>'
+        . '<p class="pcard-clicks">' . icon_svg('eye') . ' ' . number_format((int)($g['impressions'] ?? 0), 0, ',', '.') . ' impressões</p>'
         . '<a class="pcard-join" href="' . e(site_base()) . '/?p=entrar&id=' . (int)$g['id'] . '&origem=premium" rel="nofollow">' . icon_svg('message') . ' Entrar no grupo</a></article>';
 }
 
