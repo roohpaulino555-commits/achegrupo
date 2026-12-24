@@ -1865,7 +1865,7 @@ if ($p === 'planos' && $_SERVER['REQUEST_METHOD'] === 'GET') {
     $cards = '';
     foreach ($planList as $i => $pl) {
         $isFav = $i === $favIdx && count($planList) >= 2;
-        $cards .= '<label class="pl124-plan' . ($isFav ? ' sel' : '') . '">'
+        $cards .= '<label class="pl124-plan' . ($isFav ? ' sel' : '') . '" data-days="' . (int)$pl['days'] . '" data-price="R$ ' . number_format($pl['price'], 2, ',', '.') . '">'
             . ($isFav ? '<span class="pl124-badge">' . icon_svg('star') . ' MAIS ESCOLHIDO</span>' : '')
             . '<input type="radio" name="days" value="' . (int)$pl['days'] . '"' . ($isFav ? ' checked' : '') . '>'
             . '<span class="pl124-radio" aria-hidden="true"></span>'
@@ -1948,13 +1948,17 @@ if ($p === 'planos' && $_SERVER['REQUEST_METHOD'] === 'GET') {
         . '.pl124-recent-when{flex:none;display:inline-flex;align-items:center;gap:4px;color:#12a150;font-size:.82rem;font-weight:600}.pl124-recent-when .ic{width:15px;height:15px}'
         . '.pl124-group-pick{display:flex;align-items:center;gap:10px;margin:0 0 14px;font-weight:700;color:#24352b}.pl124-group-pick select{flex:1;padding:11px;border:1.5px solid #dfe6e1;border-radius:11px;font:inherit;background:#fff;min-width:0}'
         . '.pl124-group-one{margin:0 0 14px;color:#44564c}'
+        . '.pl197-cta{display:none;position:sticky;bottom:74px;z-index:46;margin:2px 0 14px;padding:12px;background:#effaf2;border:1.5px solid #22b45e;border-radius:16px;box-shadow:0 8px 22px rgba(18,161,80,.22)}'
+        . '.pl197-cta.on{display:block}'
+        . '.pl197-cta-btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;background:#1db954;color:#fff;font-weight:800;font-size:1.05rem;padding:16px 14px;border:none;border-radius:13px;cursor:pointer;text-decoration:none;box-shadow:0 6px 16px rgba(18,161,80,.32);text-align:center}'
+        . '.pl197-cta-note2{display:block;text-align:center;color:#24513a;font-size:.86rem;font-weight:600;margin:9px 2px 0;line-height:1.4}'
         . '.pl124-cta{position:sticky;bottom:74px;padding:14px 0 4px;background:linear-gradient(180deg,rgba(247,248,247,0),#f7f8f7 38%);z-index:40}'
         . '.pl124-cta-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;background:#1db954;color:#fff;font-weight:800;font-size:1.08rem;padding:17px 18px;border:none;border-radius:14px;cursor:pointer;text-decoration:none;box-shadow:0 8px 20px rgba(18,161,80,.35)}'
         . '.pl124-cta-arrow{margin-left:auto;background:rgba(255,255,255,.25);width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:1.15rem;line-height:1}'
         . '.pl124-cta-note{display:flex;align-items:center;justify-content:center;gap:6px;color:#5b6b62;font-size:.84rem;margin:10px 0 2px}.pl124-cta-note .ic{color:#12a150;width:16px;height:16px}'
         . '@media(prefers-reduced-motion:reduce){.pl124-track{transition:none}}'
         . '</style>';
-    $js124 = '<script>(function(){var cards=document.querySelectorAll(".pl124-plan");cards.forEach(function(c){c.addEventListener("click",function(){cards.forEach(function(x){x.classList.remove("sel");});c.classList.add("sel");var r=c.querySelector("input[type=radio]");if(r)r.checked=true;});});var sel=document.getElementById("pl124GroupSel");if(sel)sel.addEventListener("change",function(){window.location.href="?p=planos&grupo="+encodeURIComponent(sel.value);});})();</script>';
+    $js124 = '<script>(function(){var cards=document.querySelectorAll(".pl124-plan");var cta=document.getElementById("pl197Cta");var info=document.getElementById("pl197Info");var note=document.getElementById("pl197Note");function show197(c){if(!cta)return;var d=c.getAttribute("data-days")||"";var pr=c.getAttribute("data-price")||"";var label=(d?d+" dias":"plano")+(pr?" \u00b7 "+pr:"");if(info)info.textContent=" \u2014 "+label;if(note)note.textContent="Voc\u00ea vai pagar o plano escolhido: "+label+". A prorroga\u00e7\u00e3o expressa \u00e9 outra op\u00e7\u00e3o, separada, logo abaixo.";cta.classList.add("on");}cards.forEach(function(c){c.addEventListener("click",function(){cards.forEach(function(x){x.classList.remove("sel");});c.classList.add("sel");var r=c.querySelector("input[type=radio]");if(r)r.checked=true;show197(c);});});var sel=document.getElementById("pl124GroupSel");if(sel)sel.addEventListener("change",function(){window.location.href="?p=planos&grupo="+encodeURIComponent(sel.value);});})();</script>';
     $head124 = '<div class="pl124"><h1>Destaque seu <em>grupo</em></h1><p class="pl124-sub">Mais gente entrando no seu grupo,<br>todos os dias</p>' . $benefits;
     if ($selGroup) {
         // Ordem do mockup: planos, expressa, social; o botao de continuar
@@ -1962,6 +1966,7 @@ if ($p === 'planos' && $_SERVER['REQUEST_METHOD'] === 'GET') {
         $body124 = $style124 . $head124
             . '<form method="post" action="?p=destacar" id="pl124Form">' . $groupField
             . '<h2 class="pl124-h2">Escolha o plano</h2>' . $cards . '</form>'
+            . '<div class="pl197-cta" id="pl197Cta" aria-live="polite"><button class="pl197-cta-btn" type="submit" form="pl124Form">Continuar para o pagamento<span id="pl197Info"></span> <span class="pl124-cta-arrow">&rarr;</span></button><span class="pl197-cta-note2" id="pl197Note"></span></div>'
             . (express_active() ? '<h2 class="pl124-h2">Só precisa de mais um dia?</h2>' . $expressHtml : '')
             . $social
             . '<div class="pl124-cta"><button class="pl124-cta-btn" type="submit" form="pl124Form">Continuar pro pagamento <span class="pl124-cta-arrow">&rarr;</span></button>'
@@ -1970,6 +1975,7 @@ if ($p === 'planos' && $_SERVER['REQUEST_METHOD'] === 'GET') {
         $ctaHref = $u ? '?p=cadastrar-grupo' : '?p=entrar-conta';
         $body124 = $style124 . $head124
             . '<h2 class="pl124-h2">Escolha o plano</h2><div>' . $cards . '</div>'
+            . '<div class="pl197-cta" id="pl197Cta" aria-live="polite"><a class="pl197-cta-btn" href="' . $ctaHref . '">Continuar para o pagamento<span id="pl197Info"></span> <span class="pl124-cta-arrow">&rarr;</span></a><span class="pl197-cta-note2" id="pl197Note"></span></div>'
             . (express_active() ? '<h2 class="pl124-h2">Só precisa de mais um dia?</h2>' . $expressHtml : '')
             . $social
             . '<div class="pl124-cta"><a class="pl124-cta-btn" href="' . $ctaHref . '">Continuar pro pagamento <span class="pl124-cta-arrow">&rarr;</span></a>'
