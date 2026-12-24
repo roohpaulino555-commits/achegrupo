@@ -617,19 +617,25 @@ function notify_owner_link_broken(array $g, string $source): bool {
     // (?p=painel&corrigir=<id>#corrigir-<id>), usado no e-mail abaixo e
     // renderizado como botao na caixinha do sininho (index.php, layout).
     $panelUrl = (cfg()['site_url'] ?? 'https://gruposwhatsapp.achelinks.com.br') . '/?p=painel&corrigir=' . $gid . '#corrigir-' . $gid;
+    // Pedido nº 206: a NOTIFICACAO (balaozinho do sino) e CURTA; o texto
+    // completo e as instrucoes detalhadas vao SO no e-mail ($mailBody).
     if ($source === 'visitante') {
-        $title = 'Um visitante avisou: o link do seu grupo não funcionou';
-        $body = "Um visitante do AcheLinks Grupos WhatsApp marcou \"o link não funcionou\" no grupo \"{$g['name']}\". "
+        $title = 'Seu link foi reportado';
+        $body = "Um visitante avisou que o link do grupo \"{$g['name']}\" não funcionou. Gere um link novo no WhatsApp e toque em CORRIGIR LINK.";
+        $mailTitle = 'Um visitante avisou: o link do seu grupo não funcionou';
+        $mailBody = "Um visitante do AcheLinks Grupos WhatsApp marcou \"o link não funcionou\" no grupo \"{$g['name']}\". "
             . 'Confira o link de convite: se ele não estiver funcionando, gere um link de convite novo no WhatsApp e toque em CORRIGIR LINK nesta notificação pra ir direto pra edição deste grupo e trocar o link quebrado pelo novo, sem custo — ao salvar, o site valida o link novo na hora e, estando válido, o grupo volta ao normal e este aviso some sozinho.';
     } else {
-        $title = 'O link do seu grupo caiu no AcheLinks Grupos WhatsApp';
-        $body = "Detectamos que o link de convite do grupo \"{$g['name']}\" não está funcionando (revogado, expirado ou grupo lotado) e o grupo saiu das listas do AcheLinks Grupos WhatsApp. "
+        $title = 'O link do seu grupo caiu';
+        $body = "O link do grupo \"{$g['name']}\" não está funcionando e ele saiu das listas. Gere um link novo no WhatsApp e toque em CORRIGIR LINK.";
+        $mailTitle = 'O link do seu grupo caiu no AcheLinks Grupos WhatsApp';
+        $mailBody = "Detectamos que o link de convite do grupo \"{$g['name']}\" não está funcionando (revogado, expirado ou grupo lotado) e o grupo saiu das listas do AcheLinks Grupos WhatsApp. "
             . 'Gere um link de convite novo no WhatsApp e toque em CORRIGIR LINK nesta notificação pra ir direto pra edição deste grupo e trocar o link quebrado pelo novo, sem custo — ao salvar, o site valida o link novo na hora e, estando válido, o grupo volta ao normal e este aviso some sozinho.';
     }
     db()->prepare("INSERT INTO notifications (user_id, group_id, type, source, title, body) VALUES (?,?, 'link_broken', ?, ?, ?)")
         ->execute([(int)$owner['id'], $gid, $source, $title, $body]);
-    notify_email($owner['email'], $title,
-        "Olá, {$owner['name']}!\n\n{$body}\n\nCORRIGIR LINK: {$panelUrl}\n");
+    notify_email($owner['email'], $mailTitle,
+        "Olá, {$owner['name']}!\n\n{$mailBody}\n\nCORRIGIR LINK: {$panelUrl}\n");
     return true;
 }
 
@@ -2054,7 +2060,9 @@ function expiry_offer_body(array $g, string $situation): string {
 // Notifica painel + e-mail SEM deduplicacao eterna: quem chama controla a
 // frequencia pelos marcadores do grupo (ver process_expiry_offers,
 // process_free_expiry e expire_highlights).
-function notify_owner_expiry(array $g, string $type, string $title, string $body): bool {
+function notify_owner_expiry(array $g, string $type, string $title, string $body, string $emailBody = ''): bool {
+    // Pedido nº 206: $body e o texto CURTO da notificacao (balaozinho);
+    // $emailBody (opcional) e o texto completo, usado SO no e-mail.
     $st = db()->prepare("SELECT u.id, u.email, u.name FROM users u JOIN groups_whats gw ON gw.user_id=u.id WHERE gw.id=?");
     $st->execute([(int)$g['id']]);
     $owner = $st->fetch(PDO::FETCH_ASSOC);
@@ -2062,7 +2070,7 @@ function notify_owner_expiry(array $g, string $type, string $title, string $body
     db()->prepare("INSERT INTO notifications (user_id, group_id, type, source, title, body) VALUES (?,?,?, 'sistema', ?, ?)")
         ->execute([(int)$owner['id'], (int)$g['id'], $type, $title, $body]);
     $panelUrl = (cfg()['site_url'] ?? 'https://gruposwhatsapp.achelinks.com.br') . '/?p=painel';
-    notify_email($owner['email'], $title, "Olá, {$owner['name']}!\n\n{$body}\n\nContinuar agora: {$panelUrl}\n");
+    notify_email($owner['email'], $title, "Olá, {$owner['name']}!\n\n" . ($emailBody !== '' ? $emailBody : $body) . "\n\nContinuar agora: {$panelUrl}\n");
     return true;
 }
 // Aviso do plano PAGO acabando: faltando 2 dias (48h) ou menos pro
@@ -2077,7 +2085,12 @@ function process_expiry_offers(int $limit = 100): int {
         if ($until > time() && ($until - time()) <= 48 * 3600 && empty($g['highlight_warned_at'])) {
             $left = $until - time();
             $leftTxt = $left >= 86400 ? intdiv($left, 86400) . ' dia(s)' : intdiv($left, 3600) . 'h ' . intdiv($left % 3600, 60) . 'min';
-            if (notify_owner_expiry($g, 'highlight_expiring', 'Quer manter seu grupo no topo?',
+            // Pedido nº 206 + nº 201: notificacao CURTA — o que acaba e o
+            // DESTAQUE, o grupo segue no ar. O textao da oferta
+            // (expiry_offer_body) vai SO no e-mail, nunca na notificacao.
+            $expTitle206 = $left >= 86400 ? 'Faltam poucos dias pro seu destaque acabar' : 'Faltam poucas horas pro seu destaque acabar';
+            $expBody206 = 'O destaque do grupo "' . $g['name'] . '" acaba em ' . $leftTxt . ' (' . date('d/m/Y H:i', $until) . '). Seu grupo continua no ar como grupo normal. Renove pelo painel pra manter o destaque.';
+            if (notify_owner_expiry($g, 'highlight_expiring', $expTitle206, $expBody206,
                 expiry_offer_body($g, 'O destaque do seu grupo vence em ' . $leftTxt . ' (' . date('d/m/Y H:i', $until) . ') e, sem renovação, ele perde o destaque — mas segue no ar como grupo normal.'))) {
                 db()->prepare("UPDATE groups_whats SET highlight_warned_at=? WHERE id=?")->execute([date('Y-m-d H:i:s'), (int)$g['id']]);
                 $n++;
@@ -2273,7 +2286,10 @@ function expire_highlights(): void {
         $st = db()->prepare("SELECT * FROM groups_whats WHERE status='approved' AND highlight_until IS NOT NULL AND highlight_until < ? AND (highlight_expired_notified_at IS NULL OR highlight_expired_notified_at = '')");
         $st->execute([date('Y-m-d H:i:s')]);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $g) {
-            if (notify_owner_expiry($g, 'highlight_expired', 'Seu destaque acabou — quer voltar pro topo?',
+            // Pedido nº 206 + nº 201: notificacao CURTA ('Seu destaque
+            // acabou'); a oferta completa vai SO no e-mail.
+            if (notify_owner_expiry($g, 'highlight_expired', 'Seu destaque acabou',
+                'O destaque do grupo "' . $g['name'] . '" acabou. Seu grupo continua no ar como grupo normal. Renove pelo painel pra voltar ao topo.',
                 expiry_offer_body($g, 'O destaque do seu grupo venceu em ' . date('d/m/Y H:i', strtotime($g['highlight_until'])) . ' e ele perdeu o Premium — mas segue no ar como grupo normal. Quer voltar pro topo? Pagando, o destaque volta na hora.'))) {
                 db()->prepare("UPDATE groups_whats SET highlight_expired_notified_at=? WHERE id=?")->execute([date('Y-m-d H:i:s'), (int)$g['id']]);
             }
@@ -3719,11 +3735,13 @@ function notify_owner_group_status(array $g, string $status, string $reason = ''
     $owner = $st->fetch(PDO::FETCH_ASSOC);
     if (!$owner) return false;
     if ($status === 'approved') {
-        $title = 'Seu grupo já está no ar';
-        $body = "Seu grupo \"{$g['name']}\" já está no ar no AcheLinks Grupos WhatsApp, grátis e sem sair do ar em 24 horas, aparecendo nas listas, na busca e na categoria. Destaque Premium é à parte, quando você quiser ir pro topo. Acompanhe cliques, impressões e visualizações na aba Análises do seu painel.";
+        // Pedido nº 206: titulo/linha curta 'Seu grupo foi publicado' e
+        // corpo curto na notificacao (o balaozinho deriva a linha do tipo).
+        $title = 'Seu grupo foi publicado';
+        $body = "Seu grupo \"{$g['name']}\" foi publicado e já aparece nas listas, na busca e na categoria. Ele fica no ar grátis; destaque é à parte, quando você quiser.";
     } else {
-        $title = 'Seu grupo não entrou no ar';
-        $body = "Seu grupo \"{$g['name']}\" não pôde ser publicado" . ($reason !== '' ? ": {$reason}" : '.') . " Ele não entrou no ar. Confira o motivo, corrija e cadastre de novo pelo painel: quando entrar no ar, ele fica divulgado grátis, sem prazo de 24 horas.";
+        $title = 'Seu grupo não foi publicado';
+        $body = "Seu grupo \"{$g['name']}\" não pôde ser publicado" . ($reason !== '' ? ": {$reason}" : '.') . " Corrija e cadastre de novo pelo painel.";
     }
     db()->prepare("INSERT INTO notifications (user_id, group_id, type, source, title, body) VALUES (?,?,?, 'sistema', ?, ?)")
         ->execute([(int)$owner['id'], $gid, $type, $title, $body]);
