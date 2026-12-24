@@ -14,6 +14,12 @@ try {
   $st = $pdo->query("SELECT id,name,invite_url FROM groups_whats WHERE status='approved' AND (photo_url IS NULL OR photo_url='') ORDER BY id ASC LIMIT 5");
   $out['primeiros_sem_foto'] = $st->fetchAll(PDO::FETCH_ASSOC);
 } catch (Throwable $e) { $out['db_erro'] = $e->getMessage(); }
+if (($_GET['all'] ?? '') === '1') {
+  try {
+    $st2 = db()->query("SELECT id,name,invite_url FROM groups_whats WHERE status='approved' AND (photo_url IS NULL OR photo_url='') ORDER BY id ASC");
+    $out['todos_sem_foto'] = $st2->fetchAll(PDO::FETCH_ASSOC);
+  } catch (Throwable $e) { $out['all_erro'] = $e->getMessage(); }
+}
 $p = probe_invite('https://chat.whatsapp.com/C10k7zADR1zDI8wzZ7JkNx');
 $out['sonda_cupom'] = ['verdict'=>$p['verdict'],'name'=>$p['name'],'photo_url'=>$p['photo_url'],'foto_real'=>is_real_invite_photo((string)$p['photo_url'])];
 $ch = curl_init('https://chat.whatsapp.com/C10k7zADR1zDI8wzZ7JkNx');
