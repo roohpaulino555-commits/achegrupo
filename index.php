@@ -128,6 +128,17 @@ function fetch_groups(string $where, array $params, string $order, int $limit = 
     $st = db()->prepare("SELECT * FROM groups_whats WHERE status='approved' AND (link_status IS NULL OR link_status != 'broken') AND " . visible_sql() . " AND $where ORDER BY $order LIMIT $limit");
     $st->execute($params);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    // Pedido nº 146: o MESMO convite nunca aparece 2x na mesma lista
+    // (duplicado de cadastro com o mesmo link de convite so mostra a
+    // primeira ocorrencia, na ordem da consulta).
+    $seenInv146 = [];
+    $rows = array_values(array_filter($rows, function ($g) use (&$seenInv146) {
+        $code = invite_code((string)($g['invite_url'] ?? ''));
+        if ($code === '') return true;
+        if (isset($seenInv146[$code])) return false;
+        $seenInv146[$code] = true;
+        return true;
+    }));
     // Pedido nº 115: pool da rotacao busca mais grupos do que exibe; com
     // $countImpressions=false a impressao (nº 27) e registrada so pros
     // grupos SELECIONADOS pra tela, por quem chamou.
@@ -216,8 +227,38 @@ if ($p === 'home') {
     }
     if ($q !== '' || $cat !== '') {
         // Pedido nº 4: na busca e na categoria, pago sempre antes do gratis.
-        $rows = fetch_groups($where, $params, paid_first_order('clicks DESC, created_at DESC'));
-        $body = $search . ($rows ? $list('Resultados', $rows, 'search', $q !== '' ? 'busca' : 'categoria') : '<section class="box empty-state">' . icon_svg('search', 'ic ic-empty') . '<p>Nenhum grupo encontrado aqui ainda.</p><p><a class="btn" href="?p=cadastrar-grupo">Cadastre o seu grátis</a></p></section>');
+        // Pedido nº 146 (item 2): a BUSCA e a CATEGORIA nao cortam mais em
+        // 60 (era o LIMIT padrao do fetch_groups): buscam TODOS os grupos
+        // no ar que casam (pool de 1000) e PAGINAM de 20 em 20, igual aos
+        // Recentes do nº 145 — todo grupo no ar fica ALCANCAVEL, com o
+        // total aberto ("X grupos no ar") e "Pagina X de Y" (param sp).
+        $allRows146 = fetch_groups($where, $params, paid_first_order('clicks DESC, created_at DESC'), 1000, false);
+        $total146 = count($allRows146);
+        $per146 = 20;
+        $pages146 = max(1, (int)ceil($total146 / $per146));
+        $page146 = max(1, (int)($_GET['sp'] ?? 1));
+        if ($page146 > $pages146) $page146 = $pages146;
+        $rows = array_slice($allRows146, ($page146 - 1) * $per146, $per146);
+        record_impressions($rows);
+        $pager146 = '';
+        if ($total146 > 0) {
+            $base146 = [];
+            if ($q !== '') $base146['q'] = $q;
+            if ($cat !== '') $base146['cat'] = $cat;
+            $url146 = function (int $pg) use ($base146, $cat): string {
+                if ($cat !== '' && !isset($base146['q'])) return category_url($cat) . '?sp=' . $pg . '#resultados';
+                $qs = array_merge(['p' => 'home'], $base146, ['sp' => $pg]);
+                return '?' . http_build_query($qs) . '#resultados';
+            };
+            $pager146 = '<nav class="recentes-pager" aria-label="Páginas dos resultados">';
+            if ($page146 > 1) $pager146 .= '<a class="pager-btn" href="' . e($url146($page146 - 1)) . '">&lsaquo; Anterior</a>';
+            $pager146 .= '<span class="pager-info">' . $total146 . ' grupo(s) no ar · Página ' . $page146 . ' de ' . $pages146 . '</span>';
+            if ($page146 < $pages146) $pager146 .= '<a class="pager-btn pager-next" href="' . e($url146($page146 + 1)) . '">Próxima &rsaquo;</a>';
+            $pager146 .= '</nav>';
+        }
+        $list146 = $list('Resultados', $rows, 'search', $q !== '' ? 'busca' : 'categoria');
+        if ($list146 !== '') $list146 = str_replace('<section>', '<section id="resultados">', $list146);
+        $body = $search . ($rows ? $list146 . $pager146 : '<section class="box empty-state">' . icon_svg('search', 'ic ic-empty') . '<p>Nenhum grupo encontrado aqui ainda.</p><p><a class="btn" href="?p=cadastrar-grupo">Cadastre o seu grátis</a></p></section>');
     } else {
         // Pedido nº 4: home e primeiras posicoes sao de quem paga.
         // Pedido nº 143 (2026-12-23, SUBSTITUI a parte do nº 4/132 acima):
@@ -2133,11 +2174,12 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
     $groupViews = (int)db()->query("SELECT COALESCE(SUM(views),0) FROM groups_whats")->fetchColumn();
     $groupImpressions = 0;
     try { $groupImpressions = (int)db()->query("SELECT COALESCE(SUM(impressions),0) FROM groups_whats")->fetchColumn(); } catch (Throwable $e) {}
-    $onAir = 0;
-    if ($abaAdmin === 'visao') {
-        $allApproved = db()->query("SELECT * FROM groups_whats WHERE status='approved' ORDER BY created_at DESC")->fetchAll(PDO::FETCH_ASSOC);
-        foreach ($allApproved as $gg) { if (!is_expired_group($gg)) $onAir++; }
-    }
+    // Pedido nº 146: CONTA ABERTA em TODAS as abas do admin (antes o
+    // "no ar" so era calculado na Visao Geral e contava ate grupo com
+    // link quebrado, que nao aparece pro visitante). Mesma regra das
+    // listas publicas: group_counts_open() em lib.php.
+    $counts146 = group_counts_open();
+    $onAir = $counts146['on_air'];
     $planLabel = function (array $g) use ($nowStr): array {
         if (!empty($g['highlight_until']) && strtotime((string)$g['highlight_until']) > time()) {
             $stP = db()->prepare("SELECT plan_days, plan_hours FROM payments WHERE group_id=? AND status='approved' ORDER BY id DESC LIMIT 1");
@@ -2231,7 +2273,7 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
             . $card79('user', (string)$totalClients, 'Clientes cadastrados')
             . $card79('bolt', (string)$newG, 'Novos grupos no período')
             . $card79('chart', $perConv, 'Conversão (cliques/visitas)')
-            . '</div><p class="meta">Grupos no total: ' . $totalGroups . ' · Novos clientes no período: ' . $newU . '</p>'
+            . '</div><p class="meta">Grupos — conta aberta (nº 146): ' . group_counts_open_text($counts146) . ' · Novos clientes no período: ' . $newU . '</p>'
             . '<h2>' . $ico79('coins') . 'Resumo financeiro e moderação</h2><div class="stat-cards">'
             . $card79('wallet', 'R$ ' . number_format($revenue, 2, ',', '.'), 'Recebido (Mercado Pago)')
             . $card79('star', (string)count($active), 'Destaques ativos')
@@ -2395,7 +2437,7 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
         $stCnt=db()->prepare("SELECT COUNT(*) FROM groups_whats g LEFT JOIN users u ON u.id=g.user_id $whereG"); $stCnt->execute($parG); $cntG=(int)$stCnt->fetchColumn();
         $stG2=db()->prepare("SELECT g.*, u.name AS owner_name, u.email AS owner_email FROM groups_whats g LEFT JOIN users u ON u.id=g.user_id $whereG ORDER BY {$orders[$sortG]} LIMIT $perG OFFSET ".(($pgG-1)*$perG)); $stG2->execute($parG); $allGroups=$stG2->fetchAll(PDO::FETCH_ASSOC);
         $catOpts='<option value="">Todas as categorias</option>'; foreach(categories() as $cc) $catOpts.='<option value="'.e($cc).'"'.($fCat===$cc?' selected':'').'>'.e($cc).'</option>';
-        $h .= '<h2>Grupos</h2><form class="admin-filters" method="get"><input type="hidden" name="p" value="admin"><input type="hidden" name="aba" value="grupos">'
+        $h .= '<h2>Grupos</h2><p class="meta">Conta aberta (nº 146): ' . group_counts_open_text($counts146) . '</p><form class="admin-filters" method="get"><input type="hidden" name="p" value="admin"><input type="hidden" name="aba" value="grupos">'
             . '<label>Buscar<input name="q" value="' . e($qG) . '" placeholder="Grupo ou dono"></label>'
             . '<label>Status<select name="status"><option value="">Todos</option><option value="approved"'.($fStatus==='approved'?' selected':'').'>Aprovado</option><option value="blocked"'.($fStatus==='blocked'?' selected':'').'>Bloqueado</option><option value="pending"'.($fStatus==='pending'?' selected':'').'>Pendente</option></select></label>'
             . '<label>Categoria<select name="cat">' . $catOpts . '</select></label>'
@@ -2637,8 +2679,9 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
         if (!$reports) $h .= '<p class="meta">Nenhuma denúncia neste filtro.</p>';
     } elseif ($abaAdmin === 'categorias') {
         // Nº 76: Categorias em LEITURA (mapa §7B3) — lista fixa categories() + contagens reais.
-        $h .= '<h2>Categorias (somente leitura)</h2><p class="meta">Lista fixa atual do código (categories(), 44 categorias). Editar categorias é decisão separada do dono; aqui é só exibição com contagens reais.</p><div class="admin-wrap"><table class="admin-table"><tr><th>Categoria</th><th>Grupos</th><th>Cliques</th><th>Visualizações</th></tr>';
-        $catStats=[]; foreach(db()->query("SELECT category, COUNT(*) n, COALESCE(SUM(clicks),0) c, COALESCE(SUM(views),0) v FROM groups_whats GROUP BY category")->fetchAll(PDO::FETCH_ASSOC) as $cs) $catStats[$cs['category']]=$cs;
+        $h .= '<h2>Categorias (somente leitura)</h2><p class="meta">Lista fixa atual do código (categories(), 44 categorias). Editar categorias é decisão separada do dono; aqui é só exibição com contagens reais.</p><div class="admin-wrap"><table class="admin-table"><tr><th>Categoria</th><th>Grupos no ar</th><th>Cliques</th><th>Visualizações</th></tr>';
+        // Pedido nº 146: "Grupos" aqui = NO AR agora (mesma regra da pagina publica da categoria), nao o cadastro inteiro.
+        $catStats=[]; foreach(db()->query("SELECT category, COUNT(*) n, COALESCE(SUM(clicks),0) c, COALESCE(SUM(views),0) v FROM groups_whats WHERE status='approved' AND (link_status IS NULL OR link_status != 'broken') AND " . visible_sql() . " GROUP BY category")->fetchAll(PDO::FETCH_ASSOC) as $cs) $catStats[$cs['category']]=$cs;
         foreach(categories() as $cc){ $cs=$catStats[$cc]??['n'=>0,'c'=>0,'v'=>0]; $h .= '<tr><td><strong>' . e($cc) . '</strong></td><td>' . (int)$cs['n'] . '</td><td>' . (int)$cs['c'] . '</td><td>' . (int)$cs['v'] . '</td></tr>'; }
         $h .= '</table></div>';
     } elseif ($abaAdmin === 'antifraude') {

@@ -350,6 +350,7 @@ function db(): PDO {
     // seguirem visiveis no feed, nas categorias e na busca. Grupo gratis de
     // cadastro normal (source diferente de 'garimpado') NAO e tocado aqui.
     try { $pdo->exec("UPDATE groups_whats SET free_expires_at = '9999-12-31 23:59:59', expired_at = NULL WHERE source = 'garimpado' AND status = 'approved'"); } catch (Throwable $e) { /* segue */ }
+    dedupe_figurin_infinita_146($pdo); // pedido nº 146: tira o duplicado de Figurinhas do ar
     return $pdo;
 }
 
@@ -1936,6 +1937,63 @@ function visible_sql(string $alias = ''): string {
     // Pedido nº 37: garimpado entra sempre (source='garimpado'), sem prazo.
     return "(($a" . "highlight_until IS NOT NULL AND {$a}highlight_until > '$now') OR ({$a}source = 'garimpado') OR ({$a}free_expires_at IS NOT NULL AND {$a}free_expires_at > '$now') OR ({$a}free_expires_at IS NULL AND {$a}created_at > '$dayAgo'))";
 }
+// ---------- Pedido nº 146: CONTA ABERTA dos grupos ----------
+// O "total" antigo somava o CADASTRO INTEIRO (aprovados no ar, expirados
+// de 24h, aguardando analise, bloqueados/rejeitados e testes) enquanto as
+// paginas publicas so mostram quem esta NO AR — por isso os numeros nao
+// batiam (ex.: falavam 91 grupos e a inicial mostrava ~21). A conta certa
+// e ABERTA, sempre com a MESMA regra das listas publicas (fetch_groups):
+// aprovado + dentro do prazo (visible_sql/is_visible_on_site) + link nao
+// quebrado. Baldes exclusivos que somam o total do cadastro:
+//   on_air  = no ar agora (o que o visitante consegue alcancar)
+//   expired = aprovado mas FORA do ar (prazo do gratis/plano acabou ou
+//             link quebrado) — segue no cadastro/painel, nao na vitrine
+//   pending = aguardando analise da antifraude
+//   blocked = bloqueado/rejeitado pela antifraude (inclui 'block' legado)
+//   total   = todas as linhas do cadastro
+function group_on_air_146(array $g): bool {
+    return ($g['status'] ?? '') === 'approved'
+        && is_visible_on_site($g)
+        && (($g['link_status'] ?? '') !== 'broken');
+}
+function group_counts_open(): array {
+    $c = ['on_air' => 0, 'expired' => 0, 'pending' => 0, 'blocked' => 0, 'total' => 0];
+    try {
+        foreach (db()->query("SELECT * FROM groups_whats")->fetchAll(PDO::FETCH_ASSOC) as $g) {
+            $c['total']++;
+            $st = (string)($g['status'] ?? '');
+            if ($st === 'pending') $c['pending']++;
+            elseif ($st === 'blocked' || $st === 'block') $c['blocked']++;
+            elseif ($st === 'approved') { if (group_on_air_146($g)) $c['on_air']++; else $c['expired']++; }
+        }
+    } catch (Throwable $e) { /* sem banco: devolve zeros */ }
+    return $c;
+}
+function group_counts_open_text(array $c): string {
+    return $c['on_air'] . ' no ar agora · ' . $c['expired'] . ' expirado(s)/fora do ar · '
+        . $c['pending'] . ' aguardando análise · ' . $c['blocked'] . ' bloqueado(s) · '
+        . $c['total'] . ' no cadastro no total';
+}
+// Pedido nº 146 (item 3): 'FIGURINHAS INFINITA' aparecia DUPLICADO na
+// categoria Figurinhas (duas linhas aprovadas com o mesmo nome/descricao,
+// fotos e convites diferentes). Correcao idempotente, roda em db(): com
+// mais de uma linha NO AR com esse nome normalizado, fica SO a de maior
+// alcance (cliques, depois impressoes, depois a mais antiga) e as demais
+// saem do ar como bloqueadas com o motivo registrado — nada e apagado,
+// o dono ve e pode reverter no admin.
+function dedupe_figurin_infinita_146(PDO $pdo): void {
+    try {
+        $rows = $pdo->query("SELECT id, name, clicks, impressions FROM groups_whats WHERE status='approved'")->fetchAll(PDO::FETCH_ASSOC);
+        $dups = [];
+        foreach ($rows as $r) { if (normalize_group_name((string)$r['name']) === 'figurinhas infinita') $dups[] = $r; }
+        if (count($dups) < 2) return;
+        usort($dups, fn($a, $b) => [(int)$b['clicks'], (int)($b['impressions'] ?? 0), (int)$a['id']] <=> [(int)$a['clicks'], (int)($a['impressions'] ?? 0), (int)$b['id']]);
+        array_shift($dups); // a primeira fica no ar
+        $up = $pdo->prepare("UPDATE groups_whats SET status='blocked', block_reason=? WHERE id=?");
+        foreach ($dups as $r) $up->execute(['Duplicado removido pelo pedido nº 146 (FIGURINHAS INFINITA aparecia 2x em Figurinhas)', (int)$r['id']]);
+    } catch (Throwable $e) { /* tenta de novo na proxima carga */ }
+}
+
 function notify_owner_free(array $g, string $type, string $title, string $body): bool {
     $st = db()->prepare("SELECT u.id, u.email, u.name FROM users u JOIN groups_whats gw ON gw.user_id=u.id WHERE gw.id=?");
     $st->execute([(int)$g['id']]);
@@ -3086,7 +3144,10 @@ function admin_analytics(): array {
     $out['ranking_clicks']=$mk(db()->query("SELECT id,name,category,status,invite_url,COALESCE(clicks,0) clicks,COALESCE(views,0) views,COALESCE(impressions,0) impressions FROM groups_whats ORDER BY clicks DESC, views DESC, name ASC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC));
     $out['ranking_views']=$mk(db()->query("SELECT id,name,category,status,invite_url,COALESCE(clicks,0) clicks,COALESCE(views,0) views,COALESCE(impressions,0) impressions FROM groups_whats ORDER BY views DESC, clicks DESC, name ASC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC));
     // (4) Cliques por categoria (totais reais dos grupos)
-    $cats=[]; foreach(db()->query("SELECT category, COUNT(*) groups_count, COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(views),0) views FROM groups_whats GROUP BY category ORDER BY clicks DESC, views DESC")->fetchAll(PDO::FETCH_ASSOC) as $r){ $cats[]=['category'=>(string)$r['category'],'groups'=>(int)$r['groups_count'],'clicks'=>(int)$r['clicks'],'views'=>(int)$r['views']]; }
+    // Pedido nº 146: grupos por categoria = SO os que estao NO AR agora
+    // (mesma regra das paginas publicas), pra bater com a pagina da
+    // categoria; antes contava o cadastro inteiro, de qualquer status.
+    $cats=[]; foreach(db()->query("SELECT category, COUNT(*) groups_count, COALESCE(SUM(clicks),0) clicks, COALESCE(SUM(views),0) views FROM groups_whats WHERE status='approved' AND (link_status IS NULL OR link_status != 'broken') AND " . visible_sql() . " GROUP BY category ORDER BY clicks DESC, views DESC")->fetchAll(PDO::FETCH_ASSOC) as $r){ $cats[]=['category'=>(string)$r['category'],'groups'=>(int)$r['groups_count'],'clicks'=>(int)$r['clicks'],'views'=>(int)$r['views']]; }
     $out['by_category']=$cats;
     // (5) Origem e (6) hora: dos eventos de clique (desde o nº 57)
     $origins=[]; $totalEv=0; try { foreach(db()->query("SELECT origin, COUNT(*) c FROM click_events GROUP BY origin ORDER BY c DESC")->fetchAll(PDO::FETCH_ASSOC) as $r){ $origins[]=['origin'=>(string)$r['origin'],'label'=>click_origin_label((string)$r['origin']),'clicks'=>(int)$r['c']]; $totalEv+=(int)$r['c']; } } catch(Throwable $e){}
@@ -3101,8 +3162,11 @@ function admin_analytics(): array {
     $out['growth']=$growth;
     // (8) Pagos x gratuitos: ativos e cliques de cada tipo
     $now=date('Y-m-d H:i:s'); $paid=['groups'=>0,'clicks'=>0,'views'=>0]; $free=['groups'=>0,'clicks'=>0,'views'=>0];
-    foreach(db()->query("SELECT highlight_until, clicks, views, status FROM groups_whats")->fetchAll(PDO::FETCH_ASSOC) as $r){
-        if(($r['status']??'')!=='approved') continue;
+    foreach(db()->query("SELECT * FROM groups_whats")->fetchAll(PDO::FETCH_ASSOC) as $r){
+        // Pedido nº 146: pagos x gratuitos ATIVOS = so quem esta NO AR
+        // agora (aprovado, dentro do prazo e link nao quebrado); expirado
+        // nao conta como ativo.
+        if(!group_on_air_146($r)) continue;
         $isPaid = !empty($r['highlight_until']) && strtotime((string)$r['highlight_until'])>time();
         $k = $isPaid?'paid':'free'; if($k==='paid'){ $paid['groups']++; $paid['clicks']+=(int)$r['clicks']; $paid['views']+=(int)$r['views']; } else { $free['groups']++; $free['clicks']+=(int)$r['clicks']; $free['views']+=(int)$r['views']; }
     }
