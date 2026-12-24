@@ -540,3 +540,20 @@ img[width][height]{height:auto}
 .cat-row a{flex:0 0 78px!important;width:78px!important;min-width:78px!important;max-width:78px!important;font-size:.70rem!important;line-height:1.15!important;gap:5px!important;padding:0 2px!important;overflow:hidden!important}
 .cat-row a>span:last-child{display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden!important;text-overflow:ellipsis;width:100%;max-width:100%;text-align:center;white-space:normal!important;overflow-wrap:break-word;word-break:normal;min-height:2.3em}
 @media(max-width:380px){.cat-row{gap:12px!important}.cat-row a{flex-basis:74px!important;width:74px!important;min-width:74px!important;max-width:74px!important;font-size:.68rem!important}}
+
+
+/* Pedido nº 155: cartao PREMIUM do carrossel COMPACTO e ALINHADO. */
+.home-premium .premium-track{align-items:stretch}
+.home-premium .premium-slide{height:auto}
+.home-premium .pcard{height:100%;padding:12px 14px;border-radius:18px;gap:10px}
+.home-premium .pcard::before{top:-64px;right:-64px;width:130px;height:130px}
+.home-premium .pcard-top{gap:12px;align-items:center}
+.home-premium .pcard-photo img{width:72px;height:72px;border-width:2.5px;box-shadow:0 0 0 2px #fff3cf,0 4px 10px rgba(190,145,20,.22)}
+.home-premium .pcard-badge-row{margin:0 0 4px;text-align:left}
+.home-premium .pcard .badge-premium{font-size:.7rem;padding:3px 10px}
+.home-premium .pcard-name{font-size:1.18rem;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.home-premium .pcard-summary{margin:4px 0 0;font-size:.9rem;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-overflow:ellipsis}
+.home-premium .pcard-foot{margin-top:auto;padding-top:10px;border-top:1px solid rgba(217,164,0,.18);display:flex;align-items:center;justify-content:space-between;gap:10px;position:relative;z-index:2}
+.home-premium .pcard-clicks{margin:0;padding-top:0;font-size:.85rem;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+.home-premium .pcard-join{margin-top:0;flex:none;font-size:.95rem;padding:10px 16px;border-radius:11px;box-shadow:0 4px 12px rgba(31,180,87,.30)}
+@media(max-width:380px){.home-premium .pcard{padding:11px 12px}.home-premium .pcard-photo img{width:64px;height:64px}.home-premium .pcard-name{font-size:1.08rem}.home-premium .pcard-join{font-size:.9rem;padding:9px 13px}.home-premium .pcard-clicks{font-size:.8rem}}
