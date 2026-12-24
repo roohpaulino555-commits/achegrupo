@@ -497,20 +497,24 @@ function notify_owner_link_broken(array $g, string $source): bool {
     $st->execute([$gid]);
     $owner = $st->fetch(PDO::FETCH_ASSOC);
     if (!$owner) return false;
-    $panelUrl = (cfg()['site_url'] ?? 'https://achegrupo.store') . '/?p=painel';
+    // Pedido nº 139 (complemento do nº 138): a notificacao traz a acao
+    // CORRIGIR LINK — o link direto pra correcao DESTE grupo no painel
+    // (?p=painel&corrigir=<id>#corrigir-<id>), usado no e-mail abaixo e
+    // renderizado como botao na caixinha do sininho (index.php, layout).
+    $panelUrl = (cfg()['site_url'] ?? 'https://achegrupo.store') . '/?p=painel&corrigir=' . $gid . '#corrigir-' . $gid;
     if ($source === 'visitante') {
         $title = 'Um visitante avisou: o link do seu grupo não funcionou';
         $body = "Um visitante do AcheGrupo marcou \"o link não funcionou\" no grupo \"{$g['name']}\". "
-            . 'Confira o link de convite: se ele não estiver funcionando, gere um link de convite novo no WhatsApp e atualize sem custo no seu painel — o selo volta pra "Link funcionando" sozinho depois da validação.';
+            . 'Confira o link de convite: se ele não estiver funcionando, gere um link de convite novo no WhatsApp e toque em CORRIGIR LINK nesta notificação pra ir direto pra edição deste grupo e trocar o link quebrado pelo novo, sem custo — ao salvar, o site valida o link novo na hora e, estando válido, o grupo volta ao normal e este aviso some sozinho.';
     } else {
         $title = 'O link do seu grupo caiu no AcheGrupo';
         $body = "Detectamos que o link de convite do grupo \"{$g['name']}\" não está funcionando (revogado, expirado ou grupo lotado) e o grupo saiu das listas do AcheGrupo. "
-            . 'Gere um link de convite novo no WhatsApp e atualize sem custo no seu painel — o selo volta pra "Link funcionando" sozinho depois da validação.';
+            . 'Gere um link de convite novo no WhatsApp e toque em CORRIGIR LINK nesta notificação pra ir direto pra edição deste grupo e trocar o link quebrado pelo novo, sem custo — ao salvar, o site valida o link novo na hora e, estando válido, o grupo volta ao normal e este aviso some sozinho.';
     }
     db()->prepare("INSERT INTO notifications (user_id, group_id, type, source, title, body) VALUES (?,?, 'link_broken', ?, ?, ?)")
         ->execute([(int)$owner['id'], $gid, $source, $title, $body]);
     notify_email($owner['email'], $title,
-        "Olá, {$owner['name']}!\n\n{$body}\n\nAtualize aqui: {$panelUrl}\n");
+        "Olá, {$owner['name']}!\n\n{$body}\n\nCORRIGIR LINK: {$panelUrl}\n");
     return true;
 }
 
