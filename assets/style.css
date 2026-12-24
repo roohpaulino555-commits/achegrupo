@@ -421,3 +421,36 @@ img[width][height]{height:auto}
 .chips{gap:6px;padding:10px 0}
 .chips a{padding:6px 11px;font-size:.85rem}
 @media(max-width:380px){.cat-icon{width:44px;height:44px}.ic-cat{width:24px;height:24px}.cat-row a{max-width:60px}}
+
+/* Pedido nº 132: inicial reorganizada — Premium em CARROSSEL (um grupo por
+   slide, desliza pro lado), Em Alta e Recentes em LISTA VERTICAL (um abaixo
+   do outro), Em Alta com 4 + "Ver mais". Selo do pago e so Premium. */
+.premium-carousel{max-width:100%}
+.premium-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:4px 2px 8px}
+.premium-track::-webkit-scrollbar{display:none}
+.premium-slide{flex:0 0 100%;scroll-snap-align:start;min-width:0;padding:0 4px;display:flex}
+.premium-slide .card{flex:1 1 auto;width:100%;max-width:520px;margin:0 auto}
+.premium-dots{display:flex;gap:6px;justify-content:center;margin-top:2px}
+.premium-dot{width:9px;height:9px;border-radius:50%;border:none;background:#e8d48a;cursor:pointer;padding:0}
+.premium-dot.on{background:#d9a400}
+.premium-hint{text-align:center;color:#8a6d00;font-size:.85rem;font-weight:700;margin:7px 0 0}
+.home-list{display:flex!important;flex-direction:column;gap:12px;column-count:auto!important}
+.home-list .card-v3{flex-direction:row!important;align-items:center!important;text-align:left!important;height:auto!important;padding:12px 14px!important;gap:12px}
+.home-list .card-round{width:76px;height:76px;margin:0;flex:none}
+.home-list .card-round-img{width:76px;height:76px}
+.home-list .card-info-box{margin-top:0!important;flex:1 1 auto!important;min-width:0}
+.home-list .card-v3 .card-main{display:block;text-align:left}
+.home-list .card-v3 .card-info h3{min-height:0!important;text-align:left;font-size:1rem}
+.home-list .card-v3 .card-stats{justify-content:flex-start!important}
+.home-list .card-premium-row{text-align:left}
+.home-list .card-summary{text-align:left}
+.home-list .btn-join-card{margin-top:6px!important}
+.home-more{margin-top:12px}
+.home-more summary{list-style:none;cursor:pointer;display:block;text-align:center;background:#e9fbf0;color:#0a7a42;font-weight:800;font-size:.98rem;padding:13px 16px;border-radius:12px;border:1px solid #d7f2df;-webkit-tap-highlight-color:transparent}
+.home-more summary::-webkit-details-marker{display:none}
+.home-more summary::marker{content:""}
+.home-more .home-list{margin-top:12px}
+@media(max-width:380px){.home-list .card-round,.home-list .card-round-img{width:64px;height:64px}.home-list .card-v3{padding:10px 11px!important;gap:10px}}
+/* Pedido nº 132: cartao pago usa as classes Premium (mesmo visual dourado) */
+.card-premium{border:3px solid #f7c948;background:linear-gradient(180deg,#fffbe8,#fff);box-shadow:0 10px 26px rgba(217,164,0,.22)}
+.btn-join-premium{background:linear-gradient(180deg,#ffd94d,#f7c948)!important;color:#4a3200!important;box-shadow:0 6px 16px rgba(217,164,0,.4)}
