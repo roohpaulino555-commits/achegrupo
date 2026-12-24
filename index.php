@@ -544,6 +544,24 @@ if ($p === 'denunciar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     } catch (Throwable $e) {
         db()->prepare("INSERT INTO reports (group_id, reason) VALUES (?, ?)")->execute([$gid, $reason]);
     }
+    // Pedido nº 138: denuncia dizendo que o LINK nao esta funcionando
+    // tambem avisa o DONO do grupo NA HORA, sozinha — notificacao no
+    // sininho do painel dele (+ e-mail), igual ao voto "o link nao
+    // funcionou" (nº 3), pra ele corrigir sem o dono do site fazer nada.
+    // A deduplicacao da notify_owner_link_broken evita aviso repetido
+    // enquanto o problema estiver aberto. Nao avisa se a denuncia
+    // causou remocao imediata (grupo ja saiu do ar).
+    if ($gRep && !$removed) {
+        $rl138 = mb_strtolower($reason);
+        $linkBroken138 = (str_contains($rl138, 'link') || str_contains($rl138, 'convite'))
+            && (str_contains($rl138, 'funcion') || str_contains($rl138, 'quebr') || str_contains($rl138, 'expir') || str_contains($rl138, 'invalid') || str_contains($rl138, 'inválid') || str_contains($rl138, 'nao abre') || str_contains($rl138, 'não abre') || str_contains($rl138, 'fora do ar'));
+        if ($linkBroken138) {
+            try {
+                db()->prepare("UPDATE groups_whats SET link_reports_broken = COALESCE(link_reports_broken,0) + 1 WHERE id=?")->execute([$gid]);
+                notify_owner_link_broken($gRep, 'visitante');
+            } catch (Throwable $e) { /* aviso ao dono nunca derruba a denuncia */ }
+        }
+    }
     layout('Denúncia enviada', '<section class="box"><p>Denúncia registrada.' . ($removed ? ' A suspeita envolvendo menor de idade causou a <strong>remoção imediata</strong> do grupo e o banimento de quem o cadastrou.' : '') . ' Obrigado.</p><p><a href="?p=home">Voltar</a></p></section>', ['robots'=>'noindex,follow']); exit;
 }
 
@@ -1889,6 +1907,28 @@ if ($p === 'admin') {
         if ($gA) {
             if ($actA === 'revalidate') { revalidate_group_link($gA); }
             elseif ($actA === 'block') { db()->prepare("UPDATE groups_whats SET status='blocked', block_reason=? WHERE id=?")->execute(['Bloqueado pelo dono no admin (nº 76)', $gidA]); }
+            elseif ($actA === 'send_review') {
+                // Pedido nº 138: MANDAR PRA REAVALIAÇÃO — o grupo sai do ar
+                // e volta pra fila de pendentes da Antifraude, marcado com
+                // o motivo, pra o dono analisar de novo como um cadastro novo.
+                try { db()->prepare("UPDATE groups_whats SET status='pending', block_reason='', review_note=? WHERE id=?")->execute(['Enviado pra reavaliação pelo dono no admin em ' . date('d/m/Y H:i') . ' (nº 138)', $gidA]); }
+                catch (Throwable $e) { db()->prepare("UPDATE groups_whats SET status='pending', block_reason='' WHERE id=?")->execute([$gidA]); }
+            }
+            elseif ($actA === 'block_owner') {
+                // Pedido nº 138: BLOQUEAR O DONO — o anunciante fica banido
+                // (users.banned=1: sem login, sem painel e sem anunciar de
+                // novo) e TODOS os grupos dele saem do ar. Nunca banir a
+                // propria conta do dono do site nem grupo sem dono (garimpado).
+                $ownerId138 = (int)($gA['user_id'] ?? 0);
+                if ($ownerId138 > 0) {
+                    $stOwn138 = db()->prepare("SELECT email FROM users WHERE id=?"); $stOwn138->execute([$ownerId138]);
+                    $ownEmail138 = (string)($stOwn138->fetchColumn() ?: '');
+                    if ($ownEmail138 === '' || mb_strtolower($ownEmail138) !== mb_strtolower(admin_email())) {
+                        try { db()->prepare("UPDATE users SET banned=1 WHERE id=?")->execute([$ownerId138]); } catch (Throwable $e) {}
+                        db()->prepare("UPDATE groups_whats SET status='blocked', block_reason=? WHERE user_id=?")->execute(['Dono bloqueado pelo dono do site no admin (nº 138): anunciante impedido de anunciar de novo.', $ownerId138]);
+                    }
+                }
+            }
             elseif ($actA === 'approve') {
                 // Pedido nº 113: liberar grupo fora da categoria adulta
                 // tambem tira a marca de adulto (falso positivo).
@@ -1916,6 +1956,12 @@ if ($p === 'admin') {
             elseif ($actA === 'delete_group') {
                 // Pedido nº 113: EXCLUIR definitivo — o formulario pede
                 // confirmacao com o nome do grupo antes de chegar aqui.
+                // Pedido nº 138: tambem limpa os registros ligados ao grupo
+                // (notificacoes, votos de link, denuncias e estatisticas),
+                // igual a exclusao que o proprio cliente faz no painel.
+                foreach (['notifications', 'group_daily_stats', 'link_reports', 'reports'] as $tDel138) {
+                    try { db()->prepare("DELETE FROM $tDel138 WHERE group_id=?")->execute([$gidA]); } catch (Throwable $e) { /* tabela opcional */ }
+                }
                 db()->prepare("DELETE FROM groups_whats WHERE id=?")->execute([$gidA]);
             }
             elseif ($actA === 'restore_blocked') {
@@ -2252,7 +2298,7 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
     } elseif ($abaAdmin === 'grupos') {
         // Nº 76 (G1/G2): busca/filtros/ordenacao/paginacao/detalhe + acoes.
         $qG=trim((string)($_GET['q'] ?? '')); $fStatus=(string)($_GET['status'] ?? ''); $fCat=(string)($_GET['cat'] ?? ''); $fLink=(string)($_GET['link'] ?? '');
-        $sortG=(string)($_GET['sort'] ?? 'recentes'); $pgG=max(1,(int)($_GET['pg'] ?? 1)); $perG=20;
+        $sortG=(string)($_GET['sort'] ?? 'recentes'); $pgG=max(1,(int)($_GET['pg'] ?? 1)); $perG=50; // nº 138: lista COMPACTA, 50 por pagina (mais grupos por tela)
         $orders=['recentes'=>'g.created_at DESC','cliques'=>'g.clicks DESC','vistas'=>'g.views DESC','nome'=>'g.name ASC'];
         if(!isset($orders[$sortG])) $sortG='recentes';
         $wG=[]; $parG=[];
@@ -2280,16 +2326,50 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
                 . '<p class="meta">Plano: <strong>' . e($pl) . '</strong> · ' . e($pv) . ' · Cliques ' . (int)$dg['clicks'] . ' · Vistas ' . (int)$dg['views'] . ' · Impressões ' . (int)($dg['impressions']??0) . ' · Link: ' . e((string)($dg['link_status']??'unknown')) . (!empty($dg['link_checked_at'])?' (verificado '.e(date('d/m/Y H:i',strtotime((string)$dg['link_checked_at']))).')':'') . ' · Cadastro: ' . e(date('d/m/Y H:i',strtotime((string)$dg['created_at']))) . (!empty($dg['city'])?' · '.e($dg['city']).'/'.e((string)($dg['state']??'')):'') . '</p>'
                 . '<p class="meta">Convite: ' . e((string)$dg['invite_url']) . '</p></div>'; }
         }
-        $h .= '<div class="admin-wrap"><table class="admin-table"><tr><th>Grupo</th><th>Dono</th><th>Categoria</th><th>Status</th><th>Plano</th><th>Vencimento</th><th>Cliques/Vistas</th><th>Link</th><th>Ações</th></tr>';
+        // Pedido nº 138: lista COMPACTA — uma linha enxuta por grupo (sem
+        // cartoes/tabela gigante): foto pequena, nome + resumo numa linha
+        // e as acoes claras em botoes pequenos: Detalhe, Revalidar,
+        // Reavaliação, Bloquear, Bloquear dono e Excluir. Destrutivas
+        // (Bloquear dono e Excluir) pedem confirmacao com o nome.
+        $h .= '<style>'
+            . '.ag138-list{background:#fff;border:1.5px solid #e7ede8;border-radius:14px;overflow:hidden}'
+            . '.ag138-row{display:flex;align-items:center;gap:9px;padding:7px 10px;border-bottom:1px solid #eef2ef;font-size:.86rem;line-height:1.3}'
+            . '.ag138-row:last-child{border-bottom:none}'
+            . '.ag138-row:nth-child(even){background:#fafcfa}'
+            . '.ag138-ph{flex:none;width:30px;height:30px;border-radius:50%;object-fit:cover;background:#e9fbf0}'
+            . '.ag138-main{flex:1;min-width:0}'
+            . '.ag138-name{font-weight:800;color:#101613;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+            . '.ag138-sub{color:#6b7a6f;font-size:.76rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+            . '.ag138-acts{flex:none;display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:46%}'
+            . '.ag138-acts form{display:inline;margin:0}'
+            . '.ag138-btn{display:inline-block;background:#fff;color:#123528;border:1.2px solid #b9cdc0;border-radius:8px;padding:4px 8px;cursor:pointer;font-weight:700;font-size:.74rem;line-height:1.2;text-decoration:none}'
+            . '.ag138-btn-danger{color:#b3261e;border-color:#e5b4b0}'
+            . '.ag138-btn-warn{color:#8a6100;border-color:#e8d29a;background:#fffaf0}'
+            . '@media(max-width:640px){.ag138-row{flex-wrap:wrap}.ag138-acts{max-width:100%}}'
+            . '</style>'
+            . '<p class="meta">Lista compacta (nº 138): <strong>Reavaliação</strong> devolve o grupo pra fila da Antifraude · <strong>Bloquear dono</strong> impede o anunciante de anunciar de novo e tira todos os grupos dele do ar · <strong>Excluir</strong> apaga o grupo de vez. As duas últimas pedem confirmação.</p>'
+            . '<div class="ag138-list">';
+        $form138 = function (array $g, string $action, string $label, string $cls, string $confirm = '') use ($csrfField): string {
+            $ons = $confirm !== '' ? ' onsubmit="return confirm(\'' . str_replace(['\\', "'"], ['\\\\', "\\'"], $confirm) . '\')"' : '';
+            return '<form method="post" action="?p=admin&aba=grupos"' . $ons . '>' . $csrfField . '<input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="return_aba" value="grupos"><button class="ag138-btn ' . $cls . '" type="submit" name="admin_group_action" value="' . $action . '">' . $label . '</button></form>';
+        };
         foreach ($allGroups as $g) { [$pl, $pv] = $planLabel($g);
-            $acts='<a href="?p=admin&aba=grupos&grupo_id=' . (int)$g['id'] . '">Detalhe</a>'
-                . '<form method="post" action="?p=admin&aba=grupos" style="display:inline">' . $csrfField . '<input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="return_aba" value="grupos"><button class="btn-ghost" type="submit" name="admin_group_action" value="revalidate">Revalidar link</button></form> '
+            $ph138 = trim((string)($g['photo_url'] ?? ''));
+            $phHtml138 = $ph138 !== '' ? '<img class="ag138-ph" src="' . e(str_starts_with($ph138, 'http') ? $ph138 : site_base() . '/' . ltrim($ph138, '/')) . '" alt="" width="30" height="30" loading="lazy">' : '<span class="ag138-ph" style="display:grid;place-items:center;font-weight:800;color:#0a7a42">' . e(mb_strtoupper(mb_substr((string)$g['name'], 0, 1))) . '</span>';
+            $acts = '<a class="ag138-btn" href="?p=admin&aba=grupos&grupo_id=' . (int)$g['id'] . '">Detalhe</a>'
+                . $form138($g, 'revalidate', 'Revalidar', '')
+                . ($g['status'] !== 'pending' ? $form138($g, 'send_review', 'Reavaliação', 'ag138-btn-warn', 'Mandar o grupo "' . (string)$g['name'] . '" pra reavaliação? Ele sai do ar e volta pra fila de análise da Antifraude.') : '')
                 . ($g['status']==='blocked'
-                    ? '<form method="post" action="?p=admin&aba=grupos" style="display:inline">' . $csrfField . '<input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="return_aba" value="grupos"><button class="btn-ghost" type="submit" name="admin_group_action" value="approve">Desbloquear/aprovar</button></form>'
-                    : '<form method="post" action="?p=admin&aba=grupos" style="display:inline" onsubmit="return confirm(\'Bloquear este grupo? Ele sai do ar.\')">' . $csrfField . '<input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="return_aba" value="grupos"><button class="btn-ghost" type="submit" name="admin_group_action" value="block">Bloquear</button></form>');
-            $h .= '<tr><td><strong>' . e($g['name']) . '</strong></td><td>' . e((string)($g['owner_name'] ?? '')) . '<br>' . e((string)($g['owner_email'] ?? '')) . '</td><td>' . e($g['category']) . '</td><td>' . e($g['status']) . (($g['source'] ?? '') === 'garimpado' ? ' · garimpado' : '') . '</td><td>' . e($pl) . '</td><td>' . e($pv) . '</td><td>' . (int)$g['clicks'] . ' / ' . (int)$g['views'] . '</td><td>' . e((string)($g['link_status'] ?? 'unknown')) . '</td><td>' . $acts . '</td></tr>'; }
-        if (!$allGroups) $h .= '<tr><td colspan="9">Nenhum grupo encontrado.</td></tr>';
-        $h .= '</table></div>';
+                    ? $form138($g, 'approve', 'Desbloquear/aprovar', '')
+                    : $form138($g, 'block', 'Bloquear', 'ag138-btn-danger', 'Bloquear o grupo "' . (string)$g['name'] . '"? Ele sai do ar.'))
+                . ((int)($g['user_id'] ?? 0) > 0 ? $form138($g, 'block_owner', 'Bloquear dono', 'ag138-btn-danger', 'Bloquear o DONO deste grupo (' . (string)($g['owner_name'] ?? '') . ' ' . (string)($g['owner_email'] ?? '') . ')? Ele fica impedido de anunciar de novo e TODOS os grupos dele saem do ar.') : '')
+                . $form138($g, 'delete_group', 'Excluir', 'ag138-btn-danger', 'EXCLUIR DEFINITIVAMENTE o grupo "' . (string)$g['name'] . '"? Isso apaga o grupo e não tem volta.');
+            $h .= '<div class="ag138-row">' . $phHtml138
+                . '<div class="ag138-main"><div class="ag138-name">' . e($g['name']) . '</div>'
+                . '<div class="ag138-sub">' . e($g['category']) . ' · ' . e($g['status']) . (($g['source'] ?? '') === 'garimpado' ? ' · garimpado' : '') . ' · ' . e($pl) . ' · ' . e($pv) . ' · ' . (int)$g['clicks'] . ' cliques · link: ' . e((string)($g['link_status'] ?? 'unknown')) . ((string)($g['owner_email'] ?? '') !== '' ? ' · dono: ' . e((string)$g['owner_email']) : '') . '</div></div>'
+                . '<div class="ag138-acts">' . $acts . '</div></div>'; }
+        if (!$allGroups) $h .= '<div class="ag138-row">Nenhum grupo encontrado.</div>';
+        $h .= '</div>';
         $baseG='?p=admin&aba=grupos&q='.urlencode($qG).'&status='.urlencode($fStatus).'&cat='.urlencode($fCat).'&link='.urlencode($fLink).'&sort='.urlencode($sortG);
         if($pgG>1) $h .= '<a class="btn-ghost" href="' . $baseG . '&pg=' . ($pgG-1) . '">← Anterior</a> ';
         if($pgG*$perG<$cntG) $h .= '<a class="btn-ghost" href="' . $baseG . '&pg=' . ($pgG+1) . '">Próxima →</a>';
