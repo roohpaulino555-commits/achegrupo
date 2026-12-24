@@ -361,18 +361,10 @@ if ($p === 'home') {
         }
         $list146 = $list('Resultados', $rows, 'search', $q !== '' ? 'busca' : 'categoria');
         if ($list146 !== '') $list146 = str_replace('<section>', '<section id="resultados">', $list146);
-        // Pedido nº 171: faixa no topo da categoria quando ha grupo com
-        // destaque ativo nela — esses grupos sao os primeiros da lista
-        // abaixo, com o tratamento premium (moldura dourada + selo
-        // PREMIUM do group_card).
-        if ($cat !== '' && $page146 === 1) {
-            $paid171 = 0;
-            foreach ($allRows146 as $g171) { if (is_highlight($g171)) $paid171++; }
-            if ($paid171 > 0) {
-                $banner171 = '<div style="background:linear-gradient(120deg,#fff7db,#ffedb3);border:1px solid #f7c948;border-radius:14px;padding:12px 16px;margin:0 0 14px;line-height:1.5;color:#4a3a05">' . icon_svg('star') . ' <strong>Em destaque nesta categoria:</strong> ' . $paid171 . ' grupo(s) destacado(s) aparece(m) primeiro, aqui no topo desta categoria, com o selo Premium.</div>';
-                $list146 = $banner171 . $list146;
-            }
-        }
+        // Pedido nº 196 (2026-12-24): SEM faixa/aviso amarelo no topo da
+        // categoria. O comportamento do nº 171 continua — grupo com
+        // destaque ativo aparece primeiro, no topo da categoria, com o
+        // selo Premium do group_card — mas sem caixa explicativa nenhuma.
         $body = $search . ($rows ? $list146 . $pager146 : '<section class="box empty-state">' . icon_svg('search', 'ic ic-empty') . '<p>Nenhum grupo encontrado aqui ainda.</p><p><a class="btn" href="?p=cadastrar-grupo">Cadastre o seu grátis</a></p></section>');
     } else {
         // Pedido nº 4: home e primeiras posicoes sao de quem paga.
