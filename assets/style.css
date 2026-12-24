@@ -499,3 +499,28 @@ img[width][height]{height:auto}
 .home-list .card,.home-list .card-v3{background:#fff!important;border:1px solid #edf0ee!important;border-radius:16px!important;box-shadow:0 2px 8px rgba(0,0,0,.04)!important;background-image:none!important}
 .home-list .card-premium-row,.home-list .badge-premium{display:none!important}
 .home-list .btn-join-card,.home-list .btn-join-premium{background:#25D366!important;background-image:none!important;color:#04331b!important;box-shadow:0 4px 12px rgba(37,211,102,.35)!important}
+
+/* Pedido nº 144 (esclarecimento do nº 143): o DESIGN ANTERIOR do Em Alta
+   e dos Recentes e o cartao VERTICAL DA BOLINHA — foto REDONDA no cartao,
+   INFORMACOES EMBAIXO dela (nome, resuminho e contador) e botao ENTRAR
+   tambem EMBAIXO. NAO e o cartao horizontal de foto do lado (.home-list,
+   do nº 132, sai dessas duas secoes). Cores NORMAIS do site (branco,
+   cinza claro e verde WhatsApp) — sem amarelo/premium, que e so do
+   carrossel Premium (.pcard). Vale so pras secoes da inicial que usam
+   .home-grid144 (Em Alta e Recentes); busca/categoria seguem como estao. */
+.home-grid144{display:grid!important;grid-template-columns:repeat(2,1fr)!important;gap:12px!important;column-count:auto!important;align-items:stretch}
+@media(min-width:640px){.home-grid144{grid-template-columns:repeat(3,1fr)!important}}
+@media(min-width:960px){.home-grid144{grid-template-columns:repeat(4,1fr)!important}}
+@media(max-width:380px){.home-grid144{gap:9px!important}}
+.home-grid144>.card,.home-grid144>.card-v3{display:flex!important;flex-direction:column!important;align-items:stretch!important;text-align:center!important;width:auto!important;height:100%!important;min-height:0!important;margin:0!important;padding:14px 10px 10px!important;background:#fff!important;background-image:none!important;border:1px solid #edf0ee!important;border-radius:16px!important;box-shadow:0 2px 8px rgba(0,0,0,.04)!important;break-inside:auto}
+.home-grid144 .card-round{position:relative;display:block;width:96px!important;height:96px!important;margin:0 auto!important;flex:none;line-height:0}
+.home-grid144 .card-round-img{width:96px!important;height:96px!important;border-radius:50%!important;object-fit:cover}
+@media(max-width:380px){.home-grid144 .card-round,.home-grid144 .card-round-img{width:84px!important;height:84px!important}}
+.home-grid144 .card-info-box{margin-top:12px!important;flex:1!important;display:flex;flex-direction:column;gap:8px;background:#f2f5f3;border:1px solid #e2e8e5;border-radius:14px;padding:12px 10px;min-width:0}
+.home-grid144 .card-main{display:block!important;text-align:center!important}
+.home-grid144 .card-info h3{text-align:center!important;font-size:.98rem;line-height:1.3;min-height:0!important}
+.home-grid144 .card-summary{text-align:center!important}
+.home-grid144 .card-stats{justify-content:center!important;text-align:center}
+.home-grid144 .card-premium-row,.home-grid144 .badge-premium{display:none!important}
+.home-grid144 .btn-join-card{display:block;margin-top:auto!important;text-align:center;background:#25D366!important;background-image:none!important;color:#04331b!important;box-shadow:0 4px 12px rgba(37,211,102,.35)!important}
+.home-more .home-grid144{margin-top:12px}
