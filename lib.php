@@ -2889,6 +2889,7 @@ function icon_svg(string $name, string $cls = 'ic'): string {
         'megaphone' => '<path d="m3 11 18-7v16L3 13z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>',
         'sticker' => '<path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/><path d="M8.8 14.2c.7 1 1.8 1.5 3.2 1.5s2.5-.5 3.2-1.5"/><path d="M9 10h.01"/><path d="M15 10h.01"/>',
         'shield18' => '<path d="M20 13c0 5-3.5 7.5-7.7 9a1 1 0 0 1-.6 0C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.2-2.7a1 1 0 0 1 1.6 0C14.5 3.8 17 5 19 5a1 1 0 0 1 1 1z"/><text x="12" y="15.2" text-anchor="middle" font-size="6.4" font-weight="800" fill="currentColor" stroke="none" font-family="sans-serif">18+</text>',
+        'crown' => '<path fill="currentColor" stroke="none" d="M2.8 7.2 7.1 9.9 12 4.6l4.9 5.3 4.3-2.7-1.5 9.1a1.6 1.6 0 0 1-1.6 1.3H5.9a1.6 1.6 0 0 1-1.6-1.3z"/><rect x="5.4" y="19.2" width="13.2" height="1.9" rx=".95" fill="currentColor" stroke="none"/>',
         'eye' => '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
         'gift' => '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/>',
         'chart' => '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
@@ -3250,6 +3251,43 @@ function paid_first_order(string $then): string {
         . ($paid ? '<p class="card-premium-row">' . premium_badge() . '</p>' : '')
         . '<p class="card-summary">' . e(card_summary($g)) . '</p>' . $stats . '</div></div>'
         . '<a class="btn-join-card' . ($paid ? ' btn-join-premium' : '') . '" href="' . e(site_base()) . '/?p=entrar&id=' . (int)$g['id'] . '&origem=' . urlencode($origin) . '" rel="nofollow">Entrar no grupo</a></div></article>';
+}
+
+
+// Pedido nº 133: CARTAO PREMIUM da inicial no design APROVADO v4
+// (mockup secao-premium-carrossel-achegrupo-mockup-v4.webp): cartao
+// creme clarinho, borda dourada FINA e refinada, brilho dourado suave
+// num canto, sombra quente discreta, FOTO REDONDA com ANEL DOURADO,
+// selo PREMIUM dourado pequeno (so ele, sem VIP), nome em letra
+// elegante (serifada), resumo curto um pouco maior que o do cartao
+// comum, cliques e o botao verde "Entrar no grupo" ocupando a base.
+// O cartao inteiro segue clicavel pra pagina do grupo (link esticado),
+// com o botao Entrar acima da camada, indo direto pro convite.
+function premium_summary(array $g): string {
+    $s = trim(preg_replace('/\s+/u', ' ', strip_tags((string)($g['description'] ?? ''))));
+    if (mb_strlen($s) >= 10) {
+        $parts = preg_split('/[.!?]/u', $s);
+        $first = trim((string)($parts[0] ?? $s));
+        if (mb_strlen($first) >= 4) $s = $first;
+    }
+    if (mb_strlen($s) < 10) {
+        $cat = trim((string)($g['category'] ?? ''));
+        $s = $cat !== '' ? 'Grupo de ' . $cat . ' no WhatsApp' : 'Grupo no WhatsApp';
+    }
+    $words = preg_split('/\s+/u', trim($s));
+    if (count($words) > 12) $words = array_slice($words, 0, 12);
+    return rtrim(implode(' ', $words), ' .,;:!?');
+}
+function premium_card(array $g): string {
+    $photo = public_photo($g) ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
+    return '<article class="pcard card-clickable">'
+        . '<a class="card-link" href="' . e(group_url($g)) . '" aria-label="Ver grupo ' . e($g['name']) . '"></a>'
+        . '<div class="pcard-top"><span class="pcard-photo"><img width="104" height="104" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '"></span>'
+        . '<div class="pcard-head"><p class="pcard-badge-row">' . premium_badge() . '</p>'
+        . '<h3 class="pcard-name">' . e($g['name']) . '</h3>'
+        . '<p class="pcard-summary">' . e(premium_summary($g)) . '</p></div></div>'
+        . '<p class="pcard-clicks">' . icon_svg('eye') . ' ' . number_format((int)($g['clicks'] ?? 0), 0, ',', '.') . ' cliques</p>'
+        . '<a class="pcard-join" href="' . e(site_base()) . '/?p=entrar&id=' . (int)$g['id'] . '&origem=premium" rel="nofollow">' . icon_svg('message') . ' Entrar no grupo</a></article>';
 }
 
 // Pedido nº 4: estatisticas do painel por plano.

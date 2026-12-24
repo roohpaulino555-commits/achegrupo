@@ -1,4 +1,10 @@
 # AcheGrupo — Diretório de grupos de WhatsApp
+## Pedido nº 133 — Premium no topo da inicial, logo abaixo das categorias, em carrossel no design aprovado v4
+- **Posição:** a seção Premium (só grupos pagos, destaque ativo) segue no topo da inicial, **logo abaixo da fileira de categorias** e acima do Em Alta e dos Recentes (que seguem em lista, do nº 132).
+- **Design v4** (`secao-premium-carrossel-achegrupo-mockup-v4.webp`; v1 exagerado e v2 sem o toque foram superados): minimalista com toque premium suave. Slide mais **estreito que a tela** (86% no celular; o próximo cartão aparece pela metade do lado, convidando a deslizar). Cartão novo `premium_card()` em `lib.php`: creme clarinho, **borda dourada fina** (1,5px), brilho dourado suave no canto superior direito, sombra quente discreta, **foto redonda com anel dourado**, selo **PREMIUM** dourado pequeno (só ele, sem VIP), nome em **letra elegante serifada**, resumo curto (primeira frase, até 12 palavras, `premium_summary()`), cliques e botão verde **Entrar no grupo** na base; cartão inteiro clicável pra página do grupo.
+- **Cabeçalho da seção:** coroa dourada (ícone SVG novo `crown` em `icon_svg()`), "Premium" e o subtítulo "Grupos pagos selecionados". Embaixo do carrossel, **bolinhas de posição** (a ativa vira pílula dourada) e "deslize para ver mais ›"; o script das bolinhas agora mede a largura real do slide (86% + gap).
+- CSS do nº 133 em `assets/style.css` e embutido no layout (`style.css?v=133`).
+
 ## Pedido nº 132 — Inicial reorganizada: Premium em carrossel, Em Alta e Recentes em lista
 - **Premium (antiga "Destaques"):** a seção só de grupos pagos (destaque ativo, fixa, sem rotação) virou **carrossel** na inicial: um grupo por slide (`.premium-track` com rolagem horizontal e snap, bolinhas `.premium-dots` clicáveis e a dica "Deslize para o lado"), no lugar da grade.
 - **Selo do pago é só Premium:** a fitinha "VIP" sobre a foto saiu do cartão (`group_card()` em `lib.php`), as classes do cartão pago viraram `card-premium`/`btn-join-premium` (mesmo visual dourado) e o único selo visível do pago é o **Premium amarelo** (`premium_badge()`).
