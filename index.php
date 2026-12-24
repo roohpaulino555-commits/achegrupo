@@ -2020,7 +2020,7 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $planLabel = is_express_days($days)
             ? 'Prorrogação expressa +' . $hours . ' horas'
             : 'Destaque de ' . $days . ' dias';
-        $chk = '<section class="box"><h1>Checkout do destaque</h1>' . plan_benefits_html() . $cpfErr109
+        $chk = '<section class="box"><h1>Checkout do destaque</h1>' . plan_benefits_collapsed_html_199() . $cpfErr109
             . '<p><strong>Grupo:</strong> ' . e((string)$g['name']) . '<br><strong>Plano:</strong> ' . e($planLabel) . '<br><strong>Total:</strong> R$ ' . number_format($price, 2, ',', '.') . '</p>'
             . '<p class="meta">Pagamento com <strong>Pix aqui mesmo, nesta página</strong>: você gera o código, paga no aplicativo do seu banco e o destaque é ativado automaticamente assim que o pagamento é confirmado — sem sair do site, sem atendimento e sem comprovante.</p>'
             . '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . $days . '"><input type="hidden" name="confirm" value="1">'

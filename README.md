@@ -1,4 +1,7 @@
 # AcheGrupo — Diretório de grupos de WhatsApp
+## Pedido nº 199 — Checkout: caixa 'Por que destacar' RECOLHIDA (3 motivos + botão expandir) e CPF/pagamento na frente
+- **Pedido do dono em 2026-12-24 15:50:** no checkout do destaque, a caixa enorme 'Por que destacar no AcheLinks?' ocupava a tela toda e empurrava CPF/pagamento pra baixo.
+- **Aplicado:** nova `plan_benefits_collapsed_html_199()` em `lib.php`, usada SÓ no checkout (`?p=destacar`, página 'Checkout do destaque' em `index.php`): título + só os 3 primeiros motivos visíveis; motivos 4 (Topo da categoria) e 5 (Divulgação no Facebook) ficam escondidos (`hidden`) atrás do botãozinho **Expandir** (vira **Recolher** ao abrir, com `aria-expanded`). Quem não expandir vê a página limpa, com o campo de CPF e o botão de gerar o Pix logo na frente, sem rolar pela caixa inteira. As demais páginas que usam a caixa completa (`plan_benefits_html()`) não mudaram.
 ## Pedido nº 194 — Botãozinho RANKING ao lado do título Premium na inicial
 - **Pedido do dono em 2026-12-24 15:33:** no espaço vazio à direita do título da seção Premium da inicial, um botãozinho de Ranking com troféuzinho, pra pessoa clicar e ir direto pra página de Ranking (nº 186/187).
 - **Aplicado:** link `.premium-rank-btn194` dentro do `.premium-head` (em `index.php`, no `$premium133`), com `margin-left:auto` (fica à direita, alinhado com o título), ícone `trophy` já existente em `icon_svg()` e destino `?p=ranking`. CSS no fim de `assets/style.css`; versão do CSS subida pra `style.css?v=194`.
