@@ -22,4 +22,4 @@ Disallow: /?p=shopee
 Disallow: /?p=entrar&id=
 Disallow: /?p=home&q=
 
-Sitemap: https://achegrupo.store/sitemap.xml
+Sitemap: https://whatsapp.achelinks.com.br/sitemap.xml
