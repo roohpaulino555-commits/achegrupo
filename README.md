@@ -1,4 +1,8 @@
 # AcheGrupo — Diretório de grupos de WhatsApp
+## Pedido nº 194 — Botãozinho RANKING ao lado do título Premium na inicial
+- **Pedido do dono em 2026-12-24 15:33:** no espaço vazio à direita do título da seção Premium da inicial, um botãozinho de Ranking com troféuzinho, pra pessoa clicar e ir direto pra página de Ranking (nº 186/187).
+- **Aplicado:** link `.premium-rank-btn194` dentro do `.premium-head` (em `index.php`, no `$premium133`), com `margin-left:auto` (fica à direita, alinhado com o título), ícone `trophy` já existente em `icon_svg()` e destino `?p=ranking`. CSS no fim de `assets/style.css`; versão do CSS subida pra `style.css?v=194`.
+- **Visual:** pequeno e discreto — pílula creme de borda dourada fina, texto dourado escuro de .78rem, sem poluir a seção; encolhe um pouco em telas ≤380px.
 ## Pedido nº 192 — Meu Painel: posição no RANKING em destaque em cada grupo
 - **Pedido do dono em 2026-12-24 15:28:** em cada grupo do cliente no Meu Painel, um bloco visível com a posição dele no ranking de cliques, pra ele ver que existe um ranking e se motivar a subir nele.
 - **Regra igual à da página de Ranking (nº 186/187):** grupos no ar (aprovado, link ok, dentro do prazo), sem adulto e sem grupo de teste, ordenados por `clicks DESC, views DESC, created_at DESC`; a página mostra o top 50. O painel consulta a lista elegível inteira (sem contar impressão) só pra localizar quem está além do 50.
