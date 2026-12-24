@@ -1,4 +1,9 @@
 # AcheGrupo — Diretório de grupos de WhatsApp
+## Pedido nº 185 — Cabeçalho novo: só logo, sino e Meu Painel + menu de 3 tracinhos com gaveta de Categorias
+- **Cabeçalho:** ficam SÓ a logo, o sino de notificações (quando logado) e o botão **Meu Painel**. Saiu o **Sair** do cabeçalho (a função continua existindo **dentro do Meu Painel**, link "Sair da conta" no topo do painel), saiu o Admin e, deslogado, saíram Entrar/Enviar grupo do cabeçalho (Meu Painel leva pra tela de entrar; Divulgar segue no menu inferior).
+- **Três tracinhos:** botão hambúrguer ao lado da logo abre a **janelinha lateral (gaveta)** da esquerda, com fechar no X, no fundo escuro ou no Esc.
+- **Categorias na gaveta:** bloco Categorias mostra as **4 primeiras** e o botão **Ver todas as categorias** EXPANDE o resto (vira "Ver menos" e CONTRAI). Links usam `category_url()` (Adulto +18 passa pelo portão de idade). A gaveta fica preparada pra novos blocos (marcador `drawer-blocks-185` no HTML).
+- CSS do nº 185 no `layout()` de `index.php` e no fim de `assets/style.css`; versão do CSS subida pra `style.css?v=185`.
 ## Pedido nº 171 — Novo benefício do destaque: 'seu grupo no topo da categoria'
 - **Pedido do dono em 2026-12-24 12:17:** o benefício 'o seu grupo no topo da categoria' entra nos textos de benefícios E funciona de verdade.
 - **Textos:** item novo nº 4 nas três versões do quadro 'Por que destacar no AcheGrupo?' (`plan_benefits_text()`, `plan_benefits_list_html()` e `plan_benefits_html()` em `lib.php`, usadas no FAQ, no Meu Painel e no checkout): "Topo da categoria: seu grupo no topo da categoria dele — quando alguém clica na categoria do seu grupo, ele aparece primeiro, lá em destaque no topo daquela categoria, com o selo Premium." Na página de planos (`?p=planos`), a fileira de benefícios ganhou o 4º item **Topo da categoria** (ícone de troféu dourado), ao lado de Topo da home, Selo Premium e Mais cliques.
