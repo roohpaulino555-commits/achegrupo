@@ -1,4 +1,8 @@
 # AcheGrupo — Diretório de grupos de WhatsApp
+## Pedido n. 148 - Correcao do endereco oficial para gruposwhatsapp.achelinks.com.br
+- Endereco oficial novo: https://gruposwhatsapp.achelinks.com.br (corrige o endereco do Pedido n. 142).
+- - Servidor: dominio estacionado no site whatsapp.achelinks.com.br, mesma pasta public_html e mesmo deploy Git; DNS conferido, SSL vitalicio solicitado.
+  - - Codigo: site_url, Sitemap e .htaccess passam pro endereco novo; o host antigo (e www) redireciona tudo com 301 pro novo.
 ## Pedido nº 146 — Contagem aberta, busca paginada e duplicado de Figurinhas removido
 - **Conta aberta (admin):** o total antigo somava o cadastro inteiro (91) enquanto as páginas só mostram quem está no ar (~21). Agora `group_counts_open()`/`group_counts_open_text()` em `lib.php` separam, com a mesma regra das listas públicas (aprovado + dentro do prazo + link não quebrado): **no ar agora / expirados-fora do ar / aguardando análise / bloqueados / total do cadastro**. A conta aberta aparece na Visão Geral e na aba Grupos do admin; o cartão "Grupos no ar" usa a mesma conta. Nas Análises, grupos por categoria e pagos × gratuitos ativos também só contam quem está no ar; na aba Categorias a coluna virou "Grupos no ar".
 - **Busca e categoria alcançam todos:** busca/categoria não cortam mais no LIMIT 60 padrão — buscam todos os grupos no ar que casam (pool de 1000) e paginam de 20 em 20 (parâmetro `sp`, "X grupo(s) no ar · Página X de Y", botões Anterior/Próxima, âncora `#resultados`), no mesmo estilo da paginação dos Recentes (nº 145).
