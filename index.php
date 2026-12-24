@@ -712,7 +712,7 @@ if ($p === 'grupo') {
     if (!$g) { http_response_code(404); layout('Não encontrado', '<section class="box"><h1>Grupo não encontrado</h1><p>Este grupo não existe ou foi removido.</p><p><a href="?p=home">Ver outros grupos</a></p></section>', ['robots'=>'noindex,follow']); exit; }
     if ($g['is_adult'] && empty($_SESSION['adult_ok'])) { header('Location: ?p=home&cat=' . urlencode('Adulto 18+')); exit; }
     // Pedido nº 5: gratis vencido (e sem plano pago ativo) = grupo fora do ar.
-    if (!is_visible_on_site($g)) { layout('Grupo fora do ar', '<section class="box"><h1>Este grupo saiu do ar</h1>' . plan_benefits_html() . '<p>O dia grátis de divulgação deste grupo acabou e ele não tem plano pago ativo. Quem é o dono pode reativar pelo painel' . (express_active() ? ': prorrogação expressa de +' . express_hours() . ' horas por R$ ' . number_format(express_price(), 2, ',', '.') . ' ou um plano de destaque (' . expiry_plans_text() . ')' : ': um plano de destaque (' . expiry_plans_text() . ')') . ', com Pix aqui no site.</p><p><a href="?p=home">Ver outros grupos</a></p></section>', ['robots'=>'noindex,follow']); exit; }
+    if (!is_visible_on_site($g)) { layout('Grupo fora do ar', '<section class="box"><h1>Este grupo não está disponível</h1><p>Este grupo não está disponível no momento.</p><p><a href="?p=home">Ver outros grupos</a></p></section>', ['robots'=>'noindex,follow']); exit; }
     // Pedido nº 20: cada visita a pagina do grupo soma 1 visualizacao.
     register_group_view((int)$g['id']);
     $g['views'] = (int)($g['views'] ?? 0) + 1;
@@ -921,7 +921,7 @@ if ($p === 'entrar') {
     $st = db()->prepare("SELECT * FROM groups_whats WHERE id=? AND status='approved'");
     $st->execute([(int)($_GET['id'] ?? 0)]);
     $row = $st->fetch(PDO::FETCH_ASSOC);
-    if ($row && !is_visible_on_site($row)) { layout('Grupo fora do ar', '<section class="box"><p class="err">Este grupo saiu do ar: o dia grátis acabou e não há plano pago ativo.</p><p><a href="?p=home">Ver outros grupos</a></p></section>', ['robots'=>'noindex,follow']); exit; }
+    if ($row && !is_visible_on_site($row)) { layout('Grupo fora do ar', '<section class="box"><p class="err">Este grupo não está disponível no momento.</p><p><a href="?p=home">Ver outros grupos</a></p></section>', ['robots'=>'noindex,follow']); exit; }
     if ($row && ($row['link_status'] ?? '') === 'broken') {
         layout('Link não funcionando', '<section class="box"><p class="err">O link de convite deste grupo não está funcionando no momento.</p><p><a href="?p=grupo&id=' . (int)($_GET['id'] ?? 0) . '">Voltar ao grupo</a></p></section>', ['robots'=>'noindex,follow']); exit;
     }
@@ -1328,7 +1328,7 @@ if ($p === 'cadastrar-grupo') {
                 [$status, $reason, $reviewNote103, $publicReason103] = antifraud($g) + ['', '', '', ''];
                 $linkStatus = $status === 'approved' ? ($reg['link_status'] ?? 'unknown') : 'unknown';
                 // Pedido nº 5: aprovado entra gratis por apenas 1 dia (24h).
-                $freeExp = $status === 'approved' ? date('Y-m-d H:i:s', time() + 86400) : null;
+                $freeExp = $status === 'approved' ? '9999-12-31 23:59:59' : null; // n 201: sem expiracao de 24h
                 try {
                     db()->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, review_note, link_status, link_checked_at, free_expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
                         ->execute([$u['id'], $g['name'], $g['category'], $g['description'], $g['invite_url'], $photoPath, $bannerPath,
@@ -1353,7 +1353,7 @@ if ($p === 'cadastrar-grupo') {
                     // Pedido nº 125: primeiro grupo do convidado = premio pro afiliado + bonus +6h neste grupo.
                     affiliate_on_first_group((int)$u['id'], $newGroupId);
                     notify_email($u['email'], 'Seu grupo já está no ar no AcheLinks Grupos WhatsApp',
-                        "Olá, {$u['name']}!\n\nSeu grupo \"{$g['name']}\" já está no ar no AcheLinks Grupos WhatsApp, grátis por 1 dia (24 horas, até " . date('d/m/Y H:i', time() + 86400) . "). Depois ele sai do ar sozinho. " . plan_benefits_text() . "Pra manter por mais dias, pague um plano de destaque no seu painel (" . expiry_plans_text() . ").\nVeja em " . (cfg()['site_url'] ?? 'https://gruposwhatsapp.achelinks.com.br') . "\n");
+                        "Olá, {$u['name']}!\n\nSeu grupo \"{$g['name']}\" já está no ar no AcheLinks Grupos WhatsApp, grátis e sem sair do ar em 24 horas — ele fica no ar como grupo normal. " . plan_benefits_text() . "Pra ir pro topo (carrossel Premium, categoria, relacionados e busca), pague um plano de destaque no seu painel (" . expiry_plans_text() . ").\nVeja em " . (cfg()['site_url'] ?? 'https://gruposwhatsapp.achelinks.com.br') . "\n");
                     unset($_SESSION['reg']);
                     // Pedido nº 102 (completa o nº 26): fim do cadastro numa
                     // TELA PROPRIA de conclusao — antes a oferta caia
@@ -1363,17 +1363,17 @@ if ($p === 'cadastrar-grupo') {
                     // os precos do admin indo pro checkout (destacar), e a
                     // saida clara de quem nao quer pagar: concluir no
                     // gratis, com o grupo ja publicado.
-                    $offerForms26 = express_active() ? '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . $newGroupId . '"><input type="hidden" name="days" value="' . express_days() . '"><button class="btn-sm btn">' . icon_svg('zap') . ' +' . express_hours() . 'h — R$ ' . number_format(express_price(), 2, ',', '.') . '</button></form>' : '';
+                    $offerForms26 = express_active() ? '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . $newGroupId . '"><input type="hidden" name="days" value="' . express_days() . '"><button class="btn-sm btn">' . icon_svg('zap') . ' Impulso ' . express_hours() . 'h Premium — R$ ' . number_format(express_price(), 2, ',', '.') . '</button></form>' : '';
                     foreach (plans() as $dPlan26 => $pricePlan26) {
                         $offerForms26 .= '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . $newGroupId . '"><input type="hidden" name="days" value="' . (int)$dPlan26 . '"><button class="btn-sm btn">' . (int)$dPlan26 . ' dias — R$ ' . number_format($pricePlan26, 2, ',', '.') . '</button></form>';
                     }
                     $doneHtml = '<section class="box"><h1>Seu grupo já está no ar!</h1>'
-                        . '<p class="ok">Publicado de graça por <strong>24 horas</strong> (até ' . date('d/m/Y H:i', time() + 86400) . '). Depois ele sai do ar sozinho e avisamos você por e-mail. O mesmo grupo só pode usar o dia grátis de novo depois de ' . free_cooldown_days() . ' dias.</p>'
+                        . '<p class="ok">Publicado de graça e <strong>fica no ar</strong> — sem sair do ar em 24 horas. Ele aparece nas listas, na busca e na categoria como grupo normal. Destaque Premium é à parte, quando você quiser ir pro topo.</p>'
                         . '<p><a class="btn" href="?p=grupo&id=' . $newGroupId . '">Ver meu grupo publicado</a></p>'
                         . plan_benefits_html()
-                        . '<div class="express-box"><strong>Quer que seu grupo fique mais tempo?</strong><br><span class="meta">Escolha um plano e pague com Pix aqui no site (ativação automática, sem atendimento):</span><div class="offer-plans">' . $offerForms26 . '</div></div>'
+                        . '<div class="express-box"><strong>Quer seu grupo no topo?</strong><br><span class="meta">O que você compra é divulgação forte: carrossel Premium, topo da categoria, dos relacionados e da busca, pelo período do plano. Acabou o destaque, seu grupo continua no ar como normal. Pague com Pix aqui no site (ativação automática, sem atendimento):</span><div class="offer-plans">' . $offerForms26 . '</div></div>'
                         . '<p style="margin-top:16px"><a class="btn btn-publish-free" href="?p=painel">Não quero plano agora — concluir no grátis e ir pro meu painel</a></p>'
-                        . '<p class="meta">Sem problema: seu grupo já está publicado no grátis por 24 horas. Você pode escolher um plano depois, no seu painel, a qualquer momento.</p></section>';
+                        . '<p class="meta">Sem problema: seu grupo já está publicado grátis e fica no ar. Você pode destacar depois, no seu painel, a qualquer momento.</p></section>';
                     layout('Divulgar meu grupo', $doneHtml);
                     exit;
                 } else {
@@ -1454,7 +1454,7 @@ if ($p === 'cadastrar-grupo') {
             . '</form>'
             . $previewCard
             . '<div class="publish-bar"><p class="reg-error" id="regError" role="alert"></p><button class="btn btn-publish" type="submit" form="regForm" id="regPublishBtn">Publicar grátis</button></div>' . $previewScript . $validateScript
-            . '<p class="meta">Banner opcional. <strong>Grátis por apenas 1 dia (24h):</strong> seu grupo fica divulgado de graça, aparece nas listas, na busca e na categoria e ganha visibilidade pra quem procura exatamente esse tema; depois ele sai do ar sozinho; só continua quem paga um plano (' . expiry_plans_text() . '). <strong>Mesmo grupo só de graça a cada ' . free_cooldown_days() . ' dias:</strong> antes de ' . free_cooldown_days() . ' dias, outro dia grátis do mesmo grupo não é liberado; nesse caso, utilize os planos' . (express_active() ? ' (prorrogação expressa de +' . express_hours() . 'h por R$ ' . number_format(express_price(), 2, ',', '.') . ' ou um plano de destaque)' : '') . '. Passados ' . free_cooldown_days() . ' dias, o mesmo grupo pode usar o dia grátis de novo. Grupo diferente pode usar o grátis normalmente.</p></section>');
+            . '<p class="meta">Banner opcional. <strong>Grátis e fica no ar:</strong> seu grupo fica divulgado de graça, sem sair do ar em 24 horas, aparecendo nas listas, na busca e na categoria como grupo normal. O que se vende é o <strong>destaque</strong>: carrossel Premium, topo da categoria, dos relacionados e da busca, pelo período do plano.</p></section>');
         exit;
     }
 
@@ -1462,7 +1462,7 @@ if ($p === 'cadastrar-grupo') {
         . '<form method="post"><input type="hidden" name="step" value="1">'
         . '<input name="invite_url" required placeholder="Cole o link: chat.whatsapp.com/... (grupo/comunidade) ou whatsapp.com/channel/... (canal)">'
         . '<button class="btn">Validar link e continuar</button></form>'
-        . '<p class="meta">Pelo link, o site puxa sozinho a foto, o nome e — quando o WhatsApp mostra — a descrição do grupo, da comunidade ou do canal, já preenchidos pra você só conferir. Na próxima etapa você pode enviar o banner (opcional) e completa o cadastro: a foto do grupo é pedida quadrada (1:1), pro redondinho do anúncio, e você vê uma prévia de como seu grupo vai aparecer nas listas antes de publicar. Divulgado, seu grupo fica no ar grátis por 24 horas e ganha visibilidade pra quem procura esse tema.</p></section>');
+        . '<p class="meta">Pelo link, o site puxa sozinho a foto, o nome e — quando o WhatsApp mostra — a descrição do grupo, da comunidade ou do canal, já preenchidos pra você só conferir. Na próxima etapa você pode enviar o banner (opcional) e completa o cadastro: a foto do grupo é pedida quadrada (1:1), pro redondinho do anúncio, e você vê uma prévia de como seu grupo vai aparecer nas listas antes de publicar. Divulgado, seu grupo fica no ar grátis, sem sair do ar em 24 horas, e ganha visibilidade pra quem procura esse tema.</p></section>');
     exit;
 }
 
@@ -1717,13 +1717,8 @@ if ($p === 'painel') {
             elseif ($expAt !== null) $timeText = 'Saiu do ar em ' . date('d/m/Y', $expAt);
             else $timeText = 'Saiu do ar';
             $barPct = 0;
-        } elseif ($isOnAir && is_garimpado($g)) {
-            $timeText = 'Fixo no site, sem prazo'; $barPct = 100; $timeIcon = 'check-circle';
         } elseif ($isOnAir) {
-            $exp = free_expires_ts($g);
-            $left = $exp !== null ? $exp - time() : 0;
-            $timeText = $left > 86400 ? 'Restam ' . (int)ceil($left / 86400) . ' dias' : 'Restam ' . max(1, (int)ceil($left / 3600)) . ' horas';
-            $barPct = max(4, min(100, (int)round($left / 86400 * 100)));
+            $timeText = 'No ar · sem prazo'; $barPct = 100; $timeIcon = 'check-circle';
         } elseif ($g['status'] === 'blocked') {
             $timeText = 'Não publicado' . (!empty($g['block_reason']) ? ' — ' . $g['block_reason'] : '');
         } else {
@@ -1891,15 +1886,15 @@ if ($p === 'planos' && $_SERVER['REQUEST_METHOD'] === 'GET') {
         }
     }
     $expressInner = '<div class="pl124-express-top"><span class="pl124-express-ic">' . icon_svg('clock') . '</span>'
-        . '<span class="pl124-express-txt"><span class="pl124-express-name">Prorrogação expressa <span class="pl124-rapido">' . icon_svg('zap') . ' RÁPIDO</span></span>'
-        . '<strong class="pl124-express-dur">+' . (int)express_hours() . 'h</strong></span>'
+        . '<span class="pl124-express-txt"><span class="pl124-express-name">Impulso 24h — Premium por 24 horas <span class="pl124-rapido">' . icon_svg('zap') . ' RÁPIDO</span></span>'
+        . '<strong class="pl124-express-dur">Premium por ' . (int)express_hours() . 'h</strong></span>'
         . '<span class="pl124-price">R$ ' . number_format(express_price(), 2, ',', '.') . '</span></div>';
     if ($selGroup) {
         $expressHtml = '<form method="post" action="?p=destacar" class="pl124-express"><input type="hidden" name="group_id" value="' . (int)$selGroup['id'] . '"><input type="hidden" name="days" value="' . express_days() . '">'
-            . $expressInner . '<button class="pl124-express-btn" type="submit">Prolongar agora <span class="pl124-chev">&rsaquo;</span></button></form>';
+            . $expressInner . '<button class="pl124-express-btn" type="submit">Impulsionar agora <span class="pl124-chev">&rsaquo;</span></button></form>';
     } else {
         $expressHtml = '<div class="pl124-express">' . $expressInner
-            . '<a class="pl124-express-btn" href="' . ($u ? '?p=cadastrar-grupo' : '?p=entrar-conta') . '">Prolongar agora <span class="pl124-chev">&rsaquo;</span></a></div>';
+            . '<a class="pl124-express-btn" href="' . ($u ? '?p=cadastrar-grupo' : '?p=entrar-conta') . '">Impulsionar agora <span class="pl124-chev">&rsaquo;</span></a></div>';
     }
     $benefits = '<div class="pl124-benefits">'
         . '<div class="pl124-benefit"><span class="pl124-benefit-ic ic-green">' . icon_svg('trophy') . '</span><span>Topo da<br>home</span></div>'
@@ -1974,7 +1969,7 @@ if ($p === 'planos' && $_SERVER['REQUEST_METHOD'] === 'GET') {
             . '<form method="post" action="?p=destacar" id="pl124Form">' . $groupField
             . '<h2 class="pl124-h2">Escolha o plano</h2>' . $cards . '</form>'
             . '<div class="pl197-cta" id="pl197Cta" aria-live="polite"><button class="pl197-cta-btn" type="submit" form="pl124Form">Continuar para o pagamento<span id="pl197Info"></span> <span class="pl124-cta-arrow">&rarr;</span></button><span class="pl197-cta-note2" id="pl197Note"></span></div>'
-            . (express_active() ? '<h2 class="pl124-h2">Só precisa de mais um dia?</h2>' . $expressHtml : '')
+            . (express_active() ? '<h2 class="pl124-h2">Só um impulso rápido no topo?</h2>' . $expressHtml : '')
             . $social
             . '<div class="pl124-cta"><button class="pl124-cta-btn" type="submit" form="pl124Form">Continuar pro pagamento <span class="pl124-cta-arrow">&rarr;</span></button>'
             . '<p class="pl124-cta-note">' . icon_svg('check-circle') . ' Pix gerado aqui no site &middot; ativação automática</p></div></div>' . $js124;
@@ -1983,7 +1978,7 @@ if ($p === 'planos' && $_SERVER['REQUEST_METHOD'] === 'GET') {
         $body124 = $style124 . $head124
             . '<h2 class="pl124-h2">Escolha o plano</h2><div>' . $cards . '</div>'
             . '<div class="pl197-cta" id="pl197Cta" aria-live="polite"><a class="pl197-cta-btn" href="' . $ctaHref . '">Continuar para o pagamento<span id="pl197Info"></span> <span class="pl124-cta-arrow">&rarr;</span></a><span class="pl197-cta-note2" id="pl197Note"></span></div>'
-            . (express_active() ? '<h2 class="pl124-h2">Só precisa de mais um dia?</h2>' . $expressHtml : '')
+            . (express_active() ? '<h2 class="pl124-h2">Só um impulso rápido no topo?</h2>' . $expressHtml : '')
             . $social
             . '<div class="pl124-cta"><a class="pl124-cta-btn" href="' . $ctaHref . '">Continuar pro pagamento <span class="pl124-cta-arrow">&rarr;</span></a>'
             . '<p class="pl124-cta-note">' . icon_svg('check-circle') . ' Pix gerado aqui no site &middot; ativação automática</p></div></div>' . $js124;
@@ -2025,7 +2020,7 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if (($_POST['confirm'] ?? '') !== '1' || $cpfErr109 !== '') {
         $planLabel = is_express_days($days)
-            ? 'Prorrogação expressa +' . $hours . ' horas'
+            ? 'Impulso ' . $hours . 'h — Premium por ' . $hours . ' horas'
             : 'Destaque de ' . $days . ' dias';
         $chk = '<section class="box"><h1>Checkout do destaque</h1>' . plan_benefits_collapsed_html_199() . $cpfErr109
             . '<p><strong>Grupo:</strong> ' . e((string)$g['name']) . '<br><strong>Plano:</strong> ' . e($planLabel) . '<br><strong>Total:</strong> R$ ' . number_format($price, 2, ',', '.') . '</p>'
@@ -2046,7 +2041,7 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
     $itemTitle = is_express_days($days)
-        ? 'Prorrogação expressa AcheLinks Grupos WhatsApp +' . $hours . ' horas — ' . $g['name']
+        ? 'Impulso AcheLinks Grupos WhatsApp — Premium por ' . $hours . ' horas — ' . $g['name']
         : 'Destaque AcheLinks Grupos WhatsApp ' . $days . ' dias — ' . $g['name'];
     // Pedido nº 111: caminho PRINCIPAL e a Orders API do Checkout
     // Transparente (mp_create_pix_order_111). Se a conta recusar a order
@@ -2082,7 +2077,7 @@ if ($p === 'pix' && $_SERVER['REQUEST_METHOD'] === 'GET') {
         layout('Pagamento', '<section class="box"><h1>Este Pix não vale mais</h1><p>Este código Pix venceu ou foi cancelado. Volte ao seu painel e gere um novo para ativar o plano.</p><p><a class="btn" href="?p=painel">Ir para o meu painel</a></p></section>'); exit;
     }
     $planLabel = is_express_days((int)$row['plan_days'])
-        ? 'Prorrogação expressa +' . (int)($row['plan_hours'] ?? express_hours()) . ' horas'
+        ? 'Impulso ' . (int)($row['plan_hours'] ?? express_hours()) . 'h Premium'
         : 'Destaque de ' . (int)$row['plan_days'] . ' dias';
     $expTs = !empty($row['pix_expires_at']) ? strtotime($row['pix_expires_at']) : time() + 1800;
     $qrImg = !empty($row['pix_qr_base64'])
@@ -2425,8 +2420,8 @@ if ($p === 'admin') {
         }
         $eh = (int)($_POST['express_hours'] ?? 0);
         $ep = parse_brl_price((string)($_POST['express_price'] ?? ''));
-        if ($eh < 1 || $eh > 720) $errs[] = 'Prorrogação expressa: duração precisa ser de 1 a 720 horas.';
-        if ($ep === null) $errs[] = 'Prorrogação expressa: preço inválido (use por exemplo 3,90).';
+        if ($eh < 1 || $eh > 720) $errs[] = 'Impulso 24h: duração precisa ser de 1 a 720 horas.';
+        if ($ep === null) $errs[] = 'Impulso 24h: preço inválido (use por exemplo 3,90).';
         $cfgIn['express']['hours'] = $eh;
         if ($ep !== null) $cfgIn['express']['price'] = $ep;
         $cfgIn['express']['active'] = isset($_POST['express_active']) ? 1 : 0;
@@ -2674,7 +2669,7 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
             $stP = db()->prepare("SELECT plan_days, plan_hours FROM payments WHERE group_id=? AND status='approved' ORDER BY id DESC LIMIT 1");
             $stP->execute([(int)$g['id']]); $pay = $stP->fetch(PDO::FETCH_ASSOC);
             $lbl = 'Destaque pago';
-            if ($pay) $lbl = is_express_days((int)$pay['plan_days']) ? ('Expressa +' . (int)($pay['plan_hours'] ?? express_hours()) . 'h') : ((int)$pay['plan_days'] . ' dias');
+            if ($pay) $lbl = is_express_days((int)$pay['plan_days']) ? ('Impulso ' . (int)($pay['plan_hours'] ?? express_hours()) . 'h Premium') : ((int)$pay['plan_days'] . ' dias');
             return [$lbl, 'Até ' . date('d/m/Y H:i', strtotime((string)$g['highlight_until']))];
         }
         if (($g['source'] ?? '') === 'garimpado') return ['Garimpado (fixo)', 'Sem vencimento'];
@@ -3050,10 +3045,10 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
                 . $pl128fields($k . '_days', 'Duração (dias)', (int)$pcfg[$k]['days'], 2, 365, $k . '_price', (float)$pcfg[$k]['price'])
                 . '</div>';
         }
-        $planRows .= '<div class="pl128-card pl128-card-express"><div class="pl128-card-top"><span class="pl128-bolt">' . $ico79('bolt') . '</span><span class="pl128-name">Prorrogação expressa</span>'
+        $planRows .= '<div class="pl128-card pl128-card-express"><div class="pl128-card-top"><span class="pl128-bolt">' . $ico79('bolt') . '</span><span class="pl128-name">Impulso 24h — Premium por 24 horas</span>'
             . $pl128toggle('express_active', !empty($pcfg['express']['active'])) . '</div>'
             . $pl128fields('express_hours', 'Duração (horas)', (int)$pcfg['express']['hours'], 1, 720, 'express_price', (float)$pcfg['express']['price'])
-            . '<p class="pl128-note">' . $ico79('cal') . ' Extensão rápida após o plano expirar.</p></div>';
+            . '<p class="pl128-note">' . $ico79('cal') . ' Impulso rápido de topo: Premium por 24 horas; o grupo continua no ar depois.</p></div>';
         $h .= $pl128css
             . '<div class="pl128-head"><span class="pl128-ico">' . $ico79('layers') . '</span><div><div class="pl128-title">Planos de destaque</div><p class="pl128-sub">Preço e duração de cada plano. Salvou, o site usa na hora.</p></div></div>'
             . '<form method="post" action="?p=admin&aba=planos">' . $csrfField . $planRows
@@ -3239,7 +3234,7 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
         $h .= '<h2>Pagamentos (Mercado Pago)</h2><div class="stat-cards"><div class="stat-card"><strong>R$ ' . number_format($revenue,2,',','.') . '</strong><span>Total recebido (aprovados)</span></div><div class="stat-card"><strong>' . $cntP . '</strong><span>Pagamentos no filtro</span></div></div>'
             . '<form class="admin-filters" method="get"><input type="hidden" name="p" value="admin"><input type="hidden" name="aba" value="pagamentos"><label>Status<select name="status"><option value="">Todos</option><option value="approved"'.($fPay==='approved'?' selected':'').'>Aprovado</option><option value="pending"'.($fPay==='pending'?' selected':'').'>Pendente</option></select></label><button class="btn" type="submit">Filtrar</button></form>'
             . '<div class="admin-wrap"><table class="admin-table"><tr><th>#</th><th>Grupo</th><th>Cliente</th><th>Plano</th><th>Valor</th><th>Status</th><th>Criado</th><th>Pago em</th><th>MP payment / preference</th></tr>';
-        foreach($payRows as $pay) $h .= '<tr><td>' . (int)$pay['id'] . '</td><td><strong>' . e($pay['name']) . '</strong></td><td>' . e((string)($pay['user_email']??'')) . '</td><td>' . (is_express_days((int)$pay['plan_days']) ? 'Expressa +' . (int)($pay['plan_hours'] ?? express_hours()) . 'h' : (int)$pay['plan_days'] . ' dias') . '</td><td>R$ ' . number_format((float)$pay['amount'],2,',','.') . '</td><td>' . e($pay['status']) . '</td><td>' . e(date('d/m/Y H:i',strtotime((string)$pay['created_at']))) . '</td><td>' . (!empty($pay['paid_at'])?e(date('d/m/Y H:i',strtotime((string)$pay['paid_at']))):'—') . '</td><td class="meta">' . e((string)($pay['mp_payment_id']??'')) . ' / ' . e((string)($pay['mp_preference_id']??'')) . '</td></tr>';
+        foreach($payRows as $pay) $h .= '<tr><td>' . (int)$pay['id'] . '</td><td><strong>' . e($pay['name']) . '</strong></td><td>' . e((string)($pay['user_email']??'')) . '</td><td>' . (is_express_days((int)$pay['plan_days']) ? 'Impulso ' . (int)($pay['plan_hours'] ?? express_hours()) . 'h Premium' : (int)$pay['plan_days'] . ' dias') . '</td><td>R$ ' . number_format((float)$pay['amount'],2,',','.') . '</td><td>' . e($pay['status']) . '</td><td>' . e(date('d/m/Y H:i',strtotime((string)$pay['created_at']))) . '</td><td>' . (!empty($pay['paid_at'])?e(date('d/m/Y H:i',strtotime((string)$pay['paid_at']))):'—') . '</td><td class="meta">' . e((string)($pay['mp_payment_id']??'')) . ' / ' . e((string)($pay['mp_preference_id']??'')) . '</td></tr>';
         if(!$payRows) $h .= '<tr><td colspan="9">Nenhum pagamento neste filtro.</td></tr>';
         $h .= '</table></div><h2>Receita por dia (aprovados, últimos 30 dias)</h2>';
         $revDays=db()->query("SELECT substr(COALESCE(paid_at,created_at),1,10) d, SUM(amount) t, COUNT(*) n FROM payments WHERE status='approved' AND COALESCE(paid_at,created_at)>='" . date('Y-m-d',time()-29*86400) . " 00:00:00' GROUP BY d ORDER BY d DESC")->fetchAll(PDO::FETCH_ASSOC);

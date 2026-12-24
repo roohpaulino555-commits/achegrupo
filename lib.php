@@ -442,9 +442,9 @@ function db(): PDO {
     } catch (Throwable $e) { /* backfill tenta de novo na proxima carga */ }
     try {
         if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
-            $pdo->exec("UPDATE groups_whats SET free_expires_at = DATE_ADD(created_at, INTERVAL 1 DAY) WHERE free_expires_at IS NULL AND status='approved'");
+            $pdo->exec("UPDATE groups_whats SET free_expires_at = '9999-12-31 23:59:59' WHERE free_expires_at IS NULL AND status='approved'");
         } else {
-            $pdo->exec("UPDATE groups_whats SET free_expires_at = datetime(created_at, '+1 day') WHERE free_expires_at IS NULL AND status='approved'");
+            $pdo->exec("UPDATE groups_whats SET free_expires_at = '9999-12-31 23:59:59' WHERE free_expires_at IS NULL AND status='approved'");
         }
     } catch (Throwable $e) { /* backfill tenta de novo na proxima carga */ }
     // Migracao pedido nº 37 (decisao do dono em 2026-12-22): grupos GARIMPADOS
@@ -454,6 +454,11 @@ function db(): PDO {
     // seguirem visiveis no feed, nas categorias e na busca. Grupo gratis de
     // cadastro normal (source diferente de 'garimpado') NAO e tocado aqui.
     try { $pdo->exec("UPDATE groups_whats SET free_expires_at = '9999-12-31 23:59:59', expired_at = NULL WHERE source = 'garimpado' AND status = 'approved'"); } catch (Throwable $e) { /* segue */ }
+    // Pedido nº 201 (2026-12-24, fase inicial): expiracao de 24h DESLIGADA.
+    // Todo grupo aprovado FICA no ar como normal; grupos gratis ja expirados
+    // pela regra antiga voltam ao ar (free_expires_at fixo, expired_at limpo).
+    // O que se vende agora e o DESTAQUE (highlight_until), nao a permanencia.
+    try { $pdo->exec("UPDATE groups_whats SET free_expires_at = '9999-12-31 23:59:59', expired_at = NULL WHERE status = 'approved'"); } catch (Throwable $e) { /* segue */ }
     dedupe_figurin_infinita_146($pdo); // pedido nº 146: tira o duplicado de Figurinhas do ar
     return $pdo;
 }
@@ -1149,7 +1154,7 @@ function category_seo(string $c): array {
 function guides(): array {
  return [
   'como-entrar-em-grupo-de-whatsapp'=>['Como entrar em um grupo de WhatsApp pelo link de convite','Aprenda como entrar em grupo de WhatsApp pelo link: passo a passo no celular, o que fazer quando o link não funciona e como sair de um grupo.','<h2>Passo a passo para entrar pelo link</h2><p>1. Encontre o grupo que você quer no AcheLinks Grupos WhatsApp, usando a busca ou as categorias. 2. Toque em <strong>Entrar</strong>: você é levado ao link oficial de convite (chat.whatsapp.com). 3. Na tela do WhatsApp, toque em <strong>Entrar no grupo</strong>. Pronto: você já é membro e pode ler as regras fixadas.</p><h2>O link não funcionou. E agora?</h2><p>Links podem ser revogados pelo dono do grupo, expirar ou o grupo pode lotar (máximo de 1.024 membros). No AcheLinks Grupos WhatsApp cada grupo mostra o selo <strong>Link funcionando</strong> com a data da última verificação, e você pode avisar na página do grupo se o link falhar: o dono é notificado e o selo é atualizado sozinho.</p><h2>Como sair de um grupo</h2><p>Abra a conversa do grupo no WhatsApp, toque no nome do grupo no topo e depois em <strong>Sair do grupo</strong>. Você pode sair a qualquer momento, sem avisar ninguém além do registro na conversa.</p>'],
-  'como-divulgar-grupo-de-whatsapp'=>['Como divulgar seu grupo de WhatsApp e ganhar membros','Divulgue seu grupo de WhatsApp grátis no AcheLinks Grupos WhatsApp: como cadastrar, usar o banner e destacar o grupo para ganhar membros mais rápido.','<h2>Divulgar grátis em 2 etapas</h2><p>No AcheLinks Grupos WhatsApp, quem divulga cria uma conta grátis e cadastra o grupo: cola o link de convite oficial (o site busca nome e foto sozinho), envia o <strong>banner do grupo</strong> (opcional — imagem horizontal 2:1), escolhe a categoria e escreve a descrição com objetivo e regras.</p><h2>Seu grupo no ar grátis por 24 horas</h2><p>Cadastrado, seu grupo já aparece nas listas, na busca e na categoria do AcheLinks Grupos WhatsApp, ganha visibilidade pra quem procura exatamente esse tema e fica no ar grátis por 1 dia (24 horas). Conteúdo adulto fica só na área 18+.</p><h2>Por que destacar no AcheLinks Grupos WhatsApp?</h2><p>1) <strong>Sem anúncios atrapalhando:</strong> este site não é cheio de propaganda — navegação limpa e rápida, e as pessoas preferem usar aqui.</p><p>2) <strong>Visibilidade:</strong> quem destaca aparece primeiro — na home e no topo das categorias e da busca.</p><p>3) <strong>Pessoas reais:</strong> público de verdade procurando grupo, só com grupos de verdade, num ambiente limpo e organizado.</p><h2>Quer ficar mais tempo e aparecer primeiro?</h2><p>Só depois dos benefícios, os planos: com o destaque pago (Pix aqui no site, com ativação automática), seu grupo fica no ar pelo prazo do plano escolhido, aparece na faixa de Destaques da home, no topo da busca e da categoria, com selo dourado e cartão maior com a foto do grupo.</p>'],
+  'como-divulgar-grupo-de-whatsapp'=>['Como divulgar seu grupo de WhatsApp e ganhar membros','Divulgue seu grupo de WhatsApp grátis no AcheLinks Grupos WhatsApp: como cadastrar, usar o banner e destacar o grupo para ganhar membros mais rápido.','<h2>Divulgar grátis em 2 etapas</h2><p>No AcheLinks Grupos WhatsApp, quem divulga cria uma conta grátis e cadastra o grupo: cola o link de convite oficial (o site busca nome e foto sozinho), envia o <strong>banner do grupo</strong> (opcional — imagem horizontal 2:1), escolhe a categoria e escreve a descrição com objetivo e regras.</p><h2>Seu grupo no ar grátis, sem prazo de 24 horas</h2><p>Cadastrado, seu grupo já aparece nas listas, na busca e na categoria do AcheLinks Grupos WhatsApp, ganha visibilidade pra quem procura exatamente esse tema e fica no ar grátis, sem sair do ar em 24 horas. Conteúdo adulto fica só na área 18+.</p><h2>Por que destacar no AcheLinks Grupos WhatsApp?</h2><p>1) <strong>Sem anúncios atrapalhando:</strong> este site não é cheio de propaganda — navegação limpa e rápida, e as pessoas preferem usar aqui.</p><p>2) <strong>Visibilidade:</strong> quem destaca aparece primeiro — na home e no topo das categorias e da busca.</p><p>3) <strong>Pessoas reais:</strong> público de verdade procurando grupo, só com grupos de verdade, num ambiente limpo e organizado.</p><h2>Quer aparecer primeiro?</h2><p>Só depois dos benefícios, os planos: com o destaque pago (Pix aqui no site, com ativação automática), seu grupo fica Premium pelo prazo do plano escolhido — carrossel Premium, topo da busca, da categoria e dos relacionados, com selo dourado. Acabou o destaque, ele continua no ar como grupo normal.</p>'],
   'como-criar-grupo-de-whatsapp'=>['Como criar um grupo de WhatsApp: passo a passo completo','Como criar grupo no WhatsApp passo a passo: criar, colocar foto e descrição, gerar o link de convite, definir admins e regras para o grupo crescer organizado.','<h2>Criando o grupo</h2><p>No WhatsApp, toque em nova conversa &gt; <strong>Novo grupo</strong>, escolha pelo menos um contato, defina o nome (até 100 caracteres), a foto e a descrição. Depois, em Dados do grupo &gt; Convidar via link, gere o <strong>link de convite</strong>: é esse link (chat.whatsapp.com/...) que você divulga no AcheLinks Grupos WhatsApp.</p><h2>Regras que evitam bagunça</h2><p>Grupos que crescem têm regras claras desde o primeiro dia: proibido spam e links fora do tema, nada de conteúdo adulto fora de grupos 18+, respeito nas discussões e horários para divulgação, se houver. Escreva as regras na descrição: o AcheLinks Grupos WhatsApp mostra as regras na página do seu grupo.</p><h2>Depois de criar, divulgue</h2><p>Grupo novo sem divulgação não ganha membros sozinho. Cadastre o link no AcheLinks Grupos WhatsApp na categoria certa, com banner e descrição completa: é assim que quem pesquisa o tema no Google encontra o seu grupo.</p>'],
   'seguranca-em-grupos-de-whatsapp'=>['Segurança em grupos de WhatsApp: como não cair em golpe','Dicas de segurança para grupos de WhatsApp: reconheça golpes de Pix, links falsos e promoções impossíveis, proteja seu número e denuncie grupos suspeitos.','<h2>Sinais de golpe</h2><p>Desconfie de promessa de dinheiro fácil, Pix em dobro, lucro garantido, promoção boa demais e pedido de código de verificação do WhatsApp. Nenhuma empresa séria pede sua senha ou código por mensagem.</p><h2>Proteja sua conta</h2><p>Ative a <strong>confirmação em duas etapas</strong> do WhatsApp (Ajustes &gt; Conta), limite quem vê sua foto de perfil e não compartilhe documentos ou dados bancários em grupos com desconhecidos.</p><h2>No AcheLinks Grupos WhatsApp</h2><p>Aqui cada grupo mostra o selo de link funcionando e qualquer visitante pode <strong>denunciar</strong> um grupo na página dele. Conteúdo adulto fica em área separada 18+.</p>'],
  'grupos-de-whatsapp-de-figurinhas'=>['Grupos de WhatsApp de figurinhas: como encontrar, baixar e trocar stickers','Encontre grupos de WhatsApp de figurinhas: pacotes de stickers, figurinhas animadas e memes para baixar e trocar, com links verificados no AcheLinks Grupos WhatsApp.','<h2>Como encontrar grupos de figurinhas no AcheLinks Grupos WhatsApp</h2><p>Para encontrar grupos de figurinhas, abra a categoria Figurinhas do AcheLinks Grupos WhatsApp e escolha um grupo com o tema que você procura, como figurinhas engraçadas, figurinhas animadas ou memes.</p><h2>Como baixar pacotes de stickers</h2><p>Ao entrar no grupo, veja as mensagens fixadas e os pacotes de stickers compartilhados pelos membros. Toque no pacote para adicionar as figurinhas ao seu WhatsApp e baixar os stickers que você gostou.</p><h2>Como trocar figurinhas com outros membros</h2><p>Troque figurinhas com outros membros enviando seus pacotes e pedindo os que faltam na sua coleção. Respeite as regras do grupo, não envie spam e não compartilhe figurinhas ofensivas.</p>'],
@@ -1164,7 +1169,7 @@ function guides(): array {
 function faq_home(): array {
  return [
   ['Como entrar em um grupo de WhatsApp pelo AcheLinks Grupos WhatsApp?','Encontre o grupo pela busca ou pela categoria, toque em Entrar e confirme na tela do WhatsApp. O botão usa o link oficial de convite (chat.whatsapp.com) de cada grupo.'],
-  ['Divulgar meu grupo é grátis?','Sim. O cadastro é grátis e o grupo fica no ar por 1 dia (24 horas), aparecendo nas listas, na busca e na categoria. ' . plan_benefits_text() . ' Para continuar no ar e aparecer em destaque, há os planos pagos com Pix aqui no site, com ativação automática: ' . expiry_plans_text() . '.' . (express_active() ? ' E há a prorrogação expressa: +' . express_hours() . ' horas por R$ ' . number_format(express_price(), 2, ',', '.') . ', a opção mais barata e rápida quando o prazo está acabando.' : '')],
+  ['Divulgar meu grupo é grátis?','Sim. O cadastro é grátis e o grupo fica no ar, sem sair do ar em 24 horas, aparecendo nas listas, na busca e na categoria. ' . plan_benefits_text() . ' Pra aparecer em destaque — no topo, no carrossel Premium, na categoria, nos relacionados e na busca — há os planos de destaque com Pix aqui no site, com ativação automática: ' . expiry_plans_text() . '.' . (express_active() ? ' E há o Impulso de 24h: seu grupo Premium por 24 horas por R$ ' . number_format(express_price(), 2, ',', '.') . ', a opção mais barata pra ir pro topo rápido. Acabou o destaque, o grupo continua no ar como normal.' : '')],
   ['Como sei se o link do grupo está funcionando?','Cada grupo mostra o selo Link funcionando com a data da última verificação. O site revalida os links periodicamente e a comunidade pode avisar na página do grupo quando um link falha.'],
   ['Quais grupos não são aceitos?','Grupos de casa de aposta são bloqueados, assim como golpe e spam. Conteúdo adulto só é aceito na área separada Adulto 18+, com confirmação de maioridade.'],
  ];
@@ -1717,7 +1722,7 @@ function plans_config(): array {
         'plan1'   => ['label' => 'Plano 1', 'days' => 7,  'price' => 9.90,  'active' => 1],
         'plan2'   => ['label' => 'Plano 2', 'days' => 20, 'price' => 19.90, 'active' => 1],
         'plan3'   => ['label' => 'Plano 3', 'days' => 30, 'price' => 29.90, 'active' => 1],
-        'express' => ['label' => 'Prorrogação expressa', 'hours' => 24, 'price' => 2.90, 'active' => 1],
+        'express' => ['label' => 'Impulso 24h — Premium por 24 horas', 'hours' => 24, 'price' => 2.90, 'active' => 1],
     ];
     foreach ($defs as $k => $d) {
         $durKey = $k === 'express' ? 'hours' : 'days';
@@ -1779,8 +1784,9 @@ function affiliate_on_first_group(int $referredId, int $groupId): void {
         // Bonus do convidado: +6h no primeiro anuncio gratis (soma no free_expires_at).
         $gst=db()->prepare("SELECT * FROM groups_whats WHERE id=?"); $gst->execute([$groupId]); $g=$gst->fetch(PDO::FETCH_ASSOC);
         if($g && ($g['source']??'')!=='garimpado'){
-            $base=free_expires_ts($g); $base=($base!==null && $base>time())?$base:time();
-            db()->prepare("UPDATE groups_whats SET free_expires_at=?, expired_at=NULL WHERE id=?")->execute([date('Y-m-d H:i:s',$base+affiliate_bonus_hours()*3600),$groupId]);
+            // Pedido nº 201: bonus vira tempo de DESTAQUE (Premium), nao permanencia.
+            $basehl = (!empty($g['highlight_until']) && strtotime($g['highlight_until'])>time()) ? strtotime($g['highlight_until']) : time();
+            db()->prepare("UPDATE groups_whats SET highlight_until=?, expired_at=NULL WHERE id=?")->execute([date('Y-m-d H:i:s',$basehl+affiliate_bonus_hours()*3600),$groupId]);
         }
         // Premio do afiliado, respeitando o teto de 48h no mes.
         $remaining=affiliate_cap_minutes()-affiliate_month_earned($referrerId); if($remaining<0)$remaining=0;
@@ -1797,9 +1803,7 @@ function affiliate_use_balance(int $uid, int $groupId, int $minutes): bool {
     $secs=$minutes*60;
     if(is_highlight($g)){ $until=date('Y-m-d H:i:s',strtotime($g['highlight_until'])+$secs); db()->prepare("UPDATE groups_whats SET highlight_until=?, expired_at=NULL WHERE id=?")->execute([$until,$groupId]); }
     elseif(!empty($g['highlight_until']) && strtotime($g['highlight_until'])<=time()){ $until=date('Y-m-d H:i:s',time()+$secs); db()->prepare("UPDATE groups_whats SET highlight_until=?, highlight_warned_at=NULL, highlight_expired_notified_at=NULL, expired_at=NULL WHERE id=?")->execute([$until,$groupId]); }
-    else { $base=free_expires_ts($g); $base=($base!==null && $base>time())?$base:time(); // expirado: saldo vira destaque a partir de agora
-        if($base<=time()){ $until=date('Y-m-d H:i:s',time()+$secs); db()->prepare("UPDATE groups_whats SET highlight_until=?, expired_at=NULL WHERE id=?")->execute([$until,$groupId]); }
-        else { $until=date('Y-m-d H:i:s',$base+$secs); db()->prepare("UPDATE groups_whats SET highlight_until=?, expired_at=NULL WHERE id=?")->execute([$until,$groupId]); } }
+    else { $until=date('Y-m-d H:i:s',time()+$secs); db()->prepare("UPDATE groups_whats SET highlight_until=?, expired_at=NULL WHERE id=?")->execute([$until,$groupId]); } // nº 201: saldo vira DESTAQUE a partir de agora
     db()->prepare("UPDATE users SET affiliate_balance_minutes=affiliate_balance_minutes-? WHERE id=?")->execute([$minutes,$uid]); return true;
 }
 // ---------- Pedido nº 32: carrossel de BANNERS na inicial + gestao no admin ----------
@@ -2042,10 +2046,10 @@ function expiry_plans_text(): string {
     return implode(' · ', $parts);
 }
 function expiry_offer_body(array $g, string $situation): string {
-    return 'Quer que seu grupo fique mais tempo? ' . $situation . ' '
+    return 'Quer seu grupo no topo? ' . $situation . ' '
         . 'Seu grupo "' . $g['name'] . '" já recebeu ' . (int)$g['clicks'] . ' clique(s) no botão Entrar — é gente de verdade chegando ao seu grupo pelo AcheLinks Grupos WhatsApp. '
-        . 'Pra continuar, escolha no seu painel (pagamento com Pix aqui no site, ativação automática): '
-        . plan_benefits_text() . chr(10) . chr(10) . expiry_plans_text() . '.' . (express_active() ? ' Opção mais barata e rápida: prorrogação expressa de +' . express_hours() . ' horas por R$ ' . number_format(express_price(), 2, ',', '.') . '.' : '');
+        . 'Pra ir pro topo, escolha no seu painel (pagamento com Pix aqui no site, ativação automática): '
+        . plan_benefits_text() . chr(10) . chr(10) . expiry_plans_text() . '.' . (express_active() ? ' Opção mais barata e rápida: Impulso de 24h — Premium por 24 horas por R$ ' . number_format(express_price(), 2, ',', '.') . '.' : '');
 }
 // Notifica painel + e-mail SEM deduplicacao eterna: quem chama controla a
 // frequencia pelos marcadores do grupo (ver process_expiry_offers,
@@ -2073,8 +2077,8 @@ function process_expiry_offers(int $limit = 100): int {
         if ($until > time() && ($until - time()) <= 48 * 3600 && empty($g['highlight_warned_at'])) {
             $left = $until - time();
             $leftTxt = $left >= 86400 ? intdiv($left, 86400) . ' dia(s)' : intdiv($left, 3600) . 'h ' . intdiv($left % 3600, 60) . 'min';
-            if (notify_owner_expiry($g, 'highlight_expiring', 'Quer que seu grupo fique mais tempo?',
-                expiry_offer_body($g, 'O destaque do seu grupo vence em ' . $leftTxt . ' (' . date('d/m/Y H:i', $until) . ') e, sem renovação, ele perde o destaque e pode sair do ar.'))) {
+            if (notify_owner_expiry($g, 'highlight_expiring', 'Quer manter seu grupo no topo?',
+                expiry_offer_body($g, 'O destaque do seu grupo vence em ' . $leftTxt . ' (' . date('d/m/Y H:i', $until) . ') e, sem renovação, ele perde o destaque — mas segue no ar como grupo normal.'))) {
                 db()->prepare("UPDATE groups_whats SET highlight_warned_at=? WHERE id=?")->execute([date('Y-m-d H:i:s'), (int)$g['id']]);
                 $n++;
             }
@@ -2102,7 +2106,7 @@ function is_express_days(int $days): bool { return $days === express_days(); }
 function express_label(): string {
     $h = express_hours();
     $dur = $h % 24 === 0 ? '+' . intdiv($h, 24) . ($h === 24 ? ' dia' : ' dias') : '+' . $h . ' horas';
-    return 'Prorrogação expressa: ' . $dur . ' — R$ ' . number_format(express_price(), 2, ',', '.');
+    return 'Impulso 24h — Premium por ' . $dur . ': R$ ' . number_format(express_price(), 2, ',', '.');
 }
 // Preco de qualquer opcao de checkout: dias de plano OU a prorrogacao expressa.
 // Plano/expressa DESATIVADO no admin nao vende: retorna null e o checkout barra.
@@ -2141,29 +2145,18 @@ function is_garimpado(array $g): bool {
 // Pedido nº 37: data fixa dos garimpados (sem prazo de 24h).
 function garimpado_fixed_until(): string { return '9999-12-31 23:59:59'; }
 function free_expires_ts(array $g): ?int {
-    // Pedido nº 37: garimpado e FIXO, nunca vence pelo dia gratis.
-    if (is_garimpado($g)) return strtotime(garimpado_fixed_until());
-    if (!empty($g['free_expires_at'])) return strtotime($g['free_expires_at']);
-    if (!empty($g['created_at'])) return strtotime($g['created_at']) + 86400;
-    return null;
+    // Pedido nº 201: expiracao de 24h DESLIGADA nesta fase — todo grupo
+    // aprovado fica no ar sem prazo gratis; free_expires_at vira fixo.
+    return strtotime(garimpado_fixed_until());
 }
 function is_visible_on_site(array $g): bool {
-    if (($g['status'] ?? '') !== 'approved') return false;
-    if (is_highlight($g)) return true;
-    // Pedido nº 37: garimpado aprovado fica visivel sem prazo.
-    if (is_garimpado($g)) return true;
-    $exp = free_expires_ts($g);
-    return $exp !== null && $exp > time();
+    // Pedido nº 201: aprovado = no ar. Destaque (Premium) e periodo a parte;
+    // sem destaque, o grupo segue visivel como normal, sem expirar em 24h.
+    return ($g['status'] ?? '') === 'approved';
 }
 function free_countdown_text(array $g): string {
-    // Pedido nº 37: garimpado nao tem contagem regressiva do dia gratis.
-    if (is_garimpado($g)) return 'fixo no site';
-    $exp = free_expires_ts($g);
-    if ($exp === null) return '';
-    $left = $exp - time();
-    if ($left <= 0) return 'dia grátis encerrado';
-    $h = intdiv($left, 3600); $m = intdiv($left % 3600, 60);
-    return $h > 0 ? "restam {$h}h {$m}min do dia grátis" : "restam {$m}min do dia grátis";
+    // Pedido nº 201: sem contagem regressiva — o grupo nao sai do ar em 24h.
+    return 'no ar, sem prazo de expiração';
 }
 // ---------- Pedido nº 11: grupo expirado sai do feed, mas fica no painel ----------
 // Quando o prazo acaba (dia gratis OU plano pago), o grupo sai da pagina
@@ -2175,7 +2168,8 @@ function free_countdown_text(array $g): string {
 // visiveis "Fazer upgrade" (plano 7/20/30 dias) e "Prolongar" (expressa
 // +24h por R$ 2,90) pra reativar pagando com Pix no site quando quiser.
 function is_expired_group(array $g): bool {
-    return ($g['status'] ?? '') === 'approved' && !is_visible_on_site($g);
+    // Pedido nº 201: nesta fase nenhum grupo aprovado expira pelo tempo.
+    return false;
 }
 function group_expired_at(array $g): ?int {
     if (!empty($g['expired_at'])) return strtotime($g['expired_at']);
@@ -2191,8 +2185,8 @@ function visible_sql(string $alias = ''): string {
     $now = date('Y-m-d H:i:s');
     $dayAgo = date('Y-m-d H:i:s', time() - 86400);
     $a = $alias !== '' ? $alias . '.' : '';
-    // Pedido nº 37: garimpado entra sempre (source='garimpado'), sem prazo.
-    return "(($a" . "highlight_until IS NOT NULL AND {$a}highlight_until > '$now') OR ({$a}source = 'garimpado') OR ({$a}free_expires_at IS NOT NULL AND {$a}free_expires_at > '$now') OR ({$a}free_expires_at IS NULL AND {$a}created_at > '$dayAgo'))";
+    // Pedido nº 201: aprovado entra sempre, sem condicao de prazo gratis.
+    return "(1=1)";
 }
 // ---------- Pedido nº 146: CONTA ABERTA dos grupos ----------
 // O "total" antigo somava o CADASTRO INTEIRO (aprovados no ar, expirados
@@ -2266,41 +2260,11 @@ function notify_owner_free(array $g, string $type, string $title, string $body):
     return true;
 }
 function process_free_expiry(int $limit = 100): int {
-    $now = date('Y-m-d H:i:s');
-    // Pedido nº 37: garimpados ficam fora do processamento de expiracao do gratis.
-    $st = db()->prepare("SELECT * FROM groups_whats WHERE status='approved' AND (source IS NULL OR source != 'garimpado') ORDER BY free_expires_at ASC LIMIT " . (int)$limit);
-    $st->execute();
-    $n = 0;
-    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $g) {
-        if (is_highlight($g)) continue;
-        if (is_garimpado($g)) continue;
-        $exp = free_expires_ts($g);
-        if ($exp === null) continue;
-        if ($exp > time() && ($exp - time()) <= 6 * 3600 && empty($g['free_warned_at'])) {
-            if (notify_owner_free($g, 'free_expiring', 'Quer que seu grupo fique mais tempo?',
-                expiry_offer_body($g, 'O dia grátis do seu grupo acaba em breve: ' . free_countdown_text($g) . ' (sai do ar em ' . date('d/m/Y H:i', $exp) . ') e depois disso ele some do site sozinho.'))) {
-                db()->prepare("UPDATE groups_whats SET free_warned_at=? WHERE id=?")->execute([$now, (int)$g['id']]);
-                $n++;
-            }
-        }
-        // Pedido nº 11: dia gratis acabou => registra expired_at (uma vez),
-        // pro painel mostrar "Expirado desde ..." mesmo sem notificacao nova.
-        if ($exp <= time() && empty($g['expired_at'])) {
-            try { db()->prepare("UPDATE groups_whats SET expired_at=? WHERE id=?")->execute([date('Y-m-d H:i:s', $exp), (int)$g['id']]); } catch (Throwable $e) { /* segue */ }
-        }
-        // Pedido nº 7: se o lembrete final do plano pago ja saiu neste ciclo
-        // (highlight_expired), nao duplica com o lembrete do gratis.
-        if ($exp <= time() && empty($g['free_expired_notified_at']) && empty($g['highlight_expired_notified_at'])) {
-            if (notify_owner_free($g, 'free_expired', 'Seu grupo saiu do ar — quer reativar?',
-                expiry_offer_body($g, 'O dia grátis do seu grupo acabou em ' . date('d/m/Y H:i', $exp) . ' e ele saiu do ar (não aparece mais nas listas, na busca nem na página do grupo). Este é o lembrete final: pagando, ele volta ao ar na hora.'))) {
-                db()->prepare("UPDATE groups_whats SET free_expired_notified_at=? WHERE id=?")->execute([$now, (int)$g['id']]);
-                $n++;
-            }
-        }
-    }
-    return $n;
+    // Pedido nº 201: DESLIGADO nesta fase. O gratis nao expira em 24h, entao
+    // nao ha aviso de 'acabando', nao ha 'saiu do ar' e nenhum expired_at e
+    // marcado pelo tempo. Religar so quando o dono mandar.
+    return 0;
 }
-
 function expire_highlights(): void {
     // Pedido nº 7: lembrete FINAL do plano pago — antes de tirar do destaque,
     // avisa o anunciante uma vez por ciclo (painel + e-mail) com a pergunta,
@@ -2309,19 +2273,14 @@ function expire_highlights(): void {
         $st = db()->prepare("SELECT * FROM groups_whats WHERE status='approved' AND highlight_until IS NOT NULL AND highlight_until < ? AND (highlight_expired_notified_at IS NULL OR highlight_expired_notified_at = '')");
         $st->execute([date('Y-m-d H:i:s')]);
         foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $g) {
-            if (notify_owner_expiry($g, 'highlight_expired', 'Seu destaque acabou — quer reativar seu grupo?',
-                expiry_offer_body($g, 'O plano do seu grupo venceu em ' . date('d/m/Y H:i', strtotime($g['highlight_until'])) . ' e ele perdeu o destaque' . (is_visible_on_site($g) ? '.' : ' e saiu do ar.') . ' Este é o lembrete final: pagando, ele volta na hora.'))) {
+            if (notify_owner_expiry($g, 'highlight_expired', 'Seu destaque acabou — quer voltar pro topo?',
+                expiry_offer_body($g, 'O destaque do seu grupo venceu em ' . date('d/m/Y H:i', strtotime($g['highlight_until'])) . ' e ele perdeu o Premium — mas segue no ar como grupo normal. Quer voltar pro topo? Pagando, o destaque volta na hora.'))) {
                 db()->prepare("UPDATE groups_whats SET highlight_expired_notified_at=? WHERE id=?")->execute([date('Y-m-d H:i:s'), (int)$g['id']]);
             }
         }
     } catch (Throwable $e) { /* colunas do pedido nº 7 ainda migrando: segue */ }
-    // Pedido nº 11: plano vencido tambem sai da vitrine, mas o grupo fica no
-    // painel como expirado — guarda a data em que o plano acabou ANTES de
-    // limpar o highlight, pra nao perder o "expirado desde".
-    try {
-        db()->prepare("UPDATE groups_whats SET expired_at = highlight_until WHERE highlight_until IS NOT NULL AND highlight_until < ? AND (expired_at IS NULL OR expired_at = '' OR expired_at < highlight_until)")
-            ->execute([date('Y-m-d H:i:s')]);
-    } catch (Throwable $e) { /* coluna do pedido nº 11 ainda migrando: segue */ }
+    // Pedido nº 201: plano vencido so perde o DESTAQUE (highlight_until limpo
+    // abaixo); o grupo segue no ar como normal — nada de marcar expired_at.
     db()->prepare("UPDATE groups_whats SET highlight_until = NULL WHERE highlight_until IS NOT NULL AND highlight_until < ?")
         ->execute([date('Y-m-d H:i:s')]);
 }
@@ -3022,27 +2981,15 @@ function activate_paid_period(int $groupId, int $days, ?int $hours = null): void
     $g = $st2->fetch(PDO::FETCH_ASSOC);
     if (!$g) return;
     if (is_express_days($days)) {
-        // Pedido nº 25: duracao da expressa e configuravel (padrao 24h);
-        // $hours traz a duracao comprada quando veio do pagamento.
+        // Pedido nº 201: IMPULSO de 24h = Premium (destaque) por 24 horas.
+        // NAO prorroga permanencia: o grupo ja fica no ar como normal; o
+        // impulso poe/soma tempo no highlight_until (topos: carrossel
+        // Premium, categoria, relacionados e busca). Acabou, volta a normal.
         $secs = ($hours !== null && $hours > 0 ? $hours : express_hours()) * 3600;
-        if (is_highlight($g)) {
-            $until = date('Y-m-d H:i:s', strtotime($g['highlight_until']) + $secs);
-            db()->prepare("UPDATE groups_whats SET highlight_until = ? WHERE id = ?")->execute([$until, $groupId]);
-            return;
-        }
-        if (!empty($g['highlight_until']) && strtotime($g['highlight_until']) <= time()) {
-            // Expressa reativando um destaque vencido: +duracao no highlight e
-            // avisos do pedido nº 7 rearmados pro novo ciclo.
-            // Pedido nº 11: reativou => nao esta mais expirado.
-            $until = date('Y-m-d H:i:s', time() + $secs);
-            db()->prepare("UPDATE groups_whats SET highlight_until = ?, highlight_warned_at = NULL, highlight_expired_notified_at = NULL, expired_at = NULL WHERE id = ?")->execute([$until, $groupId]);
-            return;
-        }
-        $freeExp = free_expires_ts($g);
-        $base = ($freeExp !== null && $freeExp > time()) ? $freeExp : time();
+        $base = (!empty($g['highlight_until']) && strtotime($g['highlight_until']) > time()) ? strtotime($g['highlight_until']) : time();
         $until = date('Y-m-d H:i:s', $base + $secs);
-        db()->prepare("UPDATE groups_whats SET free_expires_at = ?, free_warned_at = NULL, free_expired_notified_at = NULL, expired_at = NULL WHERE id = ?")
-            ->execute([$until, $groupId]);
+        db()->prepare("UPDATE groups_whats SET highlight_until = ?, highlight_warned_at = NULL, highlight_expired_notified_at = NULL, expired_at = NULL WHERE id = ?")->execute([$until, $groupId]);
+        fb_promo_enqueue_172($groupId);
         return;
     }
     $cur = $g['highlight_until'] ?? null;
@@ -3773,10 +3720,10 @@ function notify_owner_group_status(array $g, string $status, string $reason = ''
     if (!$owner) return false;
     if ($status === 'approved') {
         $title = 'Seu grupo já está no ar';
-        $body = "Seu grupo \"{$g['name']}\" já está no ar no AcheLinks Grupos WhatsApp, grátis por 24 horas, aparecendo nas listas, na busca e na categoria. Acompanhe cliques, impressões e visualizações na aba Análises do seu painel.";
+        $body = "Seu grupo \"{$g['name']}\" já está no ar no AcheLinks Grupos WhatsApp, grátis e sem sair do ar em 24 horas, aparecendo nas listas, na busca e na categoria. Destaque Premium é à parte, quando você quiser ir pro topo. Acompanhe cliques, impressões e visualizações na aba Análises do seu painel.";
     } else {
         $title = 'Seu grupo não entrou no ar';
-        $body = "Seu grupo \"{$g['name']}\" não pôde ser publicado" . ($reason !== '' ? ": {$reason}" : '.') . " Ele não entrou no ar. Confira o motivo, corrija e cadastre de novo pelo painel: quando entrar no ar, ele fica divulgado grátis por 24 horas.";
+        $body = "Seu grupo \"{$g['name']}\" não pôde ser publicado" . ($reason !== '' ? ": {$reason}" : '.') . " Ele não entrou no ar. Confira o motivo, corrija e cadastre de novo pelo painel: quando entrar no ar, ele fica divulgado grátis, sem prazo de 24 horas.";
     }
     db()->prepare("INSERT INTO notifications (user_id, group_id, type, source, title, body) VALUES (?,?,?, 'sistema', ?, ?)")
         ->execute([(int)$owner['id'], $gid, $type, $title, $body]);
@@ -4458,7 +4405,7 @@ function expired_panel_actions_html(array $g): string {
     // planos/checkout.
     $expAt = group_expired_at($g);
     $when = $expAt !== null ? ' em ' . date('d/m/Y H:i', $expAt) : '';
-    return '<div class="expired-box"><strong>' . icon_svg('ban') . ' Grupo expirado' . $when . ' — fora do ar</strong>'
+    return '<div class="expired-box"><strong>' . icon_svg('ban') . ' Grupo fora do destaque' . $when . '</strong>'
         . '<br>Ele saiu da página inicial, do feed de grupos, das categorias e da busca, mas <strong>continua aqui no seu painel</strong>, com os <strong>' . (int)$g['clicks'] . ' clique(s)</strong> que já recebeu. Nada foi apagado do seu cadastro.'
         . '<br><span class="meta">Pra voltar ao ar, use o botão <strong>Fazer upgrade</strong> deste cartão e escolha o plano na página de planos.</span>'
         . '</div>';

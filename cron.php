@@ -2,8 +2,8 @@
 // Cron periodico: processa a oferta automatica de extensao (pedido nº 7:
 // aviso pro plano pago faltando 2 dias; lembrete final de plano vencido sai
 // dentro de expire_highlights), tira do destaque o que venceu, processa o
-// dia gratis de 24h (pedido nº 5: avisos de "acabando" nas ultimas 6h e de
-// "saiu do ar", ja no formato da oferta do pedido nº 7) e revalida os links
+// expiracao gratis DESLIGADA pelo pedido nº 201 (process_free_expiry e no-op;
+// grupos aprovados ficam no ar, vende-se so o destaque) e revalida os links
 // de convite (pedido nº 2). Link que cai na revalidacao notifica o
 // anunciante na hora (pedido nº 3: painel + e-mail).
 // Pedido nº 154 (CENTRAL AUTONOMA): cada etapa roda ISOLADA via
