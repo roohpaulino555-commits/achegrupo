@@ -1945,6 +1945,16 @@ if ($p === 'painel') {
     // e rodape FIXO com 'Salvar alteracoes' sempre visivel embaixo.
     $h .= '<style>.mp-edit217{position:fixed;inset:0;z-index:300;display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box}.mp-edit217[hidden]{display:none}.mp-edit217-backdrop{position:absolute;inset:0;background:rgba(6,40,24,.55)}.mp-edit217-dialog{position:relative;background:#fff;border-radius:20px;width:100%;max-width:560px;max-height:92vh;max-height:92dvh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 50px rgba(6,61,36,.30);box-sizing:border-box}.mp-edit217-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px 12px;border-bottom:1px solid #edf0ee;flex:none}.mp-edit217-head h3{margin:0;font-size:1.2rem;color:#12211a}.mp-edit217-x{flex:none;width:40px;height:40px;border:none;border-radius:50%;background:#eef2ef;color:#24352b;font-size:1.5rem;line-height:1;cursor:pointer}.mp-edit217-form{display:flex;flex-direction:column;min-height:0;flex:1}.mp-edit217-body{overflow-y:auto;padding:16px 18px 18px;display:grid;gap:14px;flex:1}.mp-edit217-field{display:grid;gap:6px;font-weight:700;font-size:.95rem;color:#24352b;width:100%;box-sizing:border-box}.mp-edit217-field input,.mp-edit217-field select,.mp-edit217-field textarea{padding:12px;border:1.5px solid #dfe6e1;border-radius:11px;font:inherit;font-weight:400;width:100%;box-sizing:border-box;background:#fff}.mp-edit217-field small{font-weight:400;color:#6b7a71}.mp-edit217-photo-row{display:flex;gap:14px;align-items:flex-start}.mp-edit217-photo{width:74px;height:74px;border-radius:50%;object-fit:cover;flex:none;background:#e9fbf0}.mp-edit217-photo-fallback{display:grid;place-items:center;color:#0a7a42;font-weight:900;font-size:1.5rem}.mp-edit217-photo-field{flex:1;min-width:0}.mp-edit217-foot{flex:none;position:sticky;bottom:0;background:#fff;border-top:1px solid #e6ebe8;padding:12px 18px calc(12px + env(safe-area-inset-bottom));display:flex;gap:10px;box-shadow:0 -4px 14px rgba(6,61,36,.06)}.mp-edit217-foot .mp-btn{box-sizing:border-box}.mp-edit217-cancel{flex:0 0 auto}.mp-edit217-save{flex:1}@media(max-width:560px){.mp-edit217{padding:0;align-items:flex-end}.mp-edit217-dialog{max-width:none;max-height:94vh;max-height:94dvh;border-radius:20px 20px 0 0}}</style>'
         . '<script>(function(){function open217(id){var m=document.getElementById(id);if(!m)return;m.hidden=false;document.body.style.overflow="hidden";var f=m.querySelector("input[name=name],input,select,textarea");if(f){try{f.focus({preventScroll:true});}catch(e){}}}function close217(m){if(!m)return;m.hidden=true;if(!document.querySelector(".mp-edit217:not([hidden])"))document.body.style.overflow="";}document.addEventListener("click",function(ev){var o=ev.target.closest?ev.target.closest(".mp-edit217-open"):null;if(o){open217(o.getAttribute("data-edit217-target"));return;}var c=ev.target.closest?ev.target.closest("[data-edit217-close]"):null;if(c){var mm=c.closest(".mp-edit217");if(mm)close217(mm);}});document.addEventListener("keydown",function(ev){if(ev.key==="Escape"){document.querySelectorAll(".mp-edit217:not([hidden])").forEach(close217);}});})();</script>';
+    // Pedido nº 218: estilos + comportamento do pop-up de ANALISES
+    // (complemento do nº 217, uma vez so na pagina, valem pra todos os
+    // cartoes). Mesmo padrao visual do pop-up de Editar: centrado no
+    // desktop, folha de baixo/largura cheia no celular, corpo rolavel e
+    // rodape fixo com o botao Fechar sempre visivel. Numeros sao os
+    // REAIS daquele grupo, montados no servidor a cada abertura da
+    // pagina do painel (impressoes, visualizacoes, cliques, curtidas,
+    // salvamentos e posicao no ranking).
+    $h .= '<style>.mp-ana218{position:fixed;inset:0;z-index:300;display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box}.mp-ana218[hidden]{display:none}.mp-ana218-backdrop{position:absolute;inset:0;background:rgba(6,40,24,.55)}.mp-ana218-dialog{position:relative;background:#fff;border-radius:20px;width:100%;max-width:560px;max-height:92vh;max-height:92dvh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 50px rgba(6,61,36,.30);box-sizing:border-box}.mp-ana218-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px 12px;border-bottom:1px solid #edf0ee;flex:none}.mp-ana218-head h3{margin:0;font-size:1.2rem;color:#12211a}.mp-ana218-x{flex:none;width:40px;height:40px;border:none;border-radius:50%;background:#eef2ef;color:#24352b;font-size:1.5rem;line-height:1;cursor:pointer}.mp-ana218-body{overflow-y:auto;padding:16px 18px 18px;display:grid;gap:14px;flex:1}.mp-ana218-id{display:flex;gap:12px;align-items:center}.mp-ana218-id .mp-photo,.mp-ana218-id .mp-photo-fallback{flex:none}.mp-ana218-id h4{margin:0;font-size:1.05rem;color:#12211a;overflow-wrap:anywhere}.mp-ana218-id p{margin:2px 0 0;color:#6b7a71;font-size:.9rem}.mp-ana218-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.mp-ana218-stat{background:#f4faf6;border:1px solid #e2efe6;border-radius:14px;padding:12px 14px;box-sizing:border-box}.mp-ana218-stat span{display:block;color:#5b6b62;font-size:.82rem;font-weight:700}.mp-ana218-stat strong{display:block;color:#12211a;font-size:1.45rem;line-height:1.2;margin-top:2px}.mp-ana218-stat strong.small{font-size:1.05rem}.mp-ana218-meta{color:#44564c;font-size:.92rem;line-height:1.55}.mp-ana218-foot{flex:none;position:sticky;bottom:0;background:#fff;border-top:1px solid #e6ebe8;padding:12px 18px calc(12px + env(safe-area-inset-bottom));display:flex;gap:10px;box-shadow:0 -4px 14px rgba(6,61,36,.06)}.mp-ana218-close-btn{flex:1;box-sizing:border-box}@media(max-width:560px){.mp-ana218{padding:0;align-items:flex-end}.mp-ana218-dialog{max-width:none;max-height:94vh;max-height:94dvh;border-radius:20px 20px 0 0}}</style>'
+        . '<script>(function(){function open218(id){var m=document.getElementById(id);if(!m)return;m.hidden=false;document.body.style.overflow="hidden";var b=m.querySelector(".mp-ana218-x");if(b){try{b.focus({preventScroll:true});}catch(e){}}}function close218(m){if(!m)return;m.hidden=true;if(!document.querySelector(".mp-ana218:not([hidden]),.mp-edit217:not([hidden])"))document.body.style.overflow="";}document.addEventListener("click",function(ev){var o=ev.target.closest?ev.target.closest(".mp-ana218-open"):null;if(o){open218(o.getAttribute("data-ana218-target"));return;}var c=ev.target.closest?ev.target.closest("[data-ana218-close]"):null;if(c){var mm=c.closest(".mp-ana218");if(mm)close218(mm);}});document.addEventListener("keydown",function(ev){if(ev.key==="Escape"){document.querySelectorAll(".mp-ana218:not([hidden])").forEach(close218);}});})();</script>';
     $hintShown129 = false;
     foreach ($rows as $g) {
         $isPremium = is_highlight($g);
@@ -2040,7 +2050,7 @@ if ($p === 'painel') {
         $brokenForm = $showFix139 ? '<div id="corrigir-' . (int)$g['id'] . '"' . ($isFix139 ? ' style="background:#fdeceb;border:1.5px solid #f2b8b5;border-radius:12px;padding:12px;margin-top:10px"' : '') . '>'
             . ($isFix139 ? '<p style="margin:0 0 8px"><strong>Corrigir link deste grupo</strong><br><span class="meta">Gere um link de convite novo no WhatsApp, cole aqui e salve: o site valida o link novo na hora e, estando válido, o grupo volta ao normal e o aviso de problema some.</span></p>' : '')
             . '<form method="post" action="?p=atualizar-link" class="update-link"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input name="invite_url" required' . ($isFix139 ? ' autofocus' : '') . ' placeholder="Novo link https://chat.whatsapp.com/..."><button class="btn-sm btn">' . ($isFix139 ? 'CORRIGIR LINK — Salvar e validar' : 'Atualizar link (sem custo)') . '</button></form></div>' : '';
-        $anaHtml = '<details class="mp-ana"><summary class="mp-btn mp-btn-ghost mp-btn-small">' . icon_svg('chart') . ' Análises</summary><div class="mp-ana-body"><div class="mp-meta">' . e($g['category']) . ' · ' . panel_stats_html($g) . '<br>Status do link: ' . link_badge($g, true) . $downSince . '</div></div></details>';
+        $anaHtml = ''; // Pedido nº 218: montado mais abaixo, depois do ranking (nº 192), como POP-UP — ver $anaHtml218.
         // Pedido nº 192: bloco de ranking DESTE grupo (ver preparo acima).
         // No ranking (top 50): posicao em destaque. Alem do 50: quantos
         // cliques faltam pra passar o 50º e entrar. Fora por situacao
@@ -2075,6 +2085,35 @@ if ($p === 'painel') {
             }
             $rankHtml192 = '<a class="mp-rank192 mp-rank192-off" href="?p=ranking"><span class="mp-rank192-ic">' . icon_svg('trophy') . '</span><span class="mp-rank192-txt"><strong>Seu grupo ainda não está no ranking</strong><span>' . e($why192) . ' · ' . e($rankSub192) . '</span></span><span class="mp-rank192-arrow" aria-hidden="true">›</span></a>';
         }
+        // Pedido nº 218: ANALISES em POP-UP (igual ao Editar do nº 217) —
+        // o botao Analises abre a janelinha com as analises DESTE grupo,
+        // sem sair do Meu Painel e sem expandir na pagina. Numeros reais:
+        // impressoes/views/cliques gravados do grupo, curtidas e
+        // salvamentos contados das tabelas do nº 209 e a posicao real no
+        // ranking calculada no nº 192 (mesma regra da pagina de Ranking).
+        $likes218 = group_like_count_209((int)$g['id']);
+        $saves218 = group_save_count_209((int)$g['id']);
+        $rankVal218 = $rankPosThis192 !== null ? $rankPosThis192 . 'º' : 'Fora do ranking';
+        $rankSub218 = $rankPosThis192 !== null ? 'posição no ranking de cliques' : 'este grupo ainda não aparece no ranking geral';
+        $anaHtml = '<button type="button" class="mp-btn mp-btn-ghost mp-btn-small mp-ana218-open" data-ana218-target="mp-ana218-' . (int)$g['id'] . '">' . icon_svg('chart') . ' Análises</button>'
+            . '<div class="mp-ana218" id="mp-ana218-' . (int)$g['id'] . '" hidden role="dialog" aria-modal="true" aria-label="Análises do grupo">'
+            . '<div class="mp-ana218-backdrop" data-ana218-close></div>'
+            . '<div class="mp-ana218-dialog">'
+            . '<div class="mp-ana218-head"><h3>Análises do grupo</h3><button type="button" class="mp-ana218-x" data-ana218-close aria-label="Fechar">&times;</button></div>'
+            . '<div class="mp-ana218-body">'
+            . '<div class="mp-ana218-id">' . $photoHtml . '<div><h4>' . e($g['name']) . '</h4><p>' . e($g['category']) . '</p></div></div>'
+            . '<div class="mp-ana218-grid">'
+            . '<div class="mp-ana218-stat"><span>Impressões</span><strong>' . number_format((int)($g['impressions'] ?? 0), 0, ',', '.') . '</strong></div>'
+            . '<div class="mp-ana218-stat"><span>Visualizações</span><strong>' . number_format((int)($g['views'] ?? 0), 0, ',', '.') . '</strong></div>'
+            . '<div class="mp-ana218-stat"><span>Cliques no Entrar</span><strong>' . number_format((int)($g['clicks'] ?? 0), 0, ',', '.') . '</strong></div>'
+            . '<div class="mp-ana218-stat"><span>Curtidas</span><strong>' . number_format($likes218, 0, ',', '.') . '</strong></div>'
+            . '<div class="mp-ana218-stat"><span>Salvamentos</span><strong>' . number_format($saves218, 0, ',', '.') . '</strong></div>'
+            . '<div class="mp-ana218-stat"><span>Posição no ranking</span><strong class="small">' . e($rankVal218) . '</strong></div>'
+            . '</div>'
+            . '<div class="mp-ana218-meta">' . e($rankSub218) . '<br>Status do link: ' . link_badge($g, true) . $downSince . '<br>' . panel_stats_html($g) . '</div>'
+            . '</div>'
+            . '<div class="mp-ana218-foot"><button type="button" class="mp-btn mp-btn-primary mp-ana218-close-btn" data-ana218-close>Fechar</button></div>'
+            . '</div></div>';
         // Pedido nº 129: fileira 1 = acao principal + Compartilhar (quando
         // houver); fileira 2 = Analises, Editar e Excluir lado a lado.
         $row1Html = $primary !== '' ? '<div class="mp-row mp-row1' . ($isOnAir ? '' : ' mp-row1-single') . '">' . $primary . '</div>' : '';
