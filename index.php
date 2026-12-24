@@ -69,6 +69,11 @@ function layout(string $title, string $body, array $seo = []): void {
         : '<a class="nav-plain" href="?p=entrar-conta">Entrar</a><a class="btn-divulgar" href="?p=cadastrar-grupo">Enviar grupo</a>';
     $fullTitle = str_contains($title, 'AcheGrupo') ? $title : $title . ' · AcheGrupo';
     $desc = $seo['description'] ?? 'Encontre grupos de WhatsApp por categoria, entre pelo link oficial de convite com link verificado ou divulgue o seu grupo grátis no AcheGrupo.';
+    // Pedido nº 175 (SEO 100%): nenhuma pagina sai com meta description
+    // longa demais (o Google corta em ~160 caracteres e a auditoria
+    // reprova): corte central no limite da palavra, valendo pra home,
+    // categorias, guias, grupos e qualquer pagina futura.
+    if (mb_strlen($desc) > 160) { $cut175 = mb_substr($desc, 0, 157); $sp175 = mb_strrpos($cut175, ' '); if ($sp175 !== false && $sp175 > 100) $cut175 = mb_substr($cut175, 0, $sp175); $desc = rtrim($cut175, ' .,;:') . '...'; }
     $canonical = $seo['canonical'] ?? site_base() . '/';
     $robots = $seo['robots'] ?? 'index,follow';
     // Pedido n 100 (SEO): TODAS as telas internas/conta/erro/expirado sao noindex.
@@ -82,6 +87,7 @@ function layout(string $title, string $body, array $seo = []): void {
     $head = '<meta name="google-site-verification" content="mF55c19G7Uu6BV37yQJ7sMCJuzfwQJgyKqwusUqMv9A" />' . '<meta name="description" content="' . e($desc) . '">'
         . '<meta name="robots" content="' . e($robots) . '">'
         . ($isNoindex ? '' : '<link rel="canonical" href="' . e($canonical) . '">')
+        . ($isNoindex ? '' : '<link rel="alternate" hreflang="pt-BR" href="' . e($canonical) . '"><link rel="alternate" hreflang="x-default" href="' . e($canonical) . '">')
         . '<meta name="theme-color" content="#128C7E">'
         . '<meta property="og:type" content="website"><meta property="og:site_name" content="AcheGrupo">'
         . '<meta property="og:locale" content="pt_BR">'
@@ -89,12 +95,13 @@ function layout(string $title, string $body, array $seo = []): void {
         . '<meta property="og:description" content="' . e($desc) . '">'
         . ($isNoindex ? '' : '<meta property="og:url" content="' . e($canonical) . '">')
         . '<meta property="og:image" content="' . e($ogImage) . '">'
-        . (str_contains($ogImage, 'logo-achegrupo-og') ? '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:type" content="image/webp"><meta property="og:image:alt" content="AcheGrupo">' : '')
+        . '<meta property="og:image:alt" content="' . e($fullTitle) . '">'
+        . (str_contains($ogImage, 'logo-achegrupo-og') ? '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:type" content="image/webp">' : '')
         . '<meta name="twitter:card" content="summary_large_image">'
         . '<meta name="twitter:title" content="' . e($fullTitle) . '">'
         . '<meta name="twitter:image" content="' . e($ogImage) . '">'
         . '<meta name="twitter:description" content="' . e($desc) . '">'
-        . '<meta name="twitter:image:alt" content="AcheGrupo — grupos de WhatsApp">'
+        . '<meta name="twitter:image:alt" content="' . e($fullTitle) . '">'
         . '<link rel="icon" type="image/x-icon" href="' . e(site_base()) . '/assets/favicon.ico?v=153">'
         . '<link rel="icon" type="image/png" sizes="32x32" href="' . e(site_base()) . '/assets/favicon-32.png?v=153">'
         . '<link rel="icon" type="image/png" sizes="192x192" href="' . e(site_base()) . '/assets/favicon-192.png?v=153">'
@@ -107,7 +114,8 @@ function layout(string $title, string $body, array $seo = []): void {
         . ($isAdminPage ? '' : '<header class="site-header"><div class="header-inner"><a class="brand" href="' . e(site_base()) . '/" aria-label="AcheGrupo — início"><img class="brand-logo" src="' . e(site_base()) . '/assets/logo-achelinks-grupos-whatsapp.webp?v=153" alt="AcheLinks — Grupos WhatsApp" width="2646" height="763"></a><nav class="top-nav" aria-label="Principal">' . $auth . '</nav></div></header>')
         . '<main>' . $body . '</main>'
         . ($isAdminPage ? '' : '<footer><p>AcheGrupo — encontre e divulgue grupos de WhatsApp. Adulto 18+ fica em área separada.</p>'
-        . '<p><a href="' . e(site_base()) . '/guia/como-entrar-em-grupo-de-whatsapp/">Como entrar em um grupo</a> · <a href="' . e(site_base()) . '/guia/como-divulgar-grupo-de-whatsapp/">Como divulgar seu grupo</a> · <a href="' . e(site_base()) . '/guia/como-criar-grupo-de-whatsapp/">Como criar um grupo</a> · <a href="' . e(site_base()) . '/guia/seguranca-em-grupos-de-whatsapp/">Segurança em grupos</a> · <a href="' . e(site_base()) . '/termos/">Termos de uso</a> · <a href="' . e(site_base()) . '/sitemap.xml">Sitemap</a></p></footer>')
+        . '<p><a href="' . e(site_base()) . '/guia/como-entrar-em-grupo-de-whatsapp/">Como entrar em um grupo</a> · <a href="' . e(site_base()) . '/guia/como-divulgar-grupo-de-whatsapp/">Como divulgar seu grupo</a> · <a href="' . e(site_base()) . '/guia/como-criar-grupo-de-whatsapp/">Como criar um grupo</a> · <a href="' . e(site_base()) . '/guia/seguranca-em-grupos-de-whatsapp/">Segurança em grupos</a> · <a href="' . e(site_base()) . '/termos/">Termos de uso</a> · <a href="' . e(site_base()) . '/sitemap.xml">Sitemap</a></p>'
+        . '<p>Guias: <a href="' . e(site_base()) . '/guia/grupos-de-whatsapp-de-figurinhas/">Grupos de figurinhas</a> · <a href="' . e(site_base()) . '/guia/grupos-de-whatsapp-de-vagas-de-emprego/">Grupos de vagas de emprego</a> · <a href="' . e(site_base()) . '/guia/grupos-de-whatsapp-de-promocoes-e-cupons/">Grupos de promoções e cupons</a> · <a href="' . e(site_base()) . '/guia/grupos-de-whatsapp-de-futebol/">Grupos de futebol</a> · <a href="' . e(site_base()) . '/guia/grupos-de-whatsapp-de-amizade/">Grupos de amizade</a></p></footer>')
         . ($isAdminPage ? '' : '<nav class="bottom-nav"><a href="' . e(site_base()) . '/"><span class="b-icon">' . icon_svg('home', 'ic ic-nav') . '</span>Início</a><a class="b-center" href="?p=cadastrar-grupo"><span class="b-icon">' . icon_svg('plus', 'ic ic-nav') . '</span>Divulgar</a><a href="?p=painel"><span class="b-icon">' . icon_svg('user', 'ic ic-nav') . '</span>Meu Painel</a></nav>') . ($isAdminPage ? '' : shopee_flow_script()) . '</body></html>';
 }
 
@@ -454,7 +462,7 @@ if ($p === 'home') {
             ['@type'=>'WebSite','name'=>'AcheGrupo','url'=>site_base().'/','inLanguage'=>'pt-BR','potentialAction'=>['@type'=>'SearchAction','target'=>['@type'=>'EntryPoint','urlTemplate'=>site_base().'/?p=home&q={busca}'],'query-input'=>'required name=busca']],
             ['@type'=>'FAQPage','mainEntity'=>$faqSchema],
         ]];
-        layout('Grupos de WhatsApp: encontre, entre e divulgue o seu grupo', $body, ['description'=>'Encontre grupos de WhatsApp por categoria — figurinhas, amizade, emprego, promoções, futebol e mais — com link verificado, entre em 1 clique ou divulgue seu grupo grátis.','canonical'=>site_base().'/','schema'=>$schema]);
+        layout('Grupos de WhatsApp: encontre, entre e divulgue o seu grupo', $body, ['description'=>'Encontre grupos de WhatsApp por categoria — figurinhas, amizade, emprego, promoções e futebol — com link verificado: entre em 1 clique ou divulgue o seu grátis.','canonical'=>site_base().'/','schema'=>$schema]);
     }
     exit;
 }
@@ -751,7 +759,7 @@ if ($p === 'termos') {
         . '<h2>4. Denúncias e remoção</h2><p>Qualquer visitante pode denunciar um grupo na página dele. O AcheGrupo pode remover grupos e banir contas que violem estes termos, a qualquer momento e sem aviso prévio.</p>'
         . '<h2>5. Responsabilidade</h2><p>Ao entrar em um grupo pelo link, você sai do AcheGrupo e passa a estar sujeito às regras daquele grupo e aos termos do WhatsApp. O AcheGrupo não se responsabiliza por conteúdo, conversas, negociações ou danos ocorridos dentro dos grupos.</p>'
         . '<p><a href="?p=home">Voltar ao início</a></p></section>';
-    layout('Termos de uso', $termos, ['robots'=>'index,follow','canonical'=>site_base().'/termos/','description'=>'Termos de uso do AcheGrupo: regras para encontrar e divulgar grupos de WhatsApp, área Adulto 18+, destaques pagos e denúncias.']);
+    layout('Termos de uso', $termos, ['robots'=>'index,follow','canonical'=>site_base().'/termos/','description'=>'Termos de uso do AcheGrupo: regras para encontrar e divulgar grupos de WhatsApp, área Adulto 18+, destaques pagos e denúncias.','schema'=>['@context'=>'https://schema.org','@type'=>'WebPage','name'=>'Termos de uso do AcheGrupo','description'=>'Termos de uso do AcheGrupo: regras para encontrar e divulgar grupos de WhatsApp, área Adulto 18+, destaques pagos e denúncias.','url'=>site_base().'/termos/','inLanguage'=>'pt-BR']]);
     exit;
 }
 
@@ -2912,4 +2920,7 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
     layout('Admin', $h . '</div></section>'); exit;
 }
 
-layout('AcheGrupo', '<section class="box"><p>Página não encontrada.</p></section>');
+// Pedido nº 175 (SEO 100%): rota desconhecida = 404 DE VERDADE (antes o
+// fallthrough devolvia HTTP 200 com titulo generico, sem H1 e sem
+// noindex — erro classico de auditoria SEO).
+http_response_code(404); layout('Página não encontrada', '<section class="box"><h1>Página não encontrada</h1><p>Este endereço não existe no AcheGrupo. Confira o link ou volte ao início para encontrar grupos de WhatsApp por categoria.</p><p><a class="btn" href="/">Voltar ao início</a></p></section>', ['robots'=>'noindex,follow','description'=>'Página não encontrada no AcheGrupo. Volte ao início para encontrar grupos de WhatsApp por categoria.']);
