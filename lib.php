@@ -1572,6 +1572,53 @@ function admin_csrf_ok(): bool {
     return !empty($_POST['admin_csrf']) && !empty($_SESSION['admin_csrf'])
         && hash_equals((string)$_SESSION['admin_csrf'], (string)$_POST['admin_csrf']);
 }
+// ---------- Pedido nº 181: CSRF GERAL (pacote-base de seguranca) ----------
+// Ate aqui so os formularios do ADMIN tinham token CSRF; os formularios
+// do cliente/visitante contavam so com o cookie de sessao SameSite=Lax.
+// O pacote-base obrigatorio (nº 181, ver PACOTE-SEGURANCA.md) exige CSRF
+// em TODOS os formularios, entao o index.php chama csrf_guard() em todo
+// POST: vale o token da sessao (campo csrf_token, gerado por csrf_field()
+// e aceito tambem no cabecalho X-CSRF-Token das chamadas fetch/AJAX do
+// proprio site) OU o token do admin (admin_csrf) OU — defesa em
+// profundidade pros formularios antigos ainda sem o campo — a origem da
+// requisicao (Origin, ou Referer na falta dele) batendo com o host do
+// site. POST vindo de outro site (origem diferente) e recusado com 403.
+// O webhook.php NAO passa por aqui: ele e outro ponto de entrada e se
+// protege reconsultando o pagamento na API oficial do Mercado Pago.
+function csrf_token(): string {
+    if (empty($_SESSION['csrf_token'])) $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    return (string)$_SESSION['csrf_token'];
+}
+function csrf_field(): string {
+    return '<input type="hidden" name="csrf_token" value="' . e(csrf_token()) . '">';
+}
+function csrf_token_ok(): bool {
+    $given = (string)($_POST['csrf_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''));
+    return $given !== '' && !empty($_SESSION['csrf_token'])
+        && hash_equals((string)$_SESSION['csrf_token'], $given);
+}
+function csrf_guard(): void {
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') return;
+    if (csrf_token_ok() || admin_csrf_ok()) return;
+    $host = (string)($_SERVER['HTTP_HOST'] ?? '');
+    $origin = (string)($_SERVER['HTTP_ORIGIN'] ?? '');
+    $referer = (string)($_SERVER['HTTP_REFERER'] ?? '');
+    $src = $origin !== '' ? $origin : $referer;
+    if ($src !== '' && $host !== '') {
+        $srcHost = parse_url($src, PHP_URL_HOST);
+        if (is_string($srcHost) && $srcHost !== '') {
+            $srcPort = parse_url($src, PHP_URL_PORT);
+            if ($srcPort) $srcHost .= ':' . $srcPort;
+            if (strcasecmp($srcHost, $host) === 0) return;
+        }
+        http_response_code(403);
+        echo "forbidden\n";
+        exit;
+    }
+    // Sem Origin/Referer (cliente nao-navegador): o cookie de sessao
+    // SameSite=Lax nao acompanha POST cross-site de navegador, e as
+    // acoes sensiveis exigem sessao/papel mesmo assim — nao bloqueia.
+}
 function admin_create_reset_token(): string {
     $raw = bin2hex(random_bytes(32));
     setting_set('admin_reset_token_hash', hash('sha256', $raw));

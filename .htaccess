@@ -55,7 +55,9 @@ DirectoryIndex index.php
 # Pedido nº 35 (item 3): arquivos sensiveis NUNCA pelo navegador —
 # config (com a chave do Mercado Pago), codigo interno, cron, seeds,
 # backup, banco, logs e a pasta .git/data inteiras.
-<FilesMatch "^(config\.php|config\.example\.php|lib\.php|cron\.php|seed-garimpados\.php|seed-garimpados2\.php|seed-garimpados3\.php|backup\.php|README\.md)$">
+# Pedido nº 181: lista completada com seed-garimpados4, fix-fotos,
+# optimize-images e o PACOTE-SEGURANCA.md (padrao da Central).
+<FilesMatch "^(config\.php|config\.example\.php|lib\.php|cron\.php|seed-garimpados\.php|seed-garimpados2\.php|seed-garimpados3\.php|seed-garimpados4\.php|fix-fotos\.php|optimize-images\.php|backup\.php|README\.md|PACOTE-SEGURANCA\.md)$">
   Require all denied
 </FilesMatch>
 <FilesMatch "\.(sqlite|sqlite3|sql|sql\.gz|gz|log|zip|bak|swp|env)$">

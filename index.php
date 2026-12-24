@@ -6,6 +6,7 @@ session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'httponly' => true, '
 session_start();
 require __DIR__ . '/lib.php';
 security_headers(); // pedido nº 35: cabecalhos de seguranca em toda pagina
+csrf_guard(); // pedido nº 181: CSRF em TODOS os formularios (token ou origem do proprio site)
 $c = cfg();
 $p = $_GET['p'] ?? 'home';
 // Pedido nº 125: convite de afiliado — guarda o codigo da URL (?ref=) na
@@ -52,9 +53,9 @@ function layout(string $title, string $body, array $seo = []): void {
         }
         if ($bellItems === '') $bellItems = '<p class="meta" style="margin:6px 2px">Você não tem notificações.</p>';
         $bell = '<details class="bell-wrap" id="agBell122"><summary class="nav-bell" aria-label="Notificações' . ($n ? ' (' . $n . ' não lidas)' : '') . '" title="Notificações">' . icon_svg('bell') . ($n > 0 ? '<span class="nav-badge" data-bell-badge>' . $n . '</span>' : '') . '</summary>'
-            . '<div class="bell-box"><div class="bell-box-head"><strong>Notificações</strong>' . ($n ? '<form method="post" action="?p=notif-ler" data-bell-mark><button class="btn-ghost" type="submit">Marcar todas como lidas</button></form>' : '') . '</div>'
+            . '<div class="bell-box"><div class="bell-box-head"><strong>Notificações</strong>' . ($n ? '<form method="post" action="?p=notif-ler" data-bell-mark>' . csrf_field() . '<button class="btn-ghost" type="submit">Marcar todas como lidas</button></form>' : '') . '</div>'
             . $bellItems . '</div></details>'
-            . ($n > 0 ? '<script>(function(){var d=document.getElementById("agBell122");if(!d||d.dataset.ag122)return;d.dataset.ag122="1";var done=false;function clear(){if(done)return;done=true;var b=d.querySelector("[data-bell-badge]");if(b)b.remove();var f=d.querySelector("[data-bell-mark]");if(f)f.remove();var s=d.querySelector("summary");if(s)s.setAttribute("aria-label","Notificações");try{var body=new URLSearchParams();body.set("ajax","1");fetch("?p=notif-ler",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded;charset=UTF-8"},body:body.toString(),credentials:"same-origin",keepalive:true}).catch(function(){});}catch(e){}}d.addEventListener("toggle",function(){if(d.open)clear();});var sm=d.querySelector("summary");if(sm)sm.addEventListener("click",function(){setTimeout(function(){if(d.open)clear();},0);});})();</script>' : '');
+            . ($n > 0 ? '<script>(function(){var d=document.getElementById("agBell122");if(!d||d.dataset.ag122)return;d.dataset.ag122="1";var done=false;function clear(){if(done)return;done=true;var b=d.querySelector("[data-bell-badge]");if(b)b.remove();var f=d.querySelector("[data-bell-mark]");if(f)f.remove();var s=d.querySelector("summary");if(s)s.setAttribute("aria-label","Notificações");try{var body=new URLSearchParams();body.set("ajax","1");body.set("csrf_token","' . e(csrf_token()) . '");fetch("?p=notif-ler",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded;charset=UTF-8"},body:body.toString(),credentials:"same-origin",keepalive:true}).catch(function(){});}catch(e){}}d.addEventListener("toggle",function(){if(d.open)clear();});var sm=d.querySelector("summary");if(sm)sm.addEventListener("click",function(){setTimeout(function(){if(d.open)clear();},0);});})();</script>' : '');
     }
     // Pedido nº 19: cabecalho limpo — logo oficial a esquerda, poucos itens
     // bem espacados, botao de divulgar em destaque (verde forte) e o resto discreto.
