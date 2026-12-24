@@ -507,7 +507,7 @@ function notify_owner_link_broken(array $g, string $source): bool {
     // CORRIGIR LINK — o link direto pra correcao DESTE grupo no painel
     // (?p=painel&corrigir=<id>#corrigir-<id>), usado no e-mail abaixo e
     // renderizado como botao na caixinha do sininho (index.php, layout).
-    $panelUrl = (cfg()['site_url'] ?? 'https://whatsapp.achelinks.com.br') . '/?p=painel&corrigir=' . $gid . '#corrigir-' . $gid;
+    $panelUrl = (cfg()['site_url'] ?? 'https://gruposwhatsapp.achelinks.com.br') . '/?p=painel&corrigir=' . $gid . '#corrigir-' . $gid;
     if ($source === 'visitante') {
         $title = 'Um visitante avisou: o link do seu grupo não funcionou';
         $body = "Um visitante do AcheGrupo marcou \"o link não funcionou\" no grupo \"{$g['name']}\". "
@@ -891,7 +891,7 @@ function site_base(): string {
     // Correcao SEO: config de exemplo (example.com) ou ausente nao pode vazar
     // para canonical, sitemap e CSS. Nesse caso usa o dominio real do pedido.
     if ($u === '' || str_contains($u, 'example.com')) {
-        $host = $_SERVER['HTTP_HOST'] ?? 'whatsapp.achelinks.com.br';
+        $host = $_SERVER['HTTP_HOST'] ?? 'gruposwhatsapp.achelinks.com.br';
         $u = 'https://' . preg_replace('/[^a-z0-9.\-:]/i', '', $host);
     }
     return rtrim($u, '/');
@@ -1800,7 +1800,7 @@ function notify_owner_expiry(array $g, string $type, string $title, string $body
     if (!$owner) return false;
     db()->prepare("INSERT INTO notifications (user_id, group_id, type, source, title, body) VALUES (?,?,?, 'sistema', ?, ?)")
         ->execute([(int)$owner['id'], (int)$g['id'], $type, $title, $body]);
-    $panelUrl = (cfg()['site_url'] ?? 'https://whatsapp.achelinks.com.br') . '/?p=painel';
+    $panelUrl = (cfg()['site_url'] ?? 'https://gruposwhatsapp.achelinks.com.br') . '/?p=painel';
     notify_email($owner['email'], $title, "Olá, {$owner['name']}!\n\n{$body}\n\nContinuar agora: {$panelUrl}\n");
     return true;
 }
@@ -2004,7 +2004,7 @@ function notify_owner_free(array $g, string $type, string $title, string $body):
     if ($dup->fetch()) return false;
     db()->prepare("INSERT INTO notifications (user_id, group_id, type, source, title, body) VALUES (?,?,?, 'sistema', ?, ?)")
         ->execute([(int)$owner['id'], (int)$g['id'], $type, $title, $body]);
-    $panelUrl = (cfg()['site_url'] ?? 'https://whatsapp.achelinks.com.br') . '/?p=painel';
+    $panelUrl = (cfg()['site_url'] ?? 'https://gruposwhatsapp.achelinks.com.br') . '/?p=painel';
     notify_email($owner['email'], $title, "Olá, {$owner['name']}!\n\n{$body}\n\nPague e mantenha seu grupo no ar: {$panelUrl}\n");
     return true;
 }
@@ -3235,7 +3235,7 @@ function notify_owner_group_status(array $g, string $status, string $reason = ''
     }
     db()->prepare("INSERT INTO notifications (user_id, group_id, type, source, title, body) VALUES (?,?,?, 'sistema', ?, ?)")
         ->execute([(int)$owner['id'], $gid, $type, $title, $body]);
-    $panelUrl = (cfg()['site_url'] ?? 'https://whatsapp.achelinks.com.br') . '/?p=painel';
+    $panelUrl = (cfg()['site_url'] ?? 'https://gruposwhatsapp.achelinks.com.br') . '/?p=painel';
     notify_email($owner['email'], $title, "Olá, {$owner['name']}!\n\n{$body}\n\nSeu painel: {$panelUrl}\n");
     return true;
 }
