@@ -629,3 +629,39 @@ img[width][height]{height:auto}
 .home-premium .pcard::after{content:"";position:absolute;inset:0;border-radius:inherit;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1 L14.2 9.8 L23 12 L14.2 14.2 L12 23 L9.8 14.2 L1 12 L9.8 9.8 Z' fill='%23e9b949' fill-opacity='.55'/%3E%3C/svg%3E") no-repeat 76% 9%/13px 13px,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1 L14.2 9.8 L23 12 L14.2 14.2 L12 23 L9.8 14.2 L1 12 L9.8 9.8 Z' fill='%23e9b949' fill-opacity='.45'/%3E%3C/svg%3E") no-repeat 94% 56%/9px 9px,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1 L14.2 9.8 L23 12 L14.2 14.2 L12 23 L9.8 14.2 L1 12 L9.8 9.8 Z' fill='%23e9b949' fill-opacity='.40'/%3E%3C/svg%3E") no-repeat 58% 93%/10px 10px,radial-gradient(circle,rgba(217,164,0,.20) 1.2px,rgba(217,164,0,0) 2.2px) 88% 30%/26px 26px no-repeat,radial-gradient(circle,rgba(217,164,0,.16) 1px,rgba(217,164,0,0) 2px) 30% 88%/22px 22px no-repeat;pointer-events:none;z-index:0}
 .home-premium .pcard-top{z-index:2}
 .home-premium .pcard-badge-top{z-index:2}
+
+/* Pedido nº 167: APROVADO FINAL — secao Premium EXATAMENTE no design do
+   mockup v11 (cartao-premium-achegrupo-mockup-v11.webp), aprovado pelo
+   dono em 2026-12-24 09:33. Consolida e SUBSTITUI os pedidos 162 a 166.
+   Titulo: so coroa dourada + "Premium", sem subtitulo. Cartao creme de
+   borda dourada fina COM TEXTURA (brilho dourado suave em diagonal,
+   coroa de marca d'agua quase invisivel no canto superior direito e
+   brilhinhos discretos — textura do nº 166 mantida). Selo dourado
+   PREMIUM DENTRO do cartao, em cima da foto com uma distancialha e um
+   pouquinho pra esquerda (borda esquerda do selo alinhada a da foto).
+   Foto redonda mais embaixo, alinhada ao texto. Nome em letra limpa
+   (sem serifa). Descricao em 2 linhas. Impressoes a esquerda e botao
+   verde "Entrar no grupo" a direita, sobre a linha fina dourada.
+   Mesma altura em todos os cartoes do carrossel. */
+.premium-head{margin:10px 0 12px!important;gap:9px;flex-wrap:nowrap}
+.premium-head h2{font-size:1.68rem!important;font-weight:800;color:#0f2418;letter-spacing:-.015em}
+.premium-crown{color:#e0a800}
+.premium-crown .ic{width:34px;height:34px}
+.premium-sub{display:none!important}
+.home-premium .premium-track{align-items:stretch}
+.home-premium .premium-slide{display:flex;height:auto}
+.home-premium .pcard{height:100%;display:flex;flex-direction:column;gap:0;padding:20px 18px 16px;border-radius:26px;border:1.5px solid #ecd27c;isolation:isolate;background:linear-gradient(118deg,rgba(255,255,255,0) 18%,rgba(255,255,255,.65) 40%,rgba(247,201,72,.22) 52%,rgba(255,255,255,0) 66%),radial-gradient(130% 95% at 88% -10%,rgba(247,201,72,.26),rgba(247,201,72,0) 55%),radial-gradient(90% 70% at -10% 110%,rgba(247,201,72,.14),rgba(247,201,72,0) 60%),linear-gradient(155deg,#fffef9 0%,#fdf3d0 46%,#fff8e1 74%,#fffdf4 100%);box-shadow:0 10px 24px rgba(190,145,20,.16);overflow:hidden}
+.home-premium .pcard-badge-top{position:static;transform:none;align-self:flex-start;display:inline-flex;margin:0 0 12px 0;z-index:2;line-height:1;pointer-events:none}
+.home-premium .pcard-badge-top .badge-premium{font-size:.76rem;padding:7px 16px;letter-spacing:.1em;background:linear-gradient(180deg,#ffd94d,#f5b800);border:1px solid #d9a400;color:#5c4300;box-shadow:0 4px 12px rgba(217,164,0,.38);white-space:nowrap}
+.home-premium .pcard-top{display:flex;gap:14px;align-items:flex-start;position:relative;z-index:2;margin-bottom:0}
+.home-premium .pcard-photo{display:block;flex:none;line-height:0}
+.home-premium .pcard-photo img{width:112px;height:112px;border-radius:50%;object-fit:cover;display:block;background:#fdf3d0;border:3px solid #eec95e;box-shadow:0 0 0 3px #fff3cf,0 6px 14px rgba(190,145,20,.25)}
+.home-premium .pcard-head{flex:1;min-width:0;padding-top:4px}
+.home-premium .pcard-name{font-family:inherit;font-size:1.42rem;line-height:1.16;font-weight:800;letter-spacing:-.01em;color:#0f2418;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word}
+.home-premium .pcard-summary{margin:7px 0 0;font-size:.97rem;line-height:1.45;color:#68736c;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.home-premium .pcard-foot{margin-top:auto;padding-top:14px;border-top:1px solid rgba(190,145,20,.22);display:flex;align-items:center;justify-content:space-between;gap:12px;position:relative;z-index:2}
+.home-premium .pcard-top{margin-bottom:16px}
+.home-premium .pcard-clicks{margin:0;padding-top:0;font-size:.94rem;color:#6f7a72;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.home-premium .pcard-join{margin-top:0;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:#20b757;color:#fff;font-weight:800;font-size:1.02rem;padding:14px 20px;border-radius:14px;text-decoration:none;box-shadow:0 6px 16px rgba(32,183,87,.35)}
+.home-premium .pcard-join:active{transform:scale(.99)}
+@media(max-width:380px){.home-premium .pcard{padding:17px 14px 14px}.home-premium .pcard-photo img{width:100px;height:100px}.home-premium .pcard-name{font-size:1.28rem}.home-premium .pcard-join{font-size:.95rem;padding:12px 16px}.home-premium .pcard-clicks{font-size:.85rem}.premium-head h2{font-size:1.5rem!important}.premium-crown .ic{width:30px;height:30px}}
