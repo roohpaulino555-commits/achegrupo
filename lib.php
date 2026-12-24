@@ -678,7 +678,23 @@ function user_notifications(int $userId, int $limit = 20): array {
 function like_key_209(): string {
     $uid = (int)($_SESSION['uid'] ?? 0);
     if ($uid > 0) return 'u' . $uid;
-    return 'v' . hash('sha256', ($_SERVER['REMOTE_ADDR'] ?? '') . '|' . ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+    // Visitante: cookie proprio de 30 dias (identidade estavel neste
+    // aparelho/navegador, pro estado 'curtido' aparecer em visitas
+    // futuras); sem cookie ainda, gera um e usa o hash IP+UA so como
+    // reserva ate o cookie voltar na proxima requisicao.
+    static $anon209 = null;
+    if ($anon209 !== null) return $anon209;
+    $ck = (string)($_COOKIE['achegrupo_like209'] ?? '');
+    if (preg_match('/^[a-f0-9]{32}$/', $ck)) { $anon209 = 'v' . $ck; return $anon209; }
+    try {
+        $raw = bin2hex(random_bytes(16));
+        if (!headers_sent()) setcookie('achegrupo_like209', $raw, ['expires' => time() + 30 * 86400, 'path' => '/', 'samesite' => 'Lax', 'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'), 'httponly' => true]);
+        $anon209 = 'v' . $raw;
+        return $anon209;
+    } catch (Throwable $e) {
+        $anon209 = 'v' . hash('sha256', ($_SERVER['REMOTE_ADDR'] ?? '') . '|' . ($_SERVER['HTTP_USER_AGENT'] ?? ''));
+        return $anon209;
+    }
 }
 function group_like_count_209(int $gid): int {
     try { $st = db()->prepare("SELECT COUNT(*) FROM group_likes209 WHERE group_id=?"); $st->execute([$gid]); return (int)$st->fetchColumn(); } catch (Throwable $e) { return 0; }
