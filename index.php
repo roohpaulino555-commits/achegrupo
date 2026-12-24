@@ -166,14 +166,14 @@ if ($p === 'home') {
     if ($cat === 'Adulto 18+') { $where = 'is_adult = 1'; }
     elseif ($cat !== '') { $where .= ' AND category = ?'; $params[] = $cat; }
     if ($q !== '') { $where .= ' AND (name LIKE ? OR description LIKE ?)'; $params[] = "%$q%"; $params[] = "%$q%"; }
-    $catIcons = ['Figurinhas'=>'sticker','Amizade'=>'users','Namoro'=>'heart','Vagas de Emprego'=>'briefcase','Promoções e Cupons'=>'tag','Achadinhos'=>'bag','Vendas'=>'cart','Esportes'=>'trophy','Futebol'=>'ball','Jogos'=>'gamepad','Tecnologia'=>'cpu','Música'=>'music','Filmes e Séries'=>'film','Educação e Cursos'=>'grad','Academia e Fitness'=>'dumbbell','Cidades'=>'building','Divulgação'=>'megaphone','Adulto 18+'=>'shield18'];
+    $catIcons = ['Figurinhas'=>'sticker','Amizade'=>'users','Namoro'=>'heart','Vagas de Emprego'=>'briefcase','Promoções e Cupons'=>'tag','Achadinhos'=>'bag','Vendas'=>'cart','Esportes'=>'trophy','Futebol'=>'ball','Jogos'=>'gamepad','Tecnologia'=>'cpu','Música'=>'music','Filmes e Séries'=>'film','Educação e Cursos'=>'grad','Academia e Fitness'=>'dumbbell','Cidades'=>'building','Divulgação'=>'megaphone','Desenhos'=>'palette','Memes e Zoeira'=>'laugh','Carros e Motos'=>'car','Concursos'=>'clipboard','Emagrecimento'=>'activity','Eventos'=>'calendar','Fãs'=>'sparkles','Frases e Mensagens'=>'quote','Imobiliária'=>'key','Investimentos'=>'trending','Links'=>'link','Moda e Beleza'=>'scissors','Negócios'=>'chart','Notícias'=>'newspaper','Outros'=>'layers','Pets e Animais'=>'paw','Política'=>'landmark','Profissões'=>'wrench','Receitas'=>'utensils','Redes Sociais'=>'share','Religião'=>'book','Shitpost'=>'ghost','TV'=>'tv','Viagem e Turismo'=>'plane','Vídeos'=>'video','Ganhar Dinheiro'=>'banknote','Adulto 18+'=>'shield18'];
     $cats = '<div class="chips cat-row"><a href="?p=home"><span class="cat-icon">' . icon_svg('grid', 'ic ic-cat') . '</span><span>Todas</span></a>';
         // Pedido nº 54 (CORRECAO do nº 53): SO no carrossel de categorias
         // do topo — e TROCA DE LUGAR, nao remocao: 'Adulto 18+' entra na
         // 4ª posicao (bem visivel, rotulo 'Adulto +18', onde ficava Vagas)
         // e 'Vagas de Emprego' CONTINUA no carrossel, visivel, na ultima
         // posicao (onde ficava o Adulto). Nenhuma categoria some: o
-        // carrossel segue com as 18 categorias de categories(). O link do
+        // carrossel segue com as 44 categorias de categories() (nº 135). O link do
         // Adulto usa category_url(), que cai no portao de idade do nº 49
         // antes de mostrar a area.
         $carouselCats = array_values(array_filter(categories(), fn($ct) => $ct !== 'Vagas de Emprego' && $ct !== 'Adulto 18+'));
@@ -2472,7 +2472,7 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
         if (!$reports) $h .= '<p class="meta">Nenhuma denúncia neste filtro.</p>';
     } elseif ($abaAdmin === 'categorias') {
         // Nº 76: Categorias em LEITURA (mapa §7B3) — lista fixa categories() + contagens reais.
-        $h .= '<h2>Categorias (somente leitura)</h2><p class="meta">Lista fixa atual do código (categories(), 18 categorias). Editar categorias é decisão separada do dono; aqui é só exibição com contagens reais.</p><div class="admin-wrap"><table class="admin-table"><tr><th>Categoria</th><th>Grupos</th><th>Cliques</th><th>Visualizações</th></tr>';
+        $h .= '<h2>Categorias (somente leitura)</h2><p class="meta">Lista fixa atual do código (categories(), 44 categorias). Editar categorias é decisão separada do dono; aqui é só exibição com contagens reais.</p><div class="admin-wrap"><table class="admin-table"><tr><th>Categoria</th><th>Grupos</th><th>Cliques</th><th>Visualizações</th></tr>';
         $catStats=[]; foreach(db()->query("SELECT category, COUNT(*) n, COALESCE(SUM(clicks),0) c, COALESCE(SUM(views),0) v FROM groups_whats GROUP BY category")->fetchAll(PDO::FETCH_ASSOC) as $cs) $catStats[$cs['category']]=$cs;
         foreach(categories() as $cc){ $cs=$catStats[$cc]??['n'=>0,'c'=>0,'v'=>0]; $h .= '<tr><td><strong>' . e($cc) . '</strong></td><td>' . (int)$cs['n'] . '</td><td>' . (int)$cs['c'] . '</td><td>' . (int)$cs['v'] . '</td></tr>'; }
         $h .= '</table></div>';

@@ -836,9 +836,19 @@ function user_clear_reset_token(string $raw): void {
 }
 
 function categories(): array {
+    // Pedido nº 135: +26 categorias aprovadas pelo dono em 2026-12-23
+    // (44 no total). As 18 originais NAO mudam de nome nem de ordem e o
+    // 'Adulto 18+' segue por ultimo nesta lista (no carrossel da inicial
+    // ele mantem a posicao combinada do nº 54). Duplicadas de Namoro e
+    // de Vendas NAO entram, como o dono decidiu.
     return ['Figurinhas','Amizade','Namoro','Vagas de Emprego','Promoções e Cupons','Achadinhos',
         'Vendas','Esportes','Futebol','Jogos','Tecnologia','Música','Filmes e Séries',
-        'Educação e Cursos','Academia e Fitness','Cidades','Divulgação','Adulto 18+'];
+        'Educação e Cursos','Academia e Fitness','Cidades','Divulgação',
+        'Desenhos','Memes e Zoeira','Carros e Motos','Concursos','Emagrecimento','Eventos',
+        'Fãs','Frases e Mensagens','Imobiliária','Investimentos','Links','Moda e Beleza',
+        'Negócios','Notícias','Outros','Pets e Animais','Política','Profissões','Receitas',
+        'Redes Sociais','Religião','Shitpost','TV','Viagem e Turismo','Vídeos','Ganhar Dinheiro',
+        'Adulto 18+'];
 }
 
 
@@ -882,6 +892,32 @@ function category_seo(string $c): array {
      'Academia e Fitness'=>['Grupos de WhatsApp de Academia e Fitness: treino e dieta','grupos de academia e fitness no WhatsApp: treinos, dieta, motivação e evolução com quem treina todo dia'],
      'Cidades'=>['Grupos de WhatsApp de Cidades: notícias e vizinhos da sua cidade','grupos de WhatsApp da sua cidade: notícias locais, classificados, avisos e conversa entre moradores'],
      'Divulgação'=>['Grupos de WhatsApp de Divulgação: divulgue e ganhe membros','grupos de divulgação no WhatsApp para trocar divulgação, ganhar membros e crescer seu grupo'],
+     'Desenhos'=>['Grupos de WhatsApp de Desenhos: desenhar, colorir e compartilhar arte','grupos de desenhos no WhatsApp para quem desenha, colore e compartilha arte, dicas e desafios de desenho'],
+     'Memes e Zoeira'=>['Grupos de WhatsApp de Memes e Zoeira: humor todo dia','grupos de memes e zoeira no WhatsApp: memes novos, humor, resenha e figurinhas engraçadas todo dia'],
+     'Carros e Motos'=>['Grupos de WhatsApp de Carros e Motos: dicas, peças e encontros','grupos de carros e motos no WhatsApp: dicas de mecânica, peças, compra e venda de veículos e encontros'],
+     'Concursos'=>['Grupos de WhatsApp de Concursos: editais, estudos e aprovados','grupos de concursos no WhatsApp: editais, material de estudo, simulados e conversa entre concurseiros'],
+     'Emagrecimento'=>['Grupos de WhatsApp de Emagrecimento: apoio, dieta e evolução','grupos de emagrecimento no WhatsApp: apoio mútuo, dieta, reeducação alimentar e evolução com quem tem o mesmo objetivo'],
+     'Eventos'=>['Grupos de WhatsApp de Eventos: festas, shows e encontros','grupos de eventos no WhatsApp: festas, shows, encontros e rolês na sua cidade, com divulgação e organização'],
+     'Fãs'=>['Grupos de WhatsApp de Fãs: fandoms, artistas e ídolos','grupos de fãs no WhatsApp: fandoms de artistas, bandas, séries e ídolos, com notícias e conversa entre fãs'],
+     'Frases e Mensagens'=>['Grupos de WhatsApp de Frases e Mensagens: bom dia e motivação','grupos de frases e mensagens no WhatsApp: mensagens de bom dia, boa noite, motivação e frases para compartilhar'],
+     'Imobiliária'=>['Grupos de WhatsApp de Imobiliária: aluguel, compra e venda de imóveis','grupos de imobiliária no WhatsApp: casas e apartamentos para alugar, comprar e vender, direto com corretores e donos'],
+     'Investimentos'=>['Grupos de WhatsApp de Investimentos: bolsa, renda e educação financeira','grupos de investimentos no WhatsApp para educação financeira, bolsa, renda fixa e conversa entre investidores (sem promessa de lucro garantido)'],
+     'Links'=>['Grupos de WhatsApp de Links: troca e divulgação de links de grupos','grupos de links no WhatsApp para trocar e divulgar links de grupos e canais de todos os temas'],
+     'Moda e Beleza'=>['Grupos de WhatsApp de Moda e Beleza: looks, maquiagem e dicas','grupos de moda e beleza no WhatsApp: looks, maquiagem, cabelo, unhas, achadinhos de beleza e dicas'],
+     'Negócios'=>['Grupos de WhatsApp de Negócios: empreendedorismo e parcerias','grupos de negócios no WhatsApp: empreendedorismo, vendas, parcerias e networking entre empreendedores'],
+     'Notícias'=>['Grupos de WhatsApp de Notícias: notícias do Brasil e da sua cidade','grupos de notícias no WhatsApp: notícias do Brasil, da sua cidade e do mundo, atualizadas todo dia'],
+     'Outros'=>['Grupos de WhatsApp de Outros temas: encontre de tudo','grupos de WhatsApp de outros temas que não se encaixam nas demais categorias do AcheGrupo'],
+     'Pets e Animais'=>['Grupos de WhatsApp de Pets e Animais: cuidados, adoção e fofura','grupos de pets e animais no WhatsApp: cuidados com cachorro e gato, adoção responsável, dicas de veterinário e muita fofura'],
+     'Política'=>['Grupos de WhatsApp de Política: notícias e debate com respeito','grupos de política no WhatsApp: notícias, debate e conversa sobre política com respeito entre os membros'],
+     'Profissões'=>['Grupos de WhatsApp de Profissões: vagas, dicas e colegas de área','grupos de profissões no WhatsApp: colegas da mesma profissão trocando dicas, vagas, cursos e experiência'],
+     'Receitas'=>['Grupos de WhatsApp de Receitas: receitas fáceis todo dia','grupos de receitas no WhatsApp: receitas fáceis, bolo, airfryer, marmita e dicas de cozinha todo dia'],
+     'Redes Sociais'=>['Grupos de WhatsApp de Redes Sociais: crescimento e engajamento','grupos de redes sociais no WhatsApp: crescimento no Instagram, TikTok e outras redes, engajamento e troca de dicas'],
+     'Religião'=>['Grupos de WhatsApp de Religião: fé, oração e estudo','grupos de religião no WhatsApp: fé, oração, estudo bíblico e mensagens de reflexão com respeito a todas as crenças'],
+     'Shitpost'=>['Grupos de WhatsApp de Shitpost: humor aleatório e memes','grupos de shitpost no WhatsApp: humor aleatório, memes sem sentido e zoeira sem limite de tema'],
+     'TV'=>['Grupos de WhatsApp de TV: novelas, reality e programas','grupos de TV no WhatsApp: novelas, reality shows, programas de TV, audiência e comentários ao vivo'],
+     'Viagem e Turismo'=>['Grupos de WhatsApp de Viagem e Turismo: destinos, dicas e promoções','grupos de viagem e turismo no WhatsApp: destinos, dicas de viagem, passagens e pacotes em promoção e roteiros'],
+     'Vídeos'=>['Grupos de WhatsApp de Vídeos: vídeos engraçados e virais','grupos de vídeos no WhatsApp: vídeos engraçados, virais e interessantes para assistir e compartilhar'],
+     'Ganhar Dinheiro'=>['Grupos de WhatsApp de Ganhar Dinheiro: renda extra com segurança','grupos de ganhar dinheiro no WhatsApp sobre renda extra e trabalho honesto — sem golpe, sem dinheiro fácil e sem promessa de lucro garantido, que são bloqueados no AcheGrupo'],
      'Adulto 18+'=>['Grupos de WhatsApp Adulto 18+: área separada para maiores','área adulto 18+ do AcheGrupo, separada e com confirmação de maioridade, para grupos destinados só a maiores de 18 anos'],
     ];
     [$title,$kw] = $d[$c] ?? ["Grupos de WhatsApp de $c: encontre e entre agora","grupos de WhatsApp de ".mb_strtolower($c)." para entrar pelo link oficial de convite"];
@@ -2896,6 +2932,33 @@ function icon_svg(string $name, string $cls = 'ic'): string {
         'pencil' => '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
         'trash' => '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/>',
         'flag' => '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
+        // Pedido nº 135: icones das 26 categorias novas, mesmo estilo de
+        // traco (viewBox 24, stroke currentColor) dos icones atuais.
+        'palette' => '<circle cx="12" cy="12" r="10"/><circle cx="8" cy="10" r="1" fill="currentColor"/><circle cx="12" cy="7.5" r="1" fill="currentColor"/><circle cx="16" cy="10" r="1" fill="currentColor"/><path d="M12 22a2.5 2.5 0 0 1 0-5h1.8a2.5 2.5 0 0 0 1.7-4.2"/>',
+        'laugh' => '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 3 4 3 4-3 4-3"/><path d="M9 9h.01"/><path d="M15 9h.01"/>',
+        'car' => '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.5 3A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>',
+        'clipboard' => '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6"/><path d="M9 16h4"/>',
+        'activity' => '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+        'calendar' => '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
+        'sparkles' => '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/>',
+        'quote' => '<path d="M10 11H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v7a5 5 0 0 1-5 5"/><path d="M20 11h-4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v7a5 5 0 0 1-5 5"/>',
+        'key' => '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m11 12 9.5-9.5"/><path d="M15.5 7.5 18 10"/>',
+        'trending' => '<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
+        'link' => '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+        'scissors' => '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88"/><path d="M14.47 14.48 20 20"/><path d="M8.12 8.12 12 12"/>',
+        'newspaper' => '<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0V9"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8z"/>',
+        'layers' => '<path d="m12 2 10 5.5-10 5.5L2 7.5z"/><path d="m2 12.5 10 5.5 10-5.5"/>',
+        'paw' => '<path d="M12 13c3 0 5.5 2.7 5.5 5 0 1.4-1 2-2.4 2-1 0-1.9-.5-3.1-.5s-2.1.5-3.1.5C7.5 20 6.5 19.4 6.5 18c0-2.3 2.5-5 5.5-5z"/><circle cx="5" cy="10" r="1.6"/><circle cx="9" cy="6.5" r="1.6"/><circle cx="15" cy="6.5" r="1.6"/><circle cx="19" cy="10" r="1.6"/>',
+        'landmark' => '<path d="M3 22h18"/><path d="M6 18v-7"/><path d="M10 18v-7"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="m12 2 9 5H3z"/>',
+        'wrench' => '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+        'utensils' => '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7"/>',
+        'share' => '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4"/><path d="m15.4 6.5-6.8 4"/>',
+        'book' => '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+        'ghost' => '<path d="M9 10h.01"/><path d="M15 10h.01"/><path d="M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/>',
+        'tv' => '<rect x="2" y="7" width="20" height="15" rx="2"/><path d="m17 2-5 5-5-5"/>',
+        'plane' => '<path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>',
+        'video' => '<path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2"/>',
+        'banknote' => '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01"/><path d="M18 12h.01"/>',
     ];
     $p = $paths[$name] ?? $paths['message'];
     return '<svg class="' . $cls . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' . $p . '</svg>';
