@@ -1750,12 +1750,42 @@ if ($p === 'editar-grupo' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     // pelas palavras-chave do novo nome/descricao.
     $descEdit210 = trim((string)($_POST['description'] ?? ''));
     $oriEdit210 = $cat === 'Adulto 18+' ? adult_orientation_210($name, $descEdit210) : '';
+    // Pedido nº 217: o pop-up de Editar tambem traz FOTO e LINK (como no
+    // cadastro). Foto: so troca se uma imagem nova for escolhida (sem
+    // arquivo, mantem a atual). Link: so valida/troca se mudou — precisa
+    // ser link oficial do WhatsApp e nao pode ser de outro grupo.
+    $photoEdit217 = (string)($g['photo_url'] ?? '');
+    if (!empty($_FILES['photo']['name'])) {
+        $ph217 = process_image_upload($_FILES['photo'], 'photo');
+        if (!$ph217['ok']) { $_SESSION['painel_err'] = $ph217['error']; header('Location: ?p=painel'); exit; }
+        $photoEdit217 = (string)$ph217['path'];
+    }
+    $inviteEdit217 = (string)($g['invite_url'] ?? '');
+    $inviteChanged217 = false;
+    if (isset($_POST['invite_url'])) {
+        $newInvite217 = normalize_invite_url((string)$_POST['invite_url']);
+        if ($newInvite217 === '') { $_SESSION['painel_err'] = 'Link inválido: use o link oficial do WhatsApp — chat.whatsapp.com do grupo/comunidade ou whatsapp.com/channel do canal.'; header('Location: ?p=painel'); exit; }
+        if ($newInvite217 !== $inviteEdit217) {
+            $dup217 = db()->prepare("SELECT id FROM groups_whats WHERE invite_url=? AND id!=? AND status!='blocked'");
+            $dup217->execute([$newInvite217, $gid]);
+            if ($dup217->fetch()) { $_SESSION['painel_err'] = 'Este link já está cadastrado em outro grupo do AcheLinks Grupos WhatsApp.'; header('Location: ?p=painel'); exit; }
+            $inviteEdit217 = $newInvite217; $inviteChanged217 = true;
+        }
+    }
     try {
-        db()->prepare("UPDATE groups_whats SET name=?, category=?, description=?, rules=?, is_adult=?, adult_orientation=? WHERE id=? AND user_id=?")
-            ->execute([$name, $cat, $descEdit210, trim((string)($_POST['rules'] ?? '')), $cat === 'Adulto 18+' ? 1 : 0, $oriEdit210, $gid, $u['id']]);
+        db()->prepare("UPDATE groups_whats SET name=?, category=?, description=?, rules=?, is_adult=?, adult_orientation=?, photo_url=?, invite_url=? WHERE id=? AND user_id=?")
+            ->execute([$name, $cat, $descEdit210, trim((string)($_POST['rules'] ?? '')), $cat === 'Adulto 18+' ? 1 : 0, $oriEdit210, $photoEdit217, $inviteEdit217, $gid, $u['id']]);
     } catch (Throwable $e210e) {
-        db()->prepare("UPDATE groups_whats SET name=?, category=?, description=?, rules=?, is_adult=? WHERE id=? AND user_id=?")
-            ->execute([$name, $cat, $descEdit210, trim((string)($_POST['rules'] ?? '')), $cat === 'Adulto 18+' ? 1 : 0, $gid, $u['id']]);
+        try {
+            db()->prepare("UPDATE groups_whats SET name=?, category=?, description=?, rules=?, is_adult=?, photo_url=?, invite_url=? WHERE id=? AND user_id=?")
+                ->execute([$name, $cat, $descEdit210, trim((string)($_POST['rules'] ?? '')), $cat === 'Adulto 18+' ? 1 : 0, $photoEdit217, $inviteEdit217, $gid, $u['id']]);
+        } catch (Throwable $e217e) {
+            db()->prepare("UPDATE groups_whats SET name=?, category=?, description=?, rules=?, is_adult=? WHERE id=? AND user_id=?")
+                ->execute([$name, $cat, $descEdit210, trim((string)($_POST['rules'] ?? '')), $cat === 'Adulto 18+' ? 1 : 0, $gid, $u['id']]);
+        }
+    }
+    if ($inviteChanged217) {
+        try { db()->prepare("UPDATE groups_whats SET link_status='unknown', link_down_since=NULL WHERE id=?")->execute([$gid]); } catch (Throwable $e217l) {}
     }
     $_SESSION['painel_flash'] = 'Grupo “' . $name . '” atualizado.';
     header('Location: ?p=painel'); exit;
@@ -1909,6 +1939,12 @@ if ($p === 'painel') {
     $rankTop192 = array_slice($rankAll192, 0, 50);
     $rankCutClicks192 = count($rankTop192) >= 50 ? (int)$rankTop192[49]['clicks'] : null;
     $rankLastClicks192 = $rankTop192 ? (int)$rankTop192[count($rankTop192) - 1]['clicks'] : null;
+    // Pedido nº 217: estilos + comportamento do pop-up de Editar (uma
+    // vez so na pagina, valem pra todos os cartoes). Pop-up centrado no
+    // desktop e folha de baixo/largura cheia no celular, corpo rolavel
+    // e rodape FIXO com 'Salvar alteracoes' sempre visivel embaixo.
+    $h .= '<style>.mp-edit217{position:fixed;inset:0;z-index:300;display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box}.mp-edit217[hidden]{display:none}.mp-edit217-backdrop{position:absolute;inset:0;background:rgba(6,40,24,.55)}.mp-edit217-dialog{position:relative;background:#fff;border-radius:20px;width:100%;max-width:560px;max-height:92vh;max-height:92dvh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 50px rgba(6,61,36,.30);box-sizing:border-box}.mp-edit217-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px 12px;border-bottom:1px solid #edf0ee;flex:none}.mp-edit217-head h3{margin:0;font-size:1.2rem;color:#12211a}.mp-edit217-x{flex:none;width:40px;height:40px;border:none;border-radius:50%;background:#eef2ef;color:#24352b;font-size:1.5rem;line-height:1;cursor:pointer}.mp-edit217-form{display:flex;flex-direction:column;min-height:0;flex:1}.mp-edit217-body{overflow-y:auto;padding:16px 18px 18px;display:grid;gap:14px;flex:1}.mp-edit217-field{display:grid;gap:6px;font-weight:700;font-size:.95rem;color:#24352b;width:100%;box-sizing:border-box}.mp-edit217-field input,.mp-edit217-field select,.mp-edit217-field textarea{padding:12px;border:1.5px solid #dfe6e1;border-radius:11px;font:inherit;font-weight:400;width:100%;box-sizing:border-box;background:#fff}.mp-edit217-field small{font-weight:400;color:#6b7a71}.mp-edit217-photo-row{display:flex;gap:14px;align-items:flex-start}.mp-edit217-photo{width:74px;height:74px;border-radius:50%;object-fit:cover;flex:none;background:#e9fbf0}.mp-edit217-photo-fallback{display:grid;place-items:center;color:#0a7a42;font-weight:900;font-size:1.5rem}.mp-edit217-photo-field{flex:1;min-width:0}.mp-edit217-foot{flex:none;position:sticky;bottom:0;background:#fff;border-top:1px solid #e6ebe8;padding:12px 18px calc(12px + env(safe-area-inset-bottom));display:flex;gap:10px;box-shadow:0 -4px 14px rgba(6,61,36,.06)}.mp-edit217-foot .mp-btn{box-sizing:border-box}.mp-edit217-cancel{flex:0 0 auto}.mp-edit217-save{flex:1}@media(max-width:560px){.mp-edit217{padding:0;align-items:flex-end}.mp-edit217-dialog{max-width:none;max-height:94vh;max-height:94dvh;border-radius:20px 20px 0 0}}</style>'
+        . '<script>(function(){function open217(id){var m=document.getElementById(id);if(!m)return;m.hidden=false;document.body.style.overflow="hidden";var f=m.querySelector("input[name=name],input,select,textarea");if(f){try{f.focus({preventScroll:true});}catch(e){}}}function close217(m){if(!m)return;m.hidden=true;if(!document.querySelector(".mp-edit217:not([hidden])"))document.body.style.overflow="";}document.addEventListener("click",function(ev){var o=ev.target.closest?ev.target.closest(".mp-edit217-open"):null;if(o){open217(o.getAttribute("data-edit217-target"));return;}var c=ev.target.closest?ev.target.closest("[data-edit217-close]"):null;if(c){var mm=c.closest(".mp-edit217");if(mm)close217(mm);}});document.addEventListener("keydown",function(ev){if(ev.key==="Escape"){document.querySelectorAll(".mp-edit217:not([hidden])").forEach(close217);}});})();</script>';
     $hintShown129 = false;
     foreach ($rows as $g) {
         $isPremium = is_highlight($g);
@@ -1961,7 +1997,31 @@ if ($p === 'painel') {
         if ($isOnAir) $primary .= '<a class="mp-btn mp-btn-share" href="?p=compartilhar">' . icon_svg('gift') . ' Compartilhar e ganhar</a>';
         $catOpts = '';
         foreach (categories() as $ct) $catOpts .= '<option value="' . e($ct) . '"' . ($ct === $g['category'] ? ' selected' : '') . '>' . e($ct) . '</option>';
-        $editHtml = '<details class="mp-edit"><summary class="mp-btn mp-btn-ghost mp-btn-small">' . icon_svg('pencil') . ' Editar</summary><form class="mp-edit-form" method="post" action="?p=editar-grupo"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><label>Nome do grupo<input name="name" required value="' . e($g['name']) . '"></label><label>Categoria<select name="category">' . $catOpts . '</select></label><label>Descrição<textarea name="description" rows="3">' . e((string)($g['description'] ?? '')) . '</textarea></label><label>Regras<input name="rules" value="' . e((string)($g['rules'] ?? '')) . '" placeholder="Regras separadas por ;"></label><button class="mp-btn mp-btn-primary" type="submit">Salvar alterações</button></form></details>';
+        // Pedido nº 217: Editar vira POP-UP (modal) arrumado — nada de
+        // formulario inline baguncado. Todas as informacoes do grupo em
+        // campos organizados, um embaixo do outro, largura cheia (nome,
+        // categoria, descricao, regras, foto e link, como no cadastro),
+        // com 'Salvar alteracoes' fixo EMBaixo do pop-up. Fechar (X,
+        // Cancelar, fundo ou Esc) sem salvar nao muda nada: o formulario
+        // so e enviado pelo botao Salvar alteracoes.
+        $editPhoto217 = public_photo($g);
+        $editPhotoHtml217 = $editPhoto217 !== '' ? '<img class="mp-edit217-photo" src="' . e($editPhoto217) . '" alt="">' : '<span class="mp-edit217-photo mp-edit217-photo-fallback">' . e(mb_strtoupper(mb_substr(trim((string)$g['name']), 0, 1))) . '</span>';
+        $editHtml = '<button type="button" class="mp-btn mp-btn-ghost mp-btn-small mp-edit217-open" data-edit217-target="mp-edit217-' . (int)$g['id'] . '">' . icon_svg('pencil') . ' Editar</button>'
+            . '<div class="mp-edit217" id="mp-edit217-' . (int)$g['id'] . '" hidden role="dialog" aria-modal="true" aria-label="Editar grupo">'
+            . '<div class="mp-edit217-backdrop" data-edit217-close></div>'
+            . '<div class="mp-edit217-dialog">'
+            . '<div class="mp-edit217-head"><h3>Editar grupo</h3><button type="button" class="mp-edit217-x" data-edit217-close aria-label="Fechar">&times;</button></div>'
+            . '<form class="mp-edit217-form" method="post" action="?p=editar-grupo" enctype="multipart/form-data"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '">'
+            . '<div class="mp-edit217-body">'
+            . '<div class="mp-edit217-photo-row">' . $editPhotoHtml217 . '<label class="mp-edit217-field mp-edit217-photo-field"><span>Foto do grupo</span><input type="file" name="photo" accept="image/jpeg,image/png,image/webp,image/gif"><small>Sem escolher uma nova, a foto atual continua.</small></label></div>'
+            . '<label class="mp-edit217-field"><span>Nome do grupo</span><input name="name" required value="' . e($g['name']) . '"></label>'
+            . '<label class="mp-edit217-field"><span>Categoria</span><select name="category">' . $catOpts . '</select></label>'
+            . '<label class="mp-edit217-field"><span>Descrição</span><textarea name="description" rows="4">' . e((string)($g['description'] ?? '')) . '</textarea></label>'
+            . '<label class="mp-edit217-field"><span>Regras</span><textarea name="rules" rows="3" placeholder="Regras separadas por ;">' . e((string)($g['rules'] ?? '')) . '</textarea></label>'
+            . '<label class="mp-edit217-field"><span>Link de convite do WhatsApp</span><input name="invite_url" required value="' . e((string)($g['invite_url'] ?? '')) . '" placeholder="https://chat.whatsapp.com/..."></label>'
+            . '</div>'
+            . '<div class="mp-edit217-foot"><button type="button" class="mp-btn mp-btn-ghost mp-edit217-cancel" data-edit217-close>Cancelar</button><button class="mp-btn mp-btn-primary mp-edit217-save" type="submit">Salvar alterações</button></div>'
+            . '</form></div></div>';
         // Pedido nº 130: removidos do painel o seletor de planos (com a
         // opcao de prorrogacao expressa) e o botao de pagar de cada
         // cartao. No cartao fica so a caixa informativa do grupo
