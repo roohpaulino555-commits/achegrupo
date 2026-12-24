@@ -627,6 +627,8 @@ if ($p === 'grupo') {
         . $promo . '</section>';
     // Pedido nº 4: "Grupos relacionados" (mesma categoria) — pagos primeiro,
     // com cartao maior/banner/selo; gratis so depois dos pagos.
+    // Pedido nº 184: essa prioridade e reafirmada como garantia final
+    // (related_paid_first_184) depois do merge com o complemento.
     // Pedido nº 159: relacionados pela RECOMENDACAO — pool maior da
     // mesma categoria, selecao por desempenho real + afinidade +
     // novidade + variedade, sem repetir o que este visitante ja viu;
@@ -639,6 +641,12 @@ if ($p === 'grupo') {
         $fill159 = reco159_select(fetch_groups('category != ? AND id != ? AND is_adult = ?', [$g['category'], (int)$g['id'], (int)$g['is_adult']], paid_first_order('clicks DESC'), 24, false), 6 - count($related), reco159_profile(), 'related', $relIds159);
         $related = array_merge($related, $fill159);
     }
+    // Pedido nº 184: garantia DURA final — quem pagou destaque (Premium/
+    // VIP ativo) fica no TOPO dos relacionados, antes de qualquer gratis,
+    // inclusive o pago vindo do complemento de outras categorias (que o
+    // merge acima deixava no fim). Depois dos pagos, segue a ordem
+    // normal do algoritmo de recomendacao (nº 159).
+    $related = related_paid_first_184($related);
     record_impressions($related);
     reco159_note_seen(array_map(fn($x) => (int)$x['id'], $related));
     if ($related) {

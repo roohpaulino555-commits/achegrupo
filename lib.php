@@ -4084,6 +4084,26 @@ function category_paid_first_171(array $rows): array {
     return array_merge($paid, $free);
 }
 
+// Pedido nº 184 (2026-12-24): beneficio do destaque nos 'GRUPOS
+// RELACIONADOS' da pagina do grupo. Garantia DURA e explicita, aplicada
+// DEPOIS de toda a selecao dos relacionados (recomendacao do nº 159 da
+// mesma categoria + complemento de outras categorias quando a categoria
+// tem poucos grupos): todo grupo com destaque ATIVO (Premium/VIP,
+// is_highlight) vem ANTES de todos os gratis, no TOPO da lista de
+// relacionados — inclusive o pago que entrou pelo COMPLEMENTO de outra
+// categoria, que antes ficava no fim da lista, depois dos gratis da
+// mesma categoria. A ordem relativa dentro de cada bloco (pagos /
+// gratis) e preservada: entre os pagos vale a ordem recebida (pagos
+// primeiro na consulta, por cliques) e entre os gratis vale a ordem
+// normal do algoritmo de recomendacao (nº 159). O selo PREMIUM do pago
+// vem do group_card() (moldura dourada, selo PREMIUM e botao dourado),
+// igual ao restante do site.
+function related_paid_first_184(array $rows): array {
+    $paid = []; $free = [];
+    foreach ($rows as $g) { if (is_highlight($g)) $paid[] = $g; else $free[] = $g; }
+    return array_merge($paid, $free);
+}
+
 // ---------- Pedido nº 172 (2026-12-24): beneficio 'SEU GRUPO DIVULGADO
 // NO FACEBOOK' — listar E cumprir. Como os destacados entram na fila:
 // 1) Quando um plano de destaque e ATIVADO (activate_paid_period, caminho
