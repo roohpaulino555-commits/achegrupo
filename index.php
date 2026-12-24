@@ -303,6 +303,31 @@ if ($p === 'home') {
             . '<p class="meta">Ao confirmar, você aceita os <a href="?p=termos">Termos de uso</a>, incluindo as regras da área adulta.</p></section>', ['robots'=>'noindex,follow']);
         exit;
     }
+    // Pedido nº 210: depois da maioridade, POP-UP DE ORIENTACAO — sem
+    // escolha salva na sessao, a area +18 abre o pop-up (Gay, Hetero,
+    // Lesbica, Bi, Trans + visao Geral) e nao lista grupo nenhum. Com a
+    // escolha na sessao, nao pergunta de novo durante a visita.
+    $adultOri210 = (string)($_SESSION['adult_orientation'] ?? '');
+    if ($cat === 'Adulto 18+' && $adultOk) {
+        backfill_adult_orientation_210();
+        if (!in_array($adultOri210, ['gay','hetero','lesbica','bi','trans','geral'], true)) {
+            $oriBtns210 = '';
+            foreach (adult_orientations_210() as $slug210 => $label210) {
+                if ($slug210 === 'geral') continue;
+                $oriBtns210 .= '<form method="post" action="?p=orientacao210" style="margin:0">' . csrf_field() . '<input type="hidden" name="ori" value="' . e($slug210) . '"><button class="btn" type="submit" style="width:100%;padding:14px 10px;font-size:1.05rem">' . e($label210) . '</button></form>';
+            }
+            $oriBtns210 .= '<form method="post" action="?p=orientacao210" style="margin:0;grid-column:1/-1">' . csrf_field() . '<input type="hidden" name="ori" value="geral"><button class="btn-ghost" type="submit" style="width:100%;padding:12px 10px">Ver tudo — área geral +18</button></form>';
+            layout('Adulto 18+', '<div class="ori-overlay210" style="position:fixed;inset:0;background:rgba(10,20,14,.72);z-index:1200;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto">'
+                . '<section class="box ori-popup210" role="dialog" aria-modal="true" aria-labelledby="oriTitle210" style="max-width:430px;width:100%;margin:0;text-align:center">'
+                . '<h1 id="oriTitle210" style="margin-top:4px">Conteúdo +18 pra você</h1>'
+                . '<p><strong>Qual é a sua orientação?</strong></p>'
+                . '<p class="meta">Escolha pra ver só os grupos que têm a ver com você. A gente lembra a sua escolha durante esta visita — sem perguntar de novo a cada clique.</p>'
+                . '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0">' . $oriBtns210 . '</div>'
+                . '<p style="margin-bottom:4px"><a class="btn-ghost" href="?p=home">Voltar pra página inicial</a></p>'
+                . '</section></div>', ['robots'=>'noindex,follow']);
+            exit;
+        }
+    }
     $where = 'is_adult = 0'; $params = [];
     if ($cat === 'Adulto 18+') { $where = 'is_adult = 1'; }
     elseif ($cat !== '') { $where .= ' AND category = ?'; $params[] = $cat; }
@@ -345,6 +370,9 @@ if ($p === 'home') {
     if ($cat === 'Adulto 18+') {
         // Pedido nº 49 (item 4): aviso de responsabilidade na area adulta.
         $search .= '<section class="box"><p><strong>Aviso:</strong> o AcheLinks Grupos WhatsApp é apenas um diretório de links: não administra e não participa dos grupos listados. O conteúdo de cada grupo é responsabilidade exclusiva dos donos e administradores dele. As imagens dos grupos +18 são exibidas nesta área, só para quem confirmou a maioridade. Viu algo errado? Use o botão <strong>Denunciar</strong> na página do grupo. Qualquer suspeita envolvendo menor de idade causa remoção imediata e banimento de quem cadastrou.</p></section>';
+        // Pedido nº 210: faixa da orientacao escolhida + trocar.
+        $oriLbl210 = adult_orientations_210()[$adultOri210] ?? 'Geral';
+        $search .= '<section class="box ori-bar210" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><p style="margin:0">Mostrando conteúdo +18: <strong>' . e($adultOri210 === 'geral' ? 'Geral — todos' : $oriLbl210) . '</strong></p><a class="btn-ghost" href="?p=orientacao210">Trocar orientação</a></section>';
     }
     if ($q !== '' || $cat !== '') {
         // Pedido nº 4: na busca e na categoria, pago sempre antes do gratis.
@@ -354,6 +382,13 @@ if ($p === 'home') {
         // Recentes do nº 145 — todo grupo no ar fica ALCANCAVEL, com o
         // total aberto ("X grupos no ar") e "Pagina X de Y" (param sp).
         $allRows146 = fetch_groups($where, $params, paid_first_order('clicks DESC, created_at DESC'), 1000, false);
+        // Pedido nº 210: na area +18 com orientacao especifica escolhida,
+        // so entram grupos daquela orientacao (classificacao por
+        // palavras-chave do cadastro, com 'geral' como classificacao de
+        // quem nao casou com nenhuma — esses so aparecem na visao Geral).
+        if ($cat === 'Adulto 18+' && in_array($adultOri210, ['gay','hetero','lesbica','bi','trans'], true)) {
+            $allRows146 = array_values(array_filter($allRows146, fn($g210) => group_adult_orientation_210($g210) === $adultOri210));
+        }
         // Pedido nº 159: busca e categoria ordenadas pela RECOMENDACAO
         // (desempenho real + categorias que este visitante mais abre;
         // na busca, o termo casando no nome/categoria segue na frente).
@@ -400,7 +435,10 @@ if ($p === 'home') {
         // categoria. O comportamento do nº 171 continua — grupo com
         // destaque ativo aparece primeiro, no topo da categoria, com o
         // selo Premium do group_card — mas sem caixa explicativa nenhuma.
-        $body = $search . ($rows ? $list146 . $pager146 : '<section class="box empty-state">' . icon_svg('search', 'ic ic-empty') . '<p>Nenhum grupo encontrado aqui ainda.</p><p><a class="btn" href="?p=cadastrar-grupo">Cadastre o seu grátis</a></p></section>');
+        $empty210 = ($cat === 'Adulto 18+' && in_array($adultOri210, ['gay','hetero','lesbica','bi','trans'], true))
+            ? '<section class="box empty-state">' . icon_svg('search', 'ic ic-empty') . '<p>Nenhum grupo desta orientação por aqui ainda.</p><p><a class="btn" href="?p=orientacao210">Trocar orientação</a> <a class="btn-ghost" href="?p=cadastrar-grupo">Cadastre o seu grátis</a></p></section>'
+            : '<section class="box empty-state">' . icon_svg('search', 'ic ic-empty') . '<p>Nenhum grupo encontrado aqui ainda.</p><p><a class="btn" href="?p=cadastrar-grupo">Cadastre o seu grátis</a></p></section>';
+        $body = $search . ($rows ? $list146 . $pager146 : $empty210);
     } else {
         // Pedido nº 4: home e primeiras posicoes sao de quem paga.
         // Pedido nº 143 (2026-12-23, SUBSTITUI a parte do nº 4/132 acima):
@@ -705,6 +743,20 @@ if ($p === 'ranking') {
 
 if ($p === 'maioridade' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $_SESSION['adult_ok'] = true;
+    header('Location: ?p=home&cat=' . urlencode('Adulto 18+')); exit;
+}
+
+// Pedido nº 210: salva a orientacao escolhida no pop-up da area +18 na
+// SESSAO (dura a visita) e volta pra area ja filtrada. GET nesta rota
+// (link "Trocar orientacao") limpa a escolha e reabre o pop-up.
+if ($p === 'orientacao210') {
+    if (empty($_SESSION['adult_ok'])) { header('Location: ?p=home&cat=' . urlencode('Adulto 18+')); exit; }
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $ori210 = (string)($_POST['ori'] ?? '');
+        if (in_array($ori210, ['gay','hetero','lesbica','bi','trans','geral'], true)) $_SESSION['adult_orientation'] = $ori210;
+        header('Location: ?p=home&cat=' . urlencode('Adulto 18+')); exit;
+    }
+    unset($_SESSION['adult_orientation']);
     header('Location: ?p=home&cat=' . urlencode('Adulto 18+')); exit;
 }
 
@@ -1416,18 +1468,30 @@ if ($p === 'cadastrar-grupo') {
                 $linkStatus = $status === 'approved' ? ($reg['link_status'] ?? 'unknown') : 'unknown';
                 // Pedido nº 5: aprovado entra gratis por apenas 1 dia (24h).
                 $freeExp = $status === 'approved' ? '9999-12-31 23:59:59' : null; // n 201: sem expiracao de 24h
+                // Pedido nº 210: grupo da categoria Adulto ja nasce
+                // classificado pela orientacao (palavras-chave do nome e
+                // da descricao; na duvida, 'geral').
+                $oriNew210 = $g['category'] === 'Adulto 18+' ? adult_orientation_210((string)$g['name'], (string)$g['description']) : '';
                 try {
-                    db()->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, review_note, link_status, link_checked_at, free_expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+                    db()->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, adult_orientation, status, block_reason, review_note, link_status, link_checked_at, free_expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
                         ->execute([$u['id'], $g['name'], $g['category'], $g['description'], $g['invite_url'], $photoPath, $bannerPath,
                                    $g['rules'], trim($_POST['city'] ?? ''), $state,
-                                   $g['category'] === 'Adulto 18+' ? 1 : 0, $status, $reason, (string)$reviewNote103,
+                                   $g['category'] === 'Adulto 18+' ? 1 : 0, $oriNew210, $status, $reason, (string)$reviewNote103,
                                    $linkStatus, date('Y-m-d H:i:s'), $freeExp]);
                 } catch (Throwable $e103) {
-                    db()->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, link_status, link_checked_at, free_expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
-                        ->execute([$u['id'], $g['name'], $g['category'], $g['description'], $g['invite_url'], $photoPath, $bannerPath,
-                                   $g['rules'], trim($_POST['city'] ?? ''), $state,
-                                   $g['category'] === 'Adulto 18+' ? 1 : 0, $status, $reason,
-                                   $linkStatus, date('Y-m-d H:i:s'), $freeExp]);
+                    try {
+                        db()->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, adult_orientation, status, block_reason, link_status, link_checked_at, free_expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+                            ->execute([$u['id'], $g['name'], $g['category'], $g['description'], $g['invite_url'], $photoPath, $bannerPath,
+                                       $g['rules'], trim($_POST['city'] ?? ''), $state,
+                                       $g['category'] === 'Adulto 18+' ? 1 : 0, $oriNew210, $status, $reason,
+                                       $linkStatus, date('Y-m-d H:i:s'), $freeExp]);
+                    } catch (Throwable $e210) {
+                        db()->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, link_status, link_checked_at, free_expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+                            ->execute([$u['id'], $g['name'], $g['category'], $g['description'], $g['invite_url'], $photoPath, $bannerPath,
+                                       $g['rules'], trim($_POST['city'] ?? ''), $state,
+                                       $g['category'] === 'Adulto 18+' ? 1 : 0, $status, $reason,
+                                       $linkStatus, date('Y-m-d H:i:s'), $freeExp]);
+                    }
                 }
                 $newGroupId = (int)db()->lastInsertId();
                 // Pedido nº 27: aprovado OU recusado gera notificacao no painel (sininho) + e-mail.
@@ -1653,8 +1717,17 @@ if ($p === 'editar-grupo' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $name = trim((string)($_POST['name'] ?? ''));
     $cat = trim((string)($_POST['category'] ?? ''));
     if ($name === '' || !in_array($cat, categories(), true)) { $_SESSION['painel_err'] = 'Confira o nome e a categoria do grupo.'; header('Location: ?p=painel'); exit; }
-    db()->prepare("UPDATE groups_whats SET name=?, category=?, description=?, rules=?, is_adult=? WHERE id=? AND user_id=?")
-        ->execute([$name, $cat, trim((string)($_POST['description'] ?? '')), trim((string)($_POST['rules'] ?? '')), $cat === 'Adulto 18+' ? 1 : 0, $gid, $u['id']]);
+    // Pedido nº 210: editar grupo adulto reclassifica a orientacao
+    // pelas palavras-chave do novo nome/descricao.
+    $descEdit210 = trim((string)($_POST['description'] ?? ''));
+    $oriEdit210 = $cat === 'Adulto 18+' ? adult_orientation_210($name, $descEdit210) : '';
+    try {
+        db()->prepare("UPDATE groups_whats SET name=?, category=?, description=?, rules=?, is_adult=?, adult_orientation=? WHERE id=? AND user_id=?")
+            ->execute([$name, $cat, $descEdit210, trim((string)($_POST['rules'] ?? '')), $cat === 'Adulto 18+' ? 1 : 0, $oriEdit210, $gid, $u['id']]);
+    } catch (Throwable $e210e) {
+        db()->prepare("UPDATE groups_whats SET name=?, category=?, description=?, rules=?, is_adult=? WHERE id=? AND user_id=?")
+            ->execute([$name, $cat, $descEdit210, trim((string)($_POST['rules'] ?? '')), $cat === 'Adulto 18+' ? 1 : 0, $gid, $u['id']]);
+    }
     $_SESSION['painel_flash'] = 'Grupo “' . $name . '” atualizado.';
     header('Location: ?p=painel'); exit;
 }
