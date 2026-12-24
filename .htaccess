@@ -1,5 +1,15 @@
 Options -Indexes
 DirectoryIndex index.php
+# Pedido nº 131: fuso do site = America/Sao_Paulo (horario de Brasilia).
+# Vale como reforco no nivel do servidor quando o PHP roda como modulo;
+# a definicao principal esta no lib.php (date_default_timezone_set),
+# que cobre tambem PHP-FPM/CGI, onde esta diretiva e ignorada.
+<IfModule mod_php.c>
+  php_value date.timezone "America/Sao_Paulo"
+</IfModule>
+<IfModule mod_php8.c>
+  php_value date.timezone "America/Sao_Paulo"
+</IfModule>
 
 # Pedido nº 35 (item 1): forcar HTTPS (a CDN da Hostinger tambem
 # redireciona; esta regra garante mesmo fora dela). Localhost fica fora.
