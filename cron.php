@@ -6,13 +6,21 @@
 // "saiu do ar", ja no formato da oferta do pedido nº 7) e revalida os links
 // de convite (pedido nº 2). Link que cai na revalidacao notifica o
 // anunciante na hora (pedido nº 3: painel + e-mail).
+// Pedido nº 154 (CENTRAL AUTONOMA): cada etapa roda ISOLADA via
+// autonomia_retry() — se uma etapa falhar, ela tenta de novo 1x, o erro
+// fica registrado em autonomia_log e as OUTRAS etapas continuam (antes,
+// uma excecao no meio do cron matava o resto: destaques nao venciam,
+// links nao revalidavam e o backup nao saia — a fila parava em silencio).
+// No fim, autonomia_run() destrava pagamentos pending ressincronizando
+// na API, revalida fila parada e grava o marcador de saude do ciclo.
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
 internal_script_guard(); // pedido nº 35: cron nao fica aberto na web (so CLI ou chave cron_key)
-$ofertas = process_expiry_offers(200);
-expire_highlights();
-$avisos = process_free_expiry(200);
-$n = revalidate_due_links(200);
-$cliques = notify_daily_clicks(); // pedido nº 29: resumo diario de cliques pro sininho
-$backup = make_daily_backup(); // pedido nº 35: backup diario do banco (1x/dia)
-echo "ok revalidados=$n avisos_gratis=$avisos ofertas_pago=$ofertas avisos_cliques=$cliques backup=$backup\n";
+[$ok1, $ofertas] = autonomia_retry(fn() => process_expiry_offers(200), 'process_expiry_offers');
+autonomia_retry(fn() => expire_highlights(), 'expire_highlights');
+[$ok2, $avisos] = autonomia_retry(fn() => process_free_expiry(200), 'process_free_expiry');
+[$ok3, $n] = autonomia_retry(fn() => revalidate_due_links(200), 'revalidate_due_links');
+[$ok4, $cliques] = autonomia_retry(fn() => notify_daily_clicks(), 'notify_daily_clicks'); // pedido nº 29: resumo diario de cliques pro sininho
+[$ok5, $backup] = autonomia_retry(fn() => make_daily_backup(), 'make_daily_backup'); // pedido nº 35: backup diario do banco (1x/dia)
+$auto = autonomia_run(20); // pedido nº 154: diagnostico + autocorrecao + registro interno
+echo "ok revalidados=" . (int)($n ?? 0) . " avisos_gratis=" . (int)($avisos ?? 0) . " ofertas_pago=" . (int)($ofertas ?? 0) . " avisos_cliques=" . (int)($cliques ?? 0) . " backup=" . (string)($backup ?? 'falhou') . " autonomia_pagamentos=" . $auto['pagamentos_corrigidos'] . "/" . $auto['pagamentos_checados'] . "\n";
