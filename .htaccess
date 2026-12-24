@@ -15,9 +15,16 @@ DirectoryIndex index.php
 # redireciona; esta regra garante mesmo fora dela). Localhost fica fora.
 <IfModule mod_rewrite.c>
   RewriteEngine On
-  # SEO: www -> dominio principal (301)
-  RewriteCond %{HTTP_HOST} ^www\.achegrupo\.store$ [NC]
-  RewriteRule ^(.*)$ https://achegrupo.store/$1 [L,R=301]
+  # Pedido nº 142: MIGRACAO — o endereco oficial agora e
+  # whatsapp.achelinks.com.br. O dominio antigo achegrupo.store (e o www
+  # dele) redireciona TUDO com 301 permanente pro endereco novo, no mesmo
+  # caminho (a query string e preservada por padrao), pra nao perder links
+  # ja divulgados nem o SEO conquistado.
+  RewriteCond %{HTTP_HOST} ^(www\.)?achegrupo\.store$ [NC]
+  RewriteRule ^(.*)$ https://whatsapp.achelinks.com.br/$1 [L,R=301]
+  # SEO: www do endereco novo -> dominio principal novo (301)
+  RewriteCond %{HTTP_HOST} ^www\.whatsapp\.achelinks\.com\.br$ [NC]
+  RewriteRule ^(.*)$ https://whatsapp.achelinks.com.br/$1 [L,R=301]
   RewriteCond %{HTTPS} off
   RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1) [NC]
   RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
