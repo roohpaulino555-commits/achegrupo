@@ -610,3 +610,14 @@ img[width][height]{height:auto}
 .home-premium .pcard-head{padding-top:2px}
 .home-premium .premium-track{padding-top:8px}
 @media(max-width:380px){.home-premium .pcard-badge-top{margin-bottom:10px}.home-premium .pcard-badge-top .badge-premium{font-size:.68rem;padding:4px 11px}}
+
+/* Pedido 165: AJUSTE FINAL do cartao Premium — mockup v10 (substitui a
+   referencia dos pedidos 162, 163 e 164). Unica mudanca em relacao ao
+   v9: o selo PREMIUM um pouquinho mais pra ESQUERDA. Sai o margin-left
+   de 2px do pedido 164 e a borda esquerda do selo passa a alinhar
+   exatamente com a borda esquerda da foto do grupo (as duas nascem na
+   mesma linha vertical, a do padding esquerdo do cartao: 18px no
+   padrao e 14px em telas de ate 380px). Todo o resto igual ao v9:
+   selo dentro do cartao, em cima da foto, com 12px de distancia dela. */
+.home-premium .pcard-badge-top{margin:0 0 12px 0}
+@media(max-width:380px){.home-premium .pcard-badge-top{margin:0 0 10px 0}}
