@@ -3232,8 +3232,10 @@ function paid_first_order(string $then): string {
     // Pedido nº 43: foto e textos deixam de ser links proprios — quem leva
     // pra pagina do grupo e o LINK ESTICADO (.card-link::after cobre o
     // cartao inteiro), assim QUALQUER toque no cartao abre o grupo.
+    // Pedido nº 132 (item 3): no cartao pago NAO existe mais nome VIP —
+    // o unico selo do pago e o Premium amarelo (premium_badge(), na caixa
+    // de informacoes logo abaixo). A fitinha "VIP" sobre a foto saiu.
     $img = '<span class="card-round"><img class="card-round-img" width="96" height="96" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '">'
-        . ($paid ? '<span class="vip-ribbon vip-ribbon-round">' . icon_svg('star') . ' VIP</span>' : '')
         . ($isNew ? '<span class="new-ribbon new-ribbon-round">NOVO</span>' : '') . '</span>';
     $stats = '<p class="meta card-stats">' . icon_svg('eye') . ' <strong>' . number_format((int)($g['clicks'] ?? 0), 0, ',', '.') . ' cliques</strong></p>';
     // Pedido nº 43: CARTAO INTEIRO CLICAVEL. O .card-link e um link so,
@@ -3242,12 +3244,12 @@ function paid_first_order(string $then): string {
     // do cartao vai pra PAGINA DO GRUPO. Unica excecao: o botao ENTRAR,
     // que fica ACIMA da camada (position:relative;z-index:2 no CSS) e
     // continua indo direto pro convite do WhatsApp (?p=entrar).
-    return '<article class="card card-v3 card-clickable' . ($paid ? ' card-vip' : '') . '">'
+    return '<article class="card card-v3 card-clickable' . ($paid ? ' card-premium' : '') . '">'
         . '<a class="card-link" href="' . e(group_url($g)) . '" aria-label="Ver grupo ' . e($g['name']) . '"></a>' . $img
         . '<div class="card-info-box"><div class="card-main"><div class="card-info"><h3>' . e($g['name']) . '</h3>'
         . ($paid ? '<p class="card-premium-row">' . premium_badge() . '</p>' : '')
         . '<p class="card-summary">' . e(card_summary($g)) . '</p>' . $stats . '</div></div>'
-        . '<a class="btn-join-card' . ($paid ? ' btn-join-vip' : '') . '" href="' . e(site_base()) . '/?p=entrar&id=' . (int)$g['id'] . '&origem=' . urlencode($origin) . '" rel="nofollow">Entrar no grupo</a></div></article>';
+        . '<a class="btn-join-card' . ($paid ? ' btn-join-premium' : '') . '" href="' . e(site_base()) . '/?p=entrar&id=' . (int)$g['id'] . '&origem=' . urlencode($origin) . '" rel="nofollow">Entrar no grupo</a></div></article>';
 }
 
 // Pedido nº 4: estatisticas do painel por plano.
