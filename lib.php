@@ -542,7 +542,7 @@ function probe_invite(string $url): array {
     if (function_exists('curl_init')) {
         $ch = curl_init($url);
         curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 5,
-            CURLOPT_TIMEOUT => 15, CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (compatible; AcheGrupo/1.0)']);
+            CURLOPT_TIMEOUT => 15, CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36', CURLOPT_HTTPHEADER => ['Accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'Accept-Language: pt-BR,pt;q=0.9,en;q=0.8']);
         $html = curl_exec($ch);
         $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         curl_close($ch);
@@ -3328,6 +3328,7 @@ function backfill_missing_photos(int $limit = 50, int $afterId = 0): array {
     foreach ($rows as $r) {
         $checked++;
         $lastId = (int)$r['id'];
+        if ($checked > 1) sleep(2); // pedido nº 160: ritmo espacado entre sondas pra nao tomar 429 do WhatsApp        
         $probe = probe_invite(trim((string)$r['invite_url']));
         $photo = (string)($probe['photo_url'] ?? '');
         if (is_real_invite_photo($photo)) { $upd->execute([$photo, (int)$r['id']]); $fixed++; }
