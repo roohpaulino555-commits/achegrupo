@@ -454,3 +454,40 @@ img[width][height]{height:auto}
 /* Pedido nº 132: cartao pago usa as classes Premium (mesmo visual dourado) */
 .card-premium{border:3px solid #f7c948;background:linear-gradient(180deg,#fffbe8,#fff);box-shadow:0 10px 26px rgba(217,164,0,.22)}
 .btn-join-premium{background:linear-gradient(180deg,#ffd94d,#f7c948)!important;color:#4a3200!important;box-shadow:0 6px 16px rgba(217,164,0,.4)}
+
+/* Pedido nº 133: secao Premium no design APROVADO v4 — carrossel logo
+   abaixo das categorias, cartao mais ESTREITO que a tela (o proximo
+   aparece pela metade, convidando a deslizar), creme clarinho, borda
+   dourada fina, brilho dourado suave num canto, sombra quente discreta,
+   foto redonda com anel dourado, selo PREMIUM dourado pequeno (so ele),
+   nome em letra elegante (serifada), resumo curto, cliques e botao
+   verde "Entrar no grupo". Bolinha ativa vira pilula dourada. */
+.home-premium h2{border-left:none;padding-left:0}
+.premium-head{display:flex;align-items:center;gap:10px;margin:26px 0 12px;flex-wrap:wrap}
+.premium-crown{color:#d9a400;display:grid;place-items:center;flex:none}
+.premium-crown .ic{width:30px;height:30px}
+.premium-head h2{margin:0;font-size:1.55rem;letter-spacing:-.01em}
+.premium-sub{color:#7c8a81;font-size:.94rem;font-weight:600}
+.premium-track{gap:12px;padding:8px 2px 12px;scroll-padding-left:2px}
+.premium-slide{flex:0 0 86%;max-width:520px;padding:0;display:flex}
+@media(min-width:700px){.premium-slide{flex-basis:47%}}
+.pcard{position:relative;flex:1 1 auto;width:100%;background:linear-gradient(140deg,#fffdf5 0%,#fff8e6 58%,#fffdf7 100%);border:1.5px solid #e6c566;border-radius:22px;padding:18px 16px 16px;box-shadow:0 10px 24px rgba(190,145,20,.15);overflow:hidden;display:flex;flex-direction:column}
+.pcard::before{content:"";position:absolute;top:-52px;right:-52px;width:160px;height:160px;border-radius:50%;background:radial-gradient(circle,rgba(247,201,72,.42),rgba(247,201,72,0) 70%);pointer-events:none}
+.pcard-top{display:flex;gap:14px;align-items:flex-start;position:relative}
+.pcard-photo{flex:none;line-height:0}
+.pcard-photo img{width:104px;height:104px;border-radius:50%;object-fit:cover;display:block;background:#fdf3d0;border:3px solid #e9c766;box-shadow:0 0 0 3px #fff3cf,0 6px 14px rgba(190,145,20,.25)}
+.pcard-head{flex:1;min-width:0}
+.pcard-badge-row{margin:0 0 8px;text-align:right}
+.pcard .badge-premium{background:linear-gradient(180deg,#ffd94d,#f0b90b);border-color:#d9a400;box-shadow:0 3px 8px rgba(217,164,0,.30)}
+.pcard-name{font-family:Georgia,'Times New Roman',serif;font-size:1.48rem;line-height:1.16;font-weight:700;color:#14231a;margin:0;overflow-wrap:break-word}
+.pcard-summary{margin:8px 0 0;color:#5c665e;font-size:.97rem;line-height:1.45}
+.pcard-clicks{margin:auto 0 0;padding-top:14px;color:#77837a;font-size:.92rem;display:flex;align-items:center;gap:6px;position:relative}
+.pcard-clicks .ic{width:1.15em;height:1.15em}
+.pcard-join{position:relative;z-index:2;margin-top:10px;display:flex;align-items:center;justify-content:center;gap:8px;background:#1fb457;color:#fff;font-weight:800;font-size:1.06rem;padding:15px 16px;border-radius:13px;text-decoration:none;box-shadow:0 6px 16px rgba(31,180,87,.35)}
+.pcard-join:active{transform:scale(.99)}
+.pcard-join .ic{width:1.2em;height:1.2em}
+.premium-dots{gap:7px;margin-top:4px}
+.premium-dot{width:8px;height:8px;background:#eadfae;transition:all .2s ease}
+.premium-dot.on{width:22px;border-radius:99px;background:#d9a400}
+.premium-hint{color:#9a958a;font-size:.88rem;font-weight:600}
+@media(max-width:380px){.pcard-photo img{width:88px;height:88px}.pcard-name{font-size:1.3rem}.premium-head h2{font-size:1.4rem}}
