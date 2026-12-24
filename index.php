@@ -242,6 +242,10 @@ if ($p === 'home') {
         // Abrir uma categoria ensina o perfil do visitante (sinal real).
         if ($cat !== '') reco159_note_category($cat, 3.0);
         $allRows146 = reco159_order($allRows146, reco159_profile(), $q !== '' ? 'search' : 'category', $q);
+        // Pedido nº 171: nas PAGINAS DE CATEGORIA a garantia e DURA —
+        // destaque ativo sempre primeiro, no topo da categoria, por cima
+        // de qualquer ordem de recomendacao (category_paid_first_171).
+        if ($cat !== '') $allRows146 = category_paid_first_171($allRows146);
         $total146 = count($allRows146);
         $per146 = 20;
         $pages146 = max(1, (int)ceil($total146 / $per146));
@@ -267,6 +271,18 @@ if ($p === 'home') {
         }
         $list146 = $list('Resultados', $rows, 'search', $q !== '' ? 'busca' : 'categoria');
         if ($list146 !== '') $list146 = str_replace('<section>', '<section id="resultados">', $list146);
+        // Pedido nº 171: faixa no topo da categoria quando ha grupo com
+        // destaque ativo nela — esses grupos sao os primeiros da lista
+        // abaixo, com o tratamento premium (moldura dourada + selo
+        // PREMIUM do group_card).
+        if ($cat !== '' && $page146 === 1) {
+            $paid171 = 0;
+            foreach ($allRows146 as $g171) { if (is_highlight($g171)) $paid171++; }
+            if ($paid171 > 0) {
+                $banner171 = '<div style="background:linear-gradient(120deg,#fff7db,#ffedb3);border:1px solid #f7c948;border-radius:14px;padding:12px 16px;margin:0 0 14px;line-height:1.5;color:#4a3a05">' . icon_svg('star') . ' <strong>Em destaque nesta categoria:</strong> ' . $paid171 . ' grupo(s) destacado(s) aparece(m) primeiro, aqui no topo desta categoria, com o selo Premium.</div>';
+                $list146 = $banner171 . $list146;
+            }
+        }
         $body = $search . ($rows ? $list146 . $pager146 : '<section class="box empty-state">' . icon_svg('search', 'ic ic-empty') . '<p>Nenhum grupo encontrado aqui ainda.</p><p><a class="btn" href="?p=cadastrar-grupo">Cadastre o seu grátis</a></p></section>');
     } else {
         // Pedido nº 4: home e primeiras posicoes sao de quem paga.
@@ -1447,7 +1463,7 @@ if ($p === 'painel') {
 // ---------- Pedido nº 124: PAGINA DE PLANOS aprovada (mockup v4) ----------
 // Pagina ?p=planos IGUAL ao mockup aprovado em 2026-12-23 19:21: titulo
 // 'Destaque seu grupo', beneficios em fileira unica (Topo da home, Selo
-// Premium, Mais cliques), cartoes de plano IDENTICOS e alinhados (bolinha
+// Premium, Mais cliques e, desde o nº 171, Topo da categoria), cartoes de plano IDENTICOS e alinhados (bolinha
 // na mesma coluna, preco a direita) com planos/precos vindos do ADMIN
 // (plans_config), expressa +24h DESTACADA em dourado com selo RAPIDO e
 // botao proprio, secao 'Quem ja divulgou aqui' com o carrossel de
@@ -1510,6 +1526,7 @@ if ($p === 'planos' && $_SERVER['REQUEST_METHOD'] === 'GET') {
         . '<div class="pl124-benefit"><span class="pl124-benefit-ic ic-green">' . icon_svg('trophy') . '</span><span>Topo da<br>home</span></div>'
         . '<div class="pl124-benefit"><span class="pl124-benefit-ic ic-gold">' . icon_svg('star') . '</span><span>Selo<br>Premium</span></div>'
         . '<div class="pl124-benefit"><span class="pl124-benefit-ic ic-green"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 9 5 12 1.8-5.2L21 14Z"/><path d="M7.2 2.2 8 5.1"/><path d="M5.1 8 2.2 7.2"/><path d="M14 4.1 12 6"/></svg></span><span>Mais<br>cliques</span></div>'
+        . '<div class="pl124-benefit"><span class="pl124-benefit-ic ic-gold">' . icon_svg('trophy') . '</span><span>Topo da<br>categoria</span></div>'
         . '</div>';
     $social = '<h2 class="pl124-h2">Quem já divulgou aqui</h2>' . plans_reviews_html_124() . plans_recent_html_124();
     $style124 = '<style>'

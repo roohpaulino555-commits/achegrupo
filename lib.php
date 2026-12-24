@@ -1859,7 +1859,8 @@ function parse_brl_price(string $raw): ?float {
 /* Pedido nº 28: benefícios SEMPRE antes dos planos/preços. */ function plan_benefits_text(): string { return "Por que destacar no AcheGrupo?
 1) Sem anúncios atrapalhando: este site não é cheio de propaganda — navegação limpa e rápida, e as pessoas preferem usar aqui.
 2) Visibilidade: quem destaca aparece primeiro — na home e no topo das categorias e da busca.
-3) Pessoas reais: público de verdade procurando grupo, só com grupos de verdade, num ambiente limpo e organizado."; } function plan_benefits_list_html(): string { return '<strong>Por que destacar no AcheGrupo?</strong><br>1) <strong>Sem anúncios atrapalhando:</strong> este site não é cheio de propaganda — navegação limpa e rápida, e as pessoas preferem usar aqui.<br>2) <strong>Visibilidade:</strong> quem destaca aparece primeiro — na home e no topo das categorias e da busca.<br>3) <strong>Pessoas reais:</strong> público de verdade procurando grupo, só com grupos de verdade, num ambiente limpo e organizado.'; } function plan_benefits_html(): string { return '<div class="box plan-benefits"><h3>Por que destacar no AcheGrupo?</h3><p>1) <strong>Sem anúncios atrapalhando:</strong> este site não é cheio de propaganda — navegação limpa e rápida, e as pessoas preferem usar aqui.</p><p>2) <strong>Visibilidade:</strong> quem destaca aparece primeiro — na home e no topo das categorias e da busca.</p><p>3) <strong>Pessoas reais:</strong> público de verdade procurando grupo, só com grupos de verdade, num ambiente limpo e organizado.</p></div>'; } /* Pedido nº 94: grupos REAIS publicados recentemente (prova social do checkout). So aprovados, visiveis, sem link quebrado e fora da area adulta. */
+3) Pessoas reais: público de verdade procurando grupo, só com grupos de verdade, num ambiente limpo e organizado.
+4) Topo da categoria: seu grupo no topo da categoria dele — quando alguém clica na categoria do seu grupo, ele aparece primeiro, lá em destaque no topo daquela categoria, com o selo Premium."; } function plan_benefits_list_html(): string { return '<strong>Por que destacar no AcheGrupo?</strong><br>1) <strong>Sem anúncios atrapalhando:</strong> este site não é cheio de propaganda — navegação limpa e rápida, e as pessoas preferem usar aqui.<br>2) <strong>Visibilidade:</strong> quem destaca aparece primeiro — na home e no topo das categorias e da busca.<br>3) <strong>Pessoas reais:</strong> público de verdade procurando grupo, só com grupos de verdade, num ambiente limpo e organizado.<br>4) <strong>Topo da categoria:</strong> seu grupo no topo da categoria dele — quando alguém clica na categoria do seu grupo, ele aparece primeiro, lá em destaque no topo daquela categoria, com o selo Premium.'; } function plan_benefits_html(): string { return '<div class="box plan-benefits"><h3>Por que destacar no AcheGrupo?</h3><p>1) <strong>Sem anúncios atrapalhando:</strong> este site não é cheio de propaganda — navegação limpa e rápida, e as pessoas preferem usar aqui.</p><p>2) <strong>Visibilidade:</strong> quem destaca aparece primeiro — na home e no topo das categorias e da busca.</p><p>3) <strong>Pessoas reais:</strong> público de verdade procurando grupo, só com grupos de verdade, num ambiente limpo e organizado.</p><p>4) <strong>Topo da categoria:</strong> seu grupo no topo da categoria dele — quando alguém clica na categoria do seu grupo, ele aparece primeiro, lá em destaque no topo daquela categoria, com o selo Premium.</p></div>'; } /* Pedido nº 94: grupos REAIS publicados recentemente (prova social do checkout). So aprovados, visiveis, sem link quebrado e fora da area adulta. */
 function checkout_recent_groups_94(): array {
     try {
         $st = db()->query("SELECT id, name, category, photo_url, is_adult, created_at FROM groups_whats WHERE status='approved' AND is_adult = 0 AND (link_status IS NULL OR link_status != 'broken') AND " . visible_sql() . " ORDER BY created_at DESC LIMIT 8");
@@ -4007,6 +4008,22 @@ function new_badge(): string {
 function paid_first_order(string $then): string {
     $now = date('Y-m-d H:i:s');
     return "(highlight_until IS NOT NULL AND highlight_until > '$now') DESC, $then";
+}
+
+// Pedido nº 171 (2026-12-24): beneficio 'SEU GRUPO NO TOPO DA CATEGORIA'
+// funcionando de verdade nas PAGINAS DE CATEGORIA. Garantia DURA e
+// explicita, aplicada DEPOIS de qualquer ordenacao por recomendacao
+// (reco159_order): dentro da categoria, todo grupo com destaque ATIVO
+// (is_highlight) vem ANTES de todos os gratis, no topo da lista — a
+// ordem relativa dentro de cada bloco (pagos / gratis) e preservada.
+// O tratamento premium do pago vem do group_card() (moldura dourada,
+// selo PREMIUM e botao dourado), igual ao restante do site.
+// NAO muda a regra do nº 143: na INICIAL o pago segue SO no carrossel
+// Premium (fora de Em Alta/Recentes) — categoria e outra superficie.
+function category_paid_first_171(array $rows): array {
+    $paid = []; $free = [];
+    foreach ($rows as $g) { if (is_highlight($g)) $paid[] = $g; else $free[] = $g; }
+    return array_merge($paid, $free);
 }
 
 // Pedido nº 4: cartao DIFERENTE por plano.

@@ -1,4 +1,10 @@
 # AcheGrupo — Diretório de grupos de WhatsApp
+## Pedido nº 171 — Novo benefício do destaque: 'seu grupo no topo da categoria'
+- **Pedido do dono em 2026-12-24 12:17:** o benefício 'o seu grupo no topo da categoria' entra nos textos de benefícios E funciona de verdade.
+- **Textos:** item novo nº 4 nas três versões do quadro 'Por que destacar no AcheGrupo?' (`plan_benefits_text()`, `plan_benefits_list_html()` e `plan_benefits_html()` em `lib.php`, usadas no FAQ, no Meu Painel e no checkout): "Topo da categoria: seu grupo no topo da categoria dele — quando alguém clica na categoria do seu grupo, ele aparece primeiro, lá em destaque no topo daquela categoria, com o selo Premium." Na página de planos (`?p=planos`), a fileira de benefícios ganhou o 4º item **Topo da categoria** (ícone de troféu dourado), ao lado de Topo da home, Selo Premium e Mais cliques.
+- **Funcionando:** nova garantia dura `category_paid_first_171()` em `lib.php`, aplicada em `index.php` DEPOIS da ordenação por recomendação (nº 159) sempre que a página é de categoria: todo grupo com destaque ativo vem antes de todos os grátis, no topo daquela categoria (ordem relativa dentro de cada bloco preservada), paginado já nessa ordem. O tratamento premium é o do `group_card()` (moldura dourada, selo PREMIUM, botão dourado). Quando a categoria tem grupo destacado, a página 1 mostra no topo a faixa dourada "Em destaque nesta categoria: N grupo(s) destacado(s) aparece(m) primeiro, aqui no topo desta categoria, com o selo Premium."
+- **Sem mudar o nº 143:** na inicial o pago segue SÓ no carrossel Premium (fora de Em Alta/Recentes) — categoria é outra superfície.
+
 ## Pedido nº 167 — APROVADO FINAL: seção Premium exatamente no design do mockup v11
 - **Aprovado pelo dono em 2026-12-24 09:33 e aplicado:** a seção Premium da inicial fica EXATAMENTE como `cartao-premium-achegrupo-mockup-v11.webp`. Este pedido consolida e substitui os nºs 162 a 166.
 - **Título da seção:** só a coroa dourada + "Premium" (sem subtítulo).
