@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// Sitemap dinamico do AcheGrupo (Agente de SEO): home, categorias, guias e
+// Sitemap dinamico do AcheLinks Grupos WhatsApp (Agente de SEO): home, categorias, guias e
 // grupos visiveis no ar. Servido em /sitemap.xml via regra no .htaccess.
 require __DIR__ . '/lib.php';
 security_headers(); // pedido nº 35
