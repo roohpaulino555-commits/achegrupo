@@ -1,6 +1,15 @@
 <?php
 declare(strict_types=1);
 
+// Pedido nº 131: HORARIO DO SITE = horario de Brasilia (America/Sao_Paulo,
+// UTC-3, o mesmo de Fortaleza). Antes nenhum fuso era definido e o PHP
+// usava o fuso do servidor da hospedagem (registro aparecia 2h na frente
+// no admin). Este arquivo e carregado por TODOS os pontos de entrada
+// (index, cron, webhook, sitemap, seeds), entao definir aqui vale pro
+// site inteiro: todo date()/strtotime() passa a gravar e exibir na hora
+// local certa. O banco acompanha em db() (SET time_zone no MySQL).
+date_default_timezone_set('America/Sao_Paulo');
+
 function cfg(): array {
     static $c = null;
     if ($c === null) {
@@ -141,6 +150,13 @@ function db(): PDO {
         $dir = __DIR__ . '/data';
         if (!is_dir($dir)) mkdir($dir, 0775, true);
         $pdo = new PDO('sqlite:' . $dir . '/achegrupo.sqlite', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false]);
+    }
+    // Pedido nº 131: banco no mesmo fuso da aplicacao (America/Sao_Paulo,
+    // UTC-3 fixo desde 2019, sem horario de verao). Sem isto, os campos
+    // com DEFAULT CURRENT_TIMESTAMP (created_at de grupos, clientes,
+    // pagamentos, denuncias etc.) nasceriam na hora do servidor MySQL.
+    if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+        try { $pdo->exec("SET time_zone = '-03:00'"); } catch (Throwable $e) { /* sem permissao: a aplicacao ja esta no fuso certo */ }
     }
     // Pedido nº 35: tabela da trava de login de usuario (login_attempts).
     $pdo->exec("CREATE TABLE IF NOT EXISTS login_attempts (
