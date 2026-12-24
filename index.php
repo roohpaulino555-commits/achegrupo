@@ -1527,6 +1527,7 @@ if ($p === 'planos' && $_SERVER['REQUEST_METHOD'] === 'GET') {
         . '<div class="pl124-benefit"><span class="pl124-benefit-ic ic-gold">' . icon_svg('star') . '</span><span>Selo<br>Premium</span></div>'
         . '<div class="pl124-benefit"><span class="pl124-benefit-ic ic-green"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 9 5 12 1.8-5.2L21 14Z"/><path d="M7.2 2.2 8 5.1"/><path d="M5.1 8 2.2 7.2"/><path d="M14 4.1 12 6"/></svg></span><span>Mais<br>cliques</span></div>'
         . '<div class="pl124-benefit"><span class="pl124-benefit-ic ic-gold">' . icon_svg('trophy') . '</span><span>Topo da<br>categoria</span></div>'
+        . '<div class="pl124-benefit"><span class="pl124-benefit-ic ic-green">' . icon_svg('users') . '</span><span>Divulgado<br>no Facebook</span></div>'
         . '</div>';
     $social = '<h2 class="pl124-h2">Quem já divulgou aqui</h2>' . plans_reviews_html_124() . plans_recent_html_124();
     $style124 = '<style>'
@@ -1734,6 +1735,37 @@ if ($p === 'pix-status' && $_SERVER['REQUEST_METHOD'] === 'GET') {
     if (!$st->fetch()) { http_response_code(404); echo json_encode(['status' => 'not_found']); exit; }
     echo json_encode(['status' => payment_sync_status($payId)]);
     exit;
+}
+
+// ---------- Pedido nº 172: fila de divulgacao no Facebook (admin) ----------
+// Pagina INTERNA do dono: a frente da pagina Ache Grupos consome esta
+// fila — grupos com destaque ATIVO, mais antigos primeiro, cada um com
+// foto e link da pagina do grupo no site (group_url). Publicou o post
+// no Facebook? Baixa aqui (ou via fb_promo_mark_posted_172) colando a
+// URL do post: a linha vira 'posted' e nunca e postada 2x no mesmo
+// destaque. Sem sessao de admin, manda pro login do admin.
+if ($p === 'facebook-fila') {
+    if (!admin_session_ok()) { header('Location: ?p=admin'); exit; }
+    fb_promo_sync_172(100);
+    $msg172 = '';
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['fb172_posted'])) {
+        if (!admin_csrf_ok()) { $msg172 = '<p class="err">Sessão vencida. Recarregue a página.</p>'; }
+        else { fb_promo_mark_posted_172((int)$_POST['fb172_posted'], (string)($_POST['post_url'] ?? '')); $msg172 = '<p class="ok">Post marcado como publicado no Facebook.</p>'; }
+    }
+    $rows172 = fb_promo_pending_172(50);
+    $h172 = '<section class="box"><h1>Fila de divulgação no Facebook — destaques</h1>'
+        . '<p class="meta">Benefício do destaque (pedido nº 172): todo grupo com destaque ativo entra aqui sozinho. A página <strong>Ache Grupos</strong> publica um post por grupo, com a foto dele e o link da página do grupo no site, e baixa a linha colando a URL do post. Adulto 18+, grupo não aprovado e link quebrado não entram.</p>' . $msg172;
+    if (!$rows172) { $h172 .= '<p>Nenhum destaque esperando divulgação no Facebook agora.</p>'; }
+    foreach ($rows172 as $r172) {
+        $ph172 = trim((string)($r172['photo_url'] ?? ''));
+        $img172 = $ph172 !== '' ? '<img src="' . e($ph172) . '" alt="" width="54" height="54" style="border-radius:50%;object-fit:cover;vertical-align:middle"> ' : '';
+        $h172 .= '<div class="row" style="border-top:1px solid #edf0ee;padding:12px 0">' . $img172 . '<strong>' . e((string)$r172['name']) . '</strong> · ' . e((string)$r172['category'])
+            . '<br><span class="meta">Na fila desde ' . e(date('d/m/Y H:i', strtotime((string)$r172['queued_at']))) . ' · destaque até ' . e(date('d/m/Y H:i', strtotime((string)$r172['highlight_until']))) . '</span>'
+            . '<br>Link do post: <a href="' . e((string)$r172['site_url']) . '" target="_blank" rel="noopener">' . e((string)$r172['site_url']) . '</a>'
+            . '<form method="post" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><input type="hidden" name="admin_csrf" value="' . e(admin_csrf_token()) . '"><input type="hidden" name="fb172_posted" value="' . (int)$r172['queue_id'] . '"><input name="post_url" placeholder="URL do post no Facebook (opcional)" style="flex:1;min-width:200px;padding:9px;border:1.5px solid #dfe6e1;border-radius:10px"><button class="btn" type="submit">Marcar como postado</button></form></div>';
+    }
+    $h172 .= '<p><a href="?p=admin">Voltar ao admin</a></p></section>';
+    layout('Admin', $h172, ['robots' => 'noindex,nofollow']); exit;
 }
 
 // ---------- Admin do dono (pedido nº 34: senha criada pelo dono) ----------

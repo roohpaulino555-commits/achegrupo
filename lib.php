@@ -185,7 +185,7 @@ function autonomia_retry(callable $fn, string $label): array {
     }
 }
 function autonomia_run(int $limit = 20): array {
-    $res = ['pagamentos_checados' => 0, 'pagamentos_corrigidos' => 0, 'revalidacao' => 0];
+    $res = ['pagamentos_checados' => 0, 'pagamentos_corrigidos' => 0, 'revalidacao' => 0, 'facebook_fila' => 0];
     // 1) Pagamentos travados: pending ha mais de 15 min e menos de 7 dias.
     //    Webhook que se perdeu nao deixa destaque pago sem ativar: a
     //    ressincronizacao consulta a API e confirma/cancela de verdade.
@@ -212,7 +212,10 @@ function autonomia_run(int $limit = 20): array {
             if ($ok && is_int($done)) $res['revalidacao'] = $done;
         }
     } catch (Throwable $e) { autonomia_log('autonomia_revalidacao_falhou', $e->getMessage()); }
-    // 4) Saude basica: banco responde e marcador do ciclo fica gravado.
+    // 4) Pedido nº 172: fila de divulgacao no Facebook em dia — todo
+    //    destaque ativo fora da fila entra, pendente vencido sai.
+    try { $res['facebook_fila'] = fb_promo_sync_172(50); } catch (Throwable $e) { autonomia_log('autonomia_fb172_falhou', $e->getMessage()); }
+    // 5) Saude basica: banco responde e marcador do ciclo fica gravado.
     try {
         db()->query("SELECT 1");
         $dir = __DIR__ . '/data';
@@ -1860,7 +1863,8 @@ function parse_brl_price(string $raw): ?float {
 1) Sem anúncios atrapalhando: este site não é cheio de propaganda — navegação limpa e rápida, e as pessoas preferem usar aqui.
 2) Visibilidade: quem destaca aparece primeiro — na home e no topo das categorias e da busca.
 3) Pessoas reais: público de verdade procurando grupo, só com grupos de verdade, num ambiente limpo e organizado.
-4) Topo da categoria: seu grupo no topo da categoria dele — quando alguém clica na categoria do seu grupo, ele aparece primeiro, lá em destaque no topo daquela categoria, com o selo Premium."; } function plan_benefits_list_html(): string { return '<strong>Por que destacar no AcheGrupo?</strong><br>1) <strong>Sem anúncios atrapalhando:</strong> este site não é cheio de propaganda — navegação limpa e rápida, e as pessoas preferem usar aqui.<br>2) <strong>Visibilidade:</strong> quem destaca aparece primeiro — na home e no topo das categorias e da busca.<br>3) <strong>Pessoas reais:</strong> público de verdade procurando grupo, só com grupos de verdade, num ambiente limpo e organizado.<br>4) <strong>Topo da categoria:</strong> seu grupo no topo da categoria dele — quando alguém clica na categoria do seu grupo, ele aparece primeiro, lá em destaque no topo daquela categoria, com o selo Premium.'; } function plan_benefits_html(): string { return '<div class="box plan-benefits"><h3>Por que destacar no AcheGrupo?</h3><p>1) <strong>Sem anúncios atrapalhando:</strong> este site não é cheio de propaganda — navegação limpa e rápida, e as pessoas preferem usar aqui.</p><p>2) <strong>Visibilidade:</strong> quem destaca aparece primeiro — na home e no topo das categorias e da busca.</p><p>3) <strong>Pessoas reais:</strong> público de verdade procurando grupo, só com grupos de verdade, num ambiente limpo e organizado.</p><p>4) <strong>Topo da categoria:</strong> seu grupo no topo da categoria dele — quando alguém clica na categoria do seu grupo, ele aparece primeiro, lá em destaque no topo daquela categoria, com o selo Premium.</p></div>'; } /* Pedido nº 94: grupos REAIS publicados recentemente (prova social do checkout). So aprovados, visiveis, sem link quebrado e fora da area adulta. */
+4) Topo da categoria: seu grupo no topo da categoria dele — quando alguém clica na categoria do seu grupo, ele aparece primeiro, lá em destaque no topo daquela categoria, com o selo Premium.
+5) Divulgação no Facebook: seu grupo divulgado também no Facebook — a página Ache Grupos publica um post com a foto do seu grupo e o link dele aqui no AcheGrupo, pra mais gente conhecer e entrar."; } function plan_benefits_list_html(): string { return '<strong>Por que destacar no AcheGrupo?</strong><br>1) <strong>Sem anúncios atrapalhando:</strong> este site não é cheio de propaganda — navegação limpa e rápida, e as pessoas preferem usar aqui.<br>2) <strong>Visibilidade:</strong> quem destaca aparece primeiro — na home e no topo das categorias e da busca.<br>3) <strong>Pessoas reais:</strong> público de verdade procurando grupo, só com grupos de verdade, num ambiente limpo e organizado.<br>4) <strong>Topo da categoria:</strong> seu grupo no topo da categoria dele — quando alguém clica na categoria do seu grupo, ele aparece primeiro, lá em destaque no topo daquela categoria, com o selo Premium.<br>5) <strong>Divulgação no Facebook:</strong> seu grupo divulgado também no Facebook — a página Ache Grupos publica um post com a foto do seu grupo e o link dele aqui no AcheGrupo, pra mais gente conhecer e entrar.'; } function plan_benefits_html(): string { return '<div class="box plan-benefits"><h3>Por que destacar no AcheGrupo?</h3><p>1) <strong>Sem anúncios atrapalhando:</strong> este site não é cheio de propaganda — navegação limpa e rápida, e as pessoas preferem usar aqui.</p><p>2) <strong>Visibilidade:</strong> quem destaca aparece primeiro — na home e no topo das categorias e da busca.</p><p>3) <strong>Pessoas reais:</strong> público de verdade procurando grupo, só com grupos de verdade, num ambiente limpo e organizado.</p><p>4) <strong>Topo da categoria:</strong> seu grupo no topo da categoria dele — quando alguém clica na categoria do seu grupo, ele aparece primeiro, lá em destaque no topo daquela categoria, com o selo Premium.</p><p>5) <strong>Divulgação no Facebook:</strong> seu grupo divulgado também no Facebook — a página Ache Grupos publica um post com a foto do seu grupo e o link dele aqui no AcheGrupo, pra mais gente conhecer e entrar.</p></div>'; } /* Pedido nº 94: grupos REAIS publicados recentemente (prova social do checkout). So aprovados, visiveis, sem link quebrado e fora da area adulta. */
 function checkout_recent_groups_94(): array {
     try {
         $st = db()->query("SELECT id, name, category, photo_url, is_adult, created_at FROM groups_whats WHERE status='approved' AND is_adult = 0 AND (link_status IS NULL OR link_status != 'broken') AND " . visible_sql() . " ORDER BY created_at DESC LIMIT 8");
@@ -2977,6 +2981,7 @@ function activate_paid_period(int $groupId, int $days, ?int $hours = null): void
     // Pedido nº 7: pagamento novo rearma os avisos de prazo acabando/vencido.
     // Pedido nº 11: upgrade pago reativa o grupo expirado (expired_at limpa).
     db()->prepare("UPDATE groups_whats SET highlight_until = ?, highlight_warned_at = NULL, highlight_expired_notified_at = NULL, expired_at = NULL WHERE id = ?")->execute([$until, $groupId]);
+    fb_promo_enqueue_172($groupId); // pedido nº 172: destaque ativado entra na fila de divulgacao da pagina Ache Grupos no Facebook
 }
 
 // ---------- Pedido nº 6: grupos garimpados (divulgacao gratuita) ----------
@@ -4024,6 +4029,86 @@ function category_paid_first_171(array $rows): array {
     $paid = []; $free = [];
     foreach ($rows as $g) { if (is_highlight($g)) $paid[] = $g; else $free[] = $g; }
     return array_merge($paid, $free);
+}
+
+// ---------- Pedido nº 172 (2026-12-24): beneficio 'SEU GRUPO DIVULGADO
+// NO FACEBOOK' — listar E cumprir. Como os destacados entram na fila:
+// 1) Quando um plano de destaque e ATIVADO (activate_paid_period, caminho
+//    normal ou expressa sobre destaque ativo), o grupo entra na hora na
+//    tabela facebook_promo_queue com status 'pending' (1 linha por grupo
+//    + vencimento do destaque: renovar com NOVO vencimento reenfileira;
+//    o mesmo vencimento nunca duplica).
+// 2) A sincronizacao fb_promo_sync_172() roda no cron e no ciclo da
+//    Central Autonoma: enfileira TODO grupo aprovado com destaque ATIVO
+//    que ainda nao esteja na fila daquele vencimento (rede de seguranca
+//    pra qualquer ativacao que tenha escapado) e marca 'expired' o
+//    pendente cujo destaque ja venceu (promessa nao fica pendurada).
+// 3) A frente de postagens da pagina Ache Grupos no Facebook consome a
+//    fila pela funcao fb_promo_pending_172() / pagina interna do admin:
+//    pega os 'pending' mais antigos primeiro, publica UM post por grupo
+//    com a FOTO do grupo e o LINK DA PAGINA DO GRUPO NO SITE
+//    (group_url) e baixa a linha com fb_promo_mark_posted_172()
+//    (status 'posted' + post_url), pra nunca postar o mesmo destaque 2x.
+// Fora da fila: grupo adulto 18+ (o Facebook nao aceita), grupo nao
+// aprovado e grupo com link quebrado — esses nao sao prometidos la.
+function fb_promo_table_172(): void {
+    static $done = false; if ($done) return; $done = true;
+    try {
+        $ai = db()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'INT PRIMARY KEY AUTO_INCREMENT' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+        db()->exec("CREATE TABLE IF NOT EXISTS facebook_promo_queue (
+            id $ai, group_id INTEGER NOT NULL DEFAULT 0,
+            highlight_until TEXT DEFAULT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            queued_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            posted_at TEXT DEFAULT NULL, post_url TEXT DEFAULT '')");
+        try { db()->exec("CREATE UNIQUE INDEX idx_fb172_group_until ON facebook_promo_queue(group_id, highlight_until)"); } catch (Throwable $e) {}
+    } catch (Throwable $e) { /* a fila nunca derruba o site */ }
+}
+function fb_promo_eligible_172(array $g): bool {
+    return ($g['status'] ?? '') === 'approved' && is_highlight($g)
+        && empty($g['is_adult']) && (($g['link_status'] ?? '') !== 'broken');
+}
+function fb_promo_enqueue_172(int $groupId): bool {
+    fb_promo_table_172();
+    try {
+        $st = db()->prepare("SELECT * FROM groups_whats WHERE id = ?"); $st->execute([$groupId]);
+        $g = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$g || !fb_promo_eligible_172($g)) return false;
+        $until = (string)$g['highlight_until'];
+        $chk = db()->prepare("SELECT id FROM facebook_promo_queue WHERE group_id = ? AND highlight_until = ? LIMIT 1");
+        $chk->execute([$groupId, $until]);
+        if ($chk->fetchColumn()) return true; // ja esta na fila (ou ja postado) neste vencimento
+        db()->prepare("INSERT INTO facebook_promo_queue (group_id, highlight_until, status, queued_at) VALUES (?,?, 'pending', ?)")
+            ->execute([$groupId, $until, date('Y-m-d H:i:s')]);
+        return true;
+    } catch (Throwable $e) { return false; }
+}
+function fb_promo_sync_172(int $limit = 100): int {
+    fb_promo_table_172(); $n = 0;
+    try {
+        $st = db()->prepare("SELECT id FROM groups_whats WHERE status='approved' AND highlight_until IS NOT NULL AND highlight_until > ? AND (is_adult IS NULL OR is_adult = 0) AND (link_status IS NULL OR link_status != 'broken') ORDER BY highlight_until ASC LIMIT " . (int)$limit);
+        $st->execute([date('Y-m-d H:i:s')]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) { if (fb_promo_enqueue_172((int)$r['id'])) $n++; }
+        db()->prepare("UPDATE facebook_promo_queue SET status='expired' WHERE status='pending' AND (highlight_until IS NULL OR highlight_until <= ?)")->execute([date('Y-m-d H:i:s')]);
+    } catch (Throwable $e) { autonomia_log('fb172_sync_falhou', $e->getMessage()); }
+    return $n;
+}
+function fb_promo_pending_172(int $limit = 50): array {
+    fb_promo_table_172();
+    try {
+        $st = db()->prepare("SELECT q.id AS queue_id, q.group_id, q.highlight_until, q.queued_at, g.name, g.category, g.photo_url, g.description FROM facebook_promo_queue q JOIN groups_whats g ON g.id = q.group_id WHERE q.status='pending' ORDER BY q.queued_at ASC, q.id ASC LIMIT " . (int)$limit);
+        $st->execute(); $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as &$r) { $r['site_url'] = group_url($r); } unset($r);
+        return $rows;
+    } catch (Throwable $e) { return []; }
+}
+function fb_promo_mark_posted_172(int $queueId, string $postUrl = ''): bool {
+    fb_promo_table_172();
+    try {
+        db()->prepare("UPDATE facebook_promo_queue SET status='posted', posted_at = ?, post_url = ? WHERE id = ? AND status='pending'")
+            ->execute([date('Y-m-d H:i:s'), mb_substr($postUrl, 0, 500), $queueId]);
+        return true;
+    } catch (Throwable $e) { return false; }
 }
 
 // Pedido nº 4: cartao DIFERENTE por plano.
