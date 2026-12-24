@@ -215,6 +215,14 @@ function autonomia_run(int $limit = 20): array {
     // 4) Pedido nº 172: fila de divulgacao no Facebook em dia — todo
     //    destaque ativo fora da fila entra, pendente vencido sai.
     try { $res['facebook_fila'] = fb_promo_sync_172(50); } catch (Throwable $e) { autonomia_log('autonomia_fb172_falhou', $e->getMessage()); }
+    // 5b) Pedido nº 222: conferencia do cofre de beneficios pagos a cada
+    // ciclo — restaura destaque/saldo afetado por acidente (com
+    // compensacao) e protege os beneficios novos que surgiram.
+    try {
+        $v222 = benefits222_verify_and_restore('autonomia222');
+        $res['beneficios222_restaurados'] = (int)($v222['restored_highlight'] ?? 0) + (int)($v222['restored_balance'] ?? 0);
+        benefits222_snapshot_all('autonomia222');
+    } catch (Throwable $e) { autonomia_log('autonomia_beneficio222_falhou', $e->getMessage()); $res['beneficios222_restaurados'] = 0; }
     // 5) Saude basica: banco responde e marcador do ciclo fica gravado.
     try {
         db()->query("SELECT 1");
@@ -241,6 +249,179 @@ function autonomia_maybe_trigger(): void {
         try { autonomia_run(5); } catch (Throwable $e) { autonomia_log('trigger_falhou', $e->getMessage()); }
         flock($lock, LOCK_UN); fclose($lock);
     } catch (Throwable $e) { /* autonomia nunca derruba uma pagina */ }
+}
+
+// ---------- Pedido nº 222: SEGURANCA DOS ASSINANTES ----------
+// Regra do dono (2026-12-24): NENHUMA alteracao no site pode cancelar
+// assinatura nem tirar beneficio ja pago. Na pratica:
+// (1) COFRE SEPARADO: os direitos pagos vivem tambem em tabelas proprias
+//     (benefit_highlight_ledger222 / benefit_balance_ledger222), separadas
+//     de groups_whats.highlight_until e de users.affiliate_balance_minutes
+//     — o que uma edicao/migracao/configuracao mexe no site NAO apaga o
+//     cofre, e e o cofre que manda na conferencia.
+//     - destaque: highlight_until protegido por grupo (+ foto/nome/status/
+//       snapshot JSON do grupo, pra poder ressuscitar a linha apagada);
+//     - saldo 'Compartilhe e ganhe': minutos protegidos por usuario.
+// (2) ANTES/DEPOIS: benefits222_guard() e save_plans_config() salvam o
+//     estado de TODOS os beneficios ativos antes da alteracao e conferem
+//     um por um depois (benefits222_verify_and_restore). A Central
+//     Autonoma (autonomia_run/cron) repete a conferencia a cada ciclo.
+// (3) RESTAURO AUTOMATICO: beneficio encurtado/apagado e restaurado pro
+//     valor do cofre SEM o cliente reclamar, com COMPENSACAO do tempo
+//     perdido (janela desde a ultima conferencia, teto 24h) somada ao
+//     novo vencimento do destaque. Tudo registrado em autonomia_log.
+// (4) PLANO/PRECO NOVO SO PRA COMPRA NOVA: plans_config/save_plans_config
+//     so escrevem site_settings (plan_*); pagamento ja feito guarda
+//     amount + plan_hours no checkout (nº 25/109) e activate vale pela
+//     duracao COMPRADA — mudar preco/plano nunca encurta highlight_until
+//     de quem ja pagou, e a conferencia pos-salvamento prova isso.
+// Uso LEGITIMO que baixa o cofre (e nao e acidente): gastar o saldo em
+// affiliate_use_balance (baixa com forceExact apos o uso) e o vencimento
+// NATURAL do destaque (ledger vencido nao e restaurado: quem venceu,
+// venceu — expire_highlights segue valendo).
+function benefits222_ensure_tables(?PDO $pdo = null): void {
+    try {
+        $p = $pdo ?: db();
+        $ai = $p->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'INT PRIMARY KEY AUTO_INCREMENT' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+        $p->exec("CREATE TABLE IF NOT EXISTS benefit_highlight_ledger222 (
+            id $ai, group_id INTEGER NOT NULL DEFAULT 0, user_id INTEGER NOT NULL DEFAULT 0,
+            highlight_until TEXT DEFAULT NULL, group_status TEXT NOT NULL DEFAULT '',
+            group_name TEXT NOT NULL DEFAULT '', group_snapshot TEXT NOT NULL DEFAULT '',
+            last_payment_id INTEGER NOT NULL DEFAULT 0,
+            protected_at TEXT DEFAULT NULL, last_verified_at TEXT DEFAULT NULL,
+            restore_count INTEGER NOT NULL DEFAULT 0, compensated_seconds INTEGER NOT NULL DEFAULT 0)");
+        try { $p->exec("CREATE UNIQUE INDEX idx_bhl222_group ON benefit_highlight_ledger222(group_id)"); } catch (Throwable $e) {}
+        $p->exec("CREATE TABLE IF NOT EXISTS benefit_balance_ledger222 (
+            id $ai, user_id INTEGER NOT NULL DEFAULT 0,
+            balance_minutes INTEGER NOT NULL DEFAULT 0,
+            protected_at TEXT DEFAULT NULL, last_verified_at TEXT DEFAULT NULL,
+            restore_count INTEGER NOT NULL DEFAULT 0)");
+        try { $p->exec("CREATE UNIQUE INDEX idx_bbl222_user ON benefit_balance_ledger222(user_id)"); } catch (Throwable $e) {}
+    } catch (Throwable $e) { /* cofre tenta de novo na proxima carga */ }
+}
+function benefits222_snapshot_highlight(int $groupId, string $source = '', bool $forceExact = false): void {
+    if ($groupId <= 0) return;
+    try {
+        benefits222_ensure_tables();
+        $st = db()->prepare("SELECT * FROM groups_whats WHERE id=?"); $st->execute([$groupId]);
+        $g = $st->fetch(PDO::FETCH_ASSOC); if (!$g) return;
+        $until = !empty($g['highlight_until']) ? (string)$g['highlight_until'] : null;
+        if ($until === null && !$forceExact) return; // sem destaque, nada a proteger
+        $payId = 0;
+        try { $ps = db()->prepare("SELECT id FROM payments WHERE group_id=? AND status='approved' ORDER BY id DESC LIMIT 1"); $ps->execute([$groupId]); $payId = (int)($ps->fetchColumn() ?: 0); } catch (Throwable $e) {}
+        $snap = json_encode(['name'=>(string)($g['name']??''),'category'=>(string)($g['category']??''),'description'=>(string)($g['description']??''),'invite_url'=>(string)($g['invite_url']??''),'photo_url'=>(string)($g['photo_url']??''),'is_adult'=>(int)($g['is_adult']??0),'status'=>(string)($g['status']??''),'user_id'=>(int)($g['user_id']??0)]) ?: '';
+        $now = date('Y-m-d H:i:s');
+        $ex = db()->prepare("SELECT * FROM benefit_highlight_ledger222 WHERE group_id=?"); $ex->execute([$groupId]); $row = $ex->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            db()->prepare("INSERT INTO benefit_highlight_ledger222 (group_id,user_id,highlight_until,group_status,group_name,group_snapshot,last_payment_id,protected_at,last_verified_at) VALUES (?,?,?,?,?,?,?,?,?)")
+                ->execute([$groupId,(int)($g['user_id']??0),$until,(string)($g['status']??''),(string)($g['name']??''),$snap,$payId,$now,$now]);
+        } else {
+            // Monotonico por padrao: o cofre nunca anda pra tras sozinho.
+            $keep = $forceExact ? $until : ((($row['highlight_until'] ?? null) && (!$until || strtotime((string)$row['highlight_until']) > strtotime((string)$until))) ? (string)$row['highlight_until'] : $until);
+            db()->prepare("UPDATE benefit_highlight_ledger222 SET user_id=?, highlight_until=?, group_status=?, group_name=?, group_snapshot=?, last_payment_id=?, last_verified_at=? WHERE group_id=?")
+                ->execute([(int)($g['user_id']??0),$keep,(string)($g['status']??''),(string)($g['name']??''),$snap,$payId,$now,$groupId]);
+        }
+        if ($source !== '') autonomia_log('beneficio222_protegido', 'grupo ' . $groupId . ' ate ' . (string)$until . ' (' . $source . ')');
+    } catch (Throwable $e) { /* protecao nunca derruba o fluxo normal */ }
+}
+function benefits222_snapshot_balance(int $userId, string $source = '', bool $forceExact = false): void {
+    if ($userId <= 0) return;
+    try {
+        benefits222_ensure_tables();
+        $bal = affiliate_balance_minutes($userId);
+        $now = date('Y-m-d H:i:s');
+        $ex = db()->prepare("SELECT * FROM benefit_balance_ledger222 WHERE user_id=?"); $ex->execute([$userId]); $row = $ex->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            db()->prepare("INSERT INTO benefit_balance_ledger222 (user_id,balance_minutes,protected_at,last_verified_at) VALUES (?,?,?,?)")->execute([$userId,$bal,$now,$now]);
+        } else {
+            $keep = $forceExact ? $bal : max((int)$row['balance_minutes'], $bal);
+            db()->prepare("UPDATE benefit_balance_ledger222 SET balance_minutes=?, last_verified_at=? WHERE user_id=?")->execute([$keep,$now,$userId]);
+        }
+    } catch (Throwable $e) { /* idem */ }
+}
+function benefits222_snapshot_all(string $source = 'snapshot_all'): int {
+    $n = 0;
+    try {
+        benefits222_ensure_tables();
+        $rows = db()->query("SELECT id FROM groups_whats WHERE highlight_until IS NOT NULL AND highlight_until > '" . date('Y-m-d H:i:s') . "'")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $r) { benefits222_snapshot_highlight((int)$r['id'], $source); $n++; }
+        $us = db()->query("SELECT id FROM users WHERE COALESCE(affiliate_balance_minutes,0) > 0")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($us as $u) { benefits222_snapshot_balance((int)$u['id'], $source); $n++; }
+    } catch (Throwable $e) { autonomia_log('beneficio222_snapshot_falhou', $e->getMessage()); }
+    return $n;
+}
+function benefits222_verify_and_restore(string $source = 'verify'): array {
+    $res = ['checked' => 0, 'restored_highlight' => 0, 'restored_balance' => 0, 'compensated_seconds' => 0];
+    try {
+        benefits222_ensure_tables();
+        $now = time(); $nowS = date('Y-m-d H:i:s', $now);
+        $led = db()->query("SELECT * FROM benefit_highlight_ledger222 WHERE highlight_until IS NOT NULL")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($led as $row) {
+            $res['checked']++;
+            $ledgerUntil = strtotime((string)$row['highlight_until']); if ($ledgerUntil === false) continue;
+            if ($ledgerUntil <= $now) { // vencimento NATURAL: nao restaura
+                try { db()->prepare("UPDATE benefit_highlight_ledger222 SET last_verified_at=? WHERE id=?")->execute([$nowS,(int)$row['id']]); } catch (Throwable $e) {}
+                continue;
+            }
+            $gid = (int)$row['group_id'];
+            $st = db()->prepare("SELECT * FROM groups_whats WHERE id=?"); $st->execute([$gid]); $g = $st->fetch(PDO::FETCH_ASSOC);
+            $lastCheck = !empty($row['last_verified_at']) ? (strtotime((string)$row['last_verified_at']) ?: $now) : $now;
+            $comp = max(0, min(86400, $now - $lastCheck)); // tempo perdido desde a ultima conferencia, teto 24h
+            if (!$g) {
+                // Grupo apagado por acidente: ressuscita do snapshot do cofre.
+                $snap = json_decode((string)($row['group_snapshot'] ?? ''), true);
+                if (is_array($snap) && !empty($snap['invite_url'])) {
+                    $restored = date('Y-m-d H:i:s', $ledgerUntil + $comp);
+                    try {
+                        db()->prepare("INSERT INTO groups_whats (id,user_id,name,category,description,invite_url,photo_url,is_adult,status,highlight_until,expired_at) VALUES (?,?,?,?,?,?,?,?, 'approved',?,NULL)")
+                            ->execute([$gid,(int)($snap['user_id']??$row['user_id']),(string)($snap['name']??$row['group_name']),(string)($snap['category']??''),(string)($snap['description']??''),(string)$snap['invite_url'],(string)($snap['photo_url']??''),(int)($snap['is_adult']??0),$restored]);
+                        db()->prepare("UPDATE benefit_highlight_ledger222 SET highlight_until=?, restore_count=restore_count+1, compensated_seconds=compensated_seconds+?, last_verified_at=? WHERE id=?")->execute([$restored,$comp,$nowS,(int)$row['id']]);
+                        $res['restored_highlight']++; $res['compensated_seconds'] += $comp;
+                        autonomia_log('beneficio222_restaurado', 'grupo ' . $gid . ' ressuscitado ate ' . $restored . ' comp=' . $comp . 's (' . $source . ')');
+                    } catch (Throwable $e) { autonomia_log('beneficio222_restauro_falhou', 'grupo ' . $gid . ': ' . $e->getMessage()); }
+                }
+                continue;
+            }
+            $curUntil = !empty($g['highlight_until']) ? strtotime((string)$g['highlight_until']) : 0;
+            if ($curUntil >= $ledgerUntil) {
+                if ($curUntil > $ledgerUntil) { try { db()->prepare("UPDATE benefit_highlight_ledger222 SET highlight_until=?, last_verified_at=? WHERE id=?")->execute([date('Y-m-d H:i:s',$curUntil),$nowS,(int)$row['id']]); } catch (Throwable $e) {} }
+                else { try { db()->prepare("UPDATE benefit_highlight_ledger222 SET last_verified_at=? WHERE id=?")->execute([$nowS,(int)$row['id']]); } catch (Throwable $e) {} }
+                continue;
+            }
+            // Encurtado/apagado por acidente: restaura + compensa.
+            $restored = date('Y-m-d H:i:s', $ledgerUntil + $comp);
+            db()->prepare("UPDATE groups_whats SET highlight_until=?, highlight_warned_at=NULL, highlight_expired_notified_at=NULL, expired_at=NULL WHERE id=?")->execute([$restored,$gid]);
+            db()->prepare("UPDATE benefit_highlight_ledger222 SET highlight_until=?, restore_count=restore_count+1, compensated_seconds=compensated_seconds+?, last_verified_at=? WHERE id=?")->execute([$restored,$comp,$nowS,(int)$row['id']]);
+            $res['restored_highlight']++; $res['compensated_seconds'] += $comp;
+            autonomia_log('beneficio222_restaurado', 'grupo ' . $gid . ' destaque restaurado ate ' . $restored . ' comp=' . $comp . 's (' . $source . ')');
+            try { fb_promo_enqueue_172($gid); } catch (Throwable $e) {}
+        }
+        $bals = db()->query("SELECT * FROM benefit_balance_ledger222")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($bals as $row) {
+            $res['checked']++;
+            $uid = (int)$row['user_id']; $want = (int)$row['balance_minutes'];
+            $st = db()->prepare("SELECT affiliate_balance_minutes FROM users WHERE id=?"); $st->execute([$uid]); $cur = $st->fetchColumn();
+            if ($cur === false) continue; // conta apagada: so registra, nao inventa conta
+            $cur = (int)$cur;
+            if ($cur < $want) {
+                db()->prepare("UPDATE users SET affiliate_balance_minutes=? WHERE id=?")->execute([$want,$uid]);
+                db()->prepare("UPDATE benefit_balance_ledger222 SET restore_count=restore_count+1, last_verified_at=? WHERE id=?")->execute([$nowS,(int)$row['id']]);
+                $res['restored_balance']++;
+                autonomia_log('beneficio222_restaurado', 'usuario ' . $uid . ' saldo restaurado pra ' . $want . ' min (' . $source . ')');
+            } else {
+                if ($cur > $want) { try { db()->prepare("UPDATE benefit_balance_ledger222 SET balance_minutes=?, last_verified_at=? WHERE id=?")->execute([$cur,$nowS,(int)$row['id']]); } catch (Throwable $e) {} }
+                else { try { db()->prepare("UPDATE benefit_balance_ledger222 SET last_verified_at=? WHERE id=?")->execute([$nowS,(int)$row['id']]); } catch (Throwable $e) {} }
+            }
+        }
+    } catch (Throwable $e) { autonomia_log('beneficio222_conferencia_falhou', $e->getMessage()); }
+    return $res;
+}
+function benefits222_guard(callable $fn, string $label) {
+    benefits222_snapshot_all('antes:' . $label);
+    $r = $fn();
+    benefits222_verify_and_restore('depois:' . $label);
+    benefits222_snapshot_all('depois:' . $label);
+    return $r;
 }
 
 function db(): PDO {
@@ -311,6 +492,8 @@ function db(): PDO {
         plan_days INTEGER NOT NULL, amount REAL NOT NULL, mp_preference_id TEXT DEFAULT '',
         mp_payment_id TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'pending',
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, paid_at TEXT DEFAULT NULL)");
+    // Pedido nº 222: cofre dos beneficios pagos (tabelas separadas acima).
+    benefits222_ensure_tables($pdo);
     $pdo->exec("CREATE TABLE IF NOT EXISTS analytics (
         day TEXT NOT NULL, kind TEXT NOT NULL, total INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY (day, kind))");
@@ -478,6 +661,9 @@ function db(): PDO {
     // pela regra antiga voltam ao ar (free_expires_at fixo, expired_at limpo).
     // O que se vende agora e o DESTAQUE (highlight_until), nao a permanencia.
     try { $pdo->exec("UPDATE groups_whats SET free_expires_at = '9999-12-31 23:59:59', expired_at = NULL WHERE status = 'approved'"); } catch (Throwable $e) { /* segue */ }
+    // Pedido nº 222: backfill do cofre — todo destaque ativo e todo saldo
+    // existente na primeira carga ja nasce protegido (monotonico).
+    try { benefits222_snapshot_all('backfill_db'); } catch (Throwable $e) { /* tenta na proxima */ }
     dedupe_figurin_infinita_146($pdo); // pedido nº 146: tira o duplicado de Figurinhas do ar
     return $pdo;
 }
@@ -1835,6 +2021,11 @@ function plans_config(): array {
     return $cache;
 }
 function save_plans_config(array $cfg): void {
+    // Pedido nº 222: ANTES de mexer em plano/preco, salva o cofre de todos
+    // os beneficios ativos; DEPOIS, confere um por um e restaura se algo
+    // tiver sido afetado. So site_settings plan_* muda aqui: preco novo
+    // vale pra compra nova, nunca encurta quem ja pagou.
+    benefits222_snapshot_all('antes:save_plans_config222');
     foreach (['plan1', 'plan2', 'plan3'] as $k) {
         setting_set("plan_{$k}_days", (string)max(2, (int)$cfg[$k]['days']));
         setting_set("plan_{$k}_price", number_format((float)$cfg[$k]['price'], 2, '.', ''));
@@ -1843,6 +2034,7 @@ function save_plans_config(array $cfg): void {
     setting_set("plan_express_hours", (string)max(1, (int)$cfg['express']['hours']));
     setting_set("plan_express_price", number_format((float)$cfg['express']['price'], 2, '.', ''));
     setting_set("plan_express_active", !empty($cfg['express']['active']) ? '1' : '0');
+    benefits222_verify_and_restore('depois:save_plans_config222'); // nº 222: conferencia pos-alteracao de planos
 }
 // ---------- Pedido nº 125: AFILIADOS 'Compartilhe e ganhe' ----------
 // Premio CONFIGURAVEL pelo dono no admin (site_settings affiliate_reward_minutes,
@@ -1893,6 +2085,8 @@ function affiliate_on_first_group(int $referredId, int $groupId): void {
         if($reward>0){ db()->prepare("UPDATE users SET affiliate_balance_minutes=COALESCE(affiliate_balance_minutes,0)+? WHERE id=?")->execute([$reward,$referrerId]);
             try{ db()->prepare("INSERT INTO notifications (user_id,group_id,type,source,title,body) VALUES (?,?, 'affiliate_reward','sistema',?,?)")->execute([$referrerId,$groupId,'Você ganhou '.affiliate_fmt_minutes($reward).' de destaque!','Um convidado seu publicou o primeiro grupo e você ganhou '.affiliate_fmt_minutes($reward).' de saldo no Compartilhe e ganhe. Use quando quiser no seu painel.']); }catch(Throwable $e){}
         }
+        benefits222_snapshot_balance($referrerId, 'affiliate_reward222'); // nº 222: premio novo ja nasce no cofre
+        benefits222_snapshot_highlight($groupId, 'affiliate_bonus222');
     }catch(Throwable $e){}
 }
 function affiliate_use_balance(int $uid, int $groupId, int $minutes): bool {
@@ -1902,7 +2096,13 @@ function affiliate_use_balance(int $uid, int $groupId, int $minutes): bool {
     if(is_highlight($g)){ $until=date('Y-m-d H:i:s',strtotime($g['highlight_until'])+$secs); db()->prepare("UPDATE groups_whats SET highlight_until=?, expired_at=NULL WHERE id=?")->execute([$until,$groupId]); }
     elseif(!empty($g['highlight_until']) && strtotime($g['highlight_until'])<=time()){ $until=date('Y-m-d H:i:s',time()+$secs); db()->prepare("UPDATE groups_whats SET highlight_until=?, highlight_warned_at=NULL, highlight_expired_notified_at=NULL, expired_at=NULL WHERE id=?")->execute([$until,$groupId]); }
     else { $until=date('Y-m-d H:i:s',time()+$secs); db()->prepare("UPDATE groups_whats SET highlight_until=?, expired_at=NULL WHERE id=?")->execute([$until,$groupId]); } // nº 201: saldo vira DESTAQUE a partir de agora
-    db()->prepare("UPDATE users SET affiliate_balance_minutes=affiliate_balance_minutes-? WHERE id=?")->execute([$minutes,$uid]); return true;
+    db()->prepare("UPDATE users SET affiliate_balance_minutes=affiliate_balance_minutes-? WHERE id=?")->execute([$minutes,$uid]);
+    // Pedido nº 222: uso LEGITIMO do saldo — o cofre acompanha a baixa
+    // (forceExact) e o novo destaque entra protegido; sem isto a
+    // conferencia confundiria gasto voluntario com perda por acidente.
+    benefits222_snapshot_balance($uid, 'affiliate_use_balance222', true);
+    benefits222_snapshot_highlight($groupId, 'affiliate_use_balance222');
+    return true;
 }
 // ---------- Pedido nº 32: carrossel de BANNERS na inicial + gestao no admin ----------
 // Banners do PROPRIO dono (avisos e anuncios dele): retangulares, largos e
@@ -2440,6 +2640,10 @@ function expire_highlights(): void {
     // abaixo); o grupo segue no ar como normal — nada de marcar expired_at.
     db()->prepare("UPDATE groups_whats SET highlight_until = NULL WHERE highlight_until IS NOT NULL AND highlight_until < ?")
         ->execute([date('Y-m-d H:i:s')]);
+    // Pedido nº 222: depois de vencer o que venceu NATURALMENTE, confere
+    // o cofre — destaque ainda vigente que tiver sumido/encurtado por
+    // acidente e restaurado aqui; vencido de verdade nao volta.
+    try { benefits222_verify_and_restore('expire_highlights222'); } catch (Throwable $e) {}
 }
 
 // ---------- Pedido nº 10: mesmo grupo so divulga de graca a cada 7 dias ----------
@@ -3200,6 +3404,7 @@ function activate_paid_period(int $groupId, int $days, ?int $hours = null): void
         $base = (!empty($g['highlight_until']) && strtotime($g['highlight_until']) > time()) ? strtotime($g['highlight_until']) : time();
         $until = date('Y-m-d H:i:s', $base + $secs);
         db()->prepare("UPDATE groups_whats SET highlight_until = ?, highlight_warned_at = NULL, highlight_expired_notified_at = NULL, expired_at = NULL WHERE id = ?")->execute([$until, $groupId]);
+        benefits222_snapshot_highlight($groupId, 'activate_paid_period_express222');
         fb_promo_enqueue_172($groupId);
         return;
     }
@@ -3210,6 +3415,7 @@ function activate_paid_period(int $groupId, int $days, ?int $hours = null): void
     // Pedido nº 7: pagamento novo rearma os avisos de prazo acabando/vencido.
     // Pedido nº 11: upgrade pago reativa o grupo expirado (expired_at limpa).
     db()->prepare("UPDATE groups_whats SET highlight_until = ?, highlight_warned_at = NULL, highlight_expired_notified_at = NULL, expired_at = NULL WHERE id = ?")->execute([$until, $groupId]);
+    benefits222_snapshot_highlight($groupId, 'activate_paid_period222'); // nº 222: pagamento ativado ja nasce no cofre
     fb_promo_enqueue_172($groupId); // pedido nº 172: destaque ativado entra na fila de divulgacao da pagina Ache Grupos no Facebook
 }
 
