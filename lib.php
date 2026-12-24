@@ -139,6 +139,107 @@ function make_daily_backup(): string {
     } catch (Throwable $e) { return 'falhou'; }
 }
 
+// ---------- Pedido nº 154: CENTRAL AUTONOMA ----------
+// Regra do dono (2026-12-24): a Central resolve SOZINHA tudo que conseguir,
+// sem supervisao dele. Na pratica, neste site:
+// 1) Diagnostica: pagamentos travados em 'pending', destaques vencidos,
+//    links sem revalidar e saude do banco a cada ciclo.
+// 2) Corrige e tenta de novo mudando a abordagem: pagamento travado e
+//    RESSINCRONIZADO na API oficial (payment_sync_status) — se o webhook
+//    falhou, a consulta direta destrava; etapa que falha e repetida 1x e,
+//    se falhar de novo, NAO trava as outras etapas (o cron segue).
+// 3) Registra internamente tudo em autonomia_log (o que achou, o que fez,
+//    o que falhou) e no marcador data/autonomia-last.json.
+// 4) SO chama o dono no que SO ele resolve — nunca executa sozinha:
+//    captcha/login, gastar dinheiro, trocar dominio, apagar algo e
+//    decisao de gosto/negocio. Esses casos sao apenas REGISTRADOS como
+//    'escalar_dono' por autonomia_human_only(); nenhuma acao destrutiva,
+//    financeira ou de dominio existe nestas funcoes.
+function autonomia_log(string $event, string $detail = ''): void {
+    try {
+        $isMy = db()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+        $pk = $isMy ? 'id INTEGER PRIMARY KEY AUTO_INCREMENT' : 'id INTEGER PRIMARY KEY AUTOINCREMENT';
+        db()->exec("CREATE TABLE IF NOT EXISTS autonomia_log (
+            $pk, event TEXT NOT NULL DEFAULT '',
+            detail TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+        db()->prepare("INSERT INTO autonomia_log (event, detail, created_at) VALUES (?,?,?)")
+            ->execute([$event, mb_substr($detail, 0, 900), date('Y-m-d H:i:s')]);
+    } catch (Throwable $e) { /* o registro nunca derruba o site */ }
+}
+function autonomia_human_only(string $reason): void {
+    // Apenas registra a necessidade; quem resolve e o dono, no chat.
+    autonomia_log('escalar_dono', $reason);
+}
+function autonomia_retry(callable $fn, string $label): array {
+    // Tenta, e se falhar tenta de novo UMA vez; devolve [ok, resultado, erro].
+    // Quem chama segue pras proximas etapas mesmo se esta falhar: uma etapa
+    // quebrada nunca mais para a fila inteira (era a causa de pedido travado).
+    try { return [true, $fn(), '']; }
+    catch (Throwable $e1) {
+        autonomia_log('etapa_falhou_tentativa1', $label . ': ' . $e1->getMessage());
+        try { return [true, $fn(), '']; }
+        catch (Throwable $e2) {
+            autonomia_log('etapa_falhou', $label . ': ' . $e2->getMessage());
+            return [false, null, $e2->getMessage()];
+        }
+    }
+}
+function autonomia_run(int $limit = 20): array {
+    $res = ['pagamentos_checados' => 0, 'pagamentos_corrigidos' => 0, 'revalidacao' => 0];
+    // 1) Pagamentos travados: pending ha mais de 15 min e menos de 7 dias.
+    //    Webhook que se perdeu nao deixa destaque pago sem ativar: a
+    //    ressincronizacao consulta a API e confirma/cancela de verdade.
+    try {
+        $st = db()->prepare("SELECT id, status FROM payments WHERE status = 'pending' AND created_at <= ? AND created_at >= ? ORDER BY id ASC LIMIT " . (int)$limit);
+        $st->execute([date('Y-m-d H:i:s', time() - 900), date('Y-m-d H:i:s', time() - 7 * 86400)]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $pay) {
+            $res['pagamentos_checados']++;
+            [$ok, $newStatus] = autonomia_retry(fn() => payment_sync_status((int)$pay['id']), 'payment_sync_status#' . (int)$pay['id']);
+            if ($ok && is_string($newStatus) && $newStatus !== 'pending') {
+                $res['pagamentos_corrigidos']++;
+                autonomia_log('pagamento_destravado', 'payment ' . (int)$pay['id'] . ' pending -> ' . $newStatus);
+            }
+        }
+    } catch (Throwable $e) { autonomia_log('autonomia_pagamentos_falhou', $e->getMessage()); }
+    // 2) Destaques vencidos fora do ar (idempotente, seguro repetir).
+    autonomia_retry(fn() => expire_highlights(), 'expire_highlights');
+    // 3) Fila de revalidacao de links parada: se ha grupo aprovado sem
+    //    checagem ha mais de 24h, roda a revalidacao normal do site.
+    try {
+        $n = (int)(db()->query("SELECT COUNT(*) FROM groups_whats WHERE status = 'approved' AND (link_checked_at IS NULL OR link_checked_at < '" . date('Y-m-d H:i:s', time() - 86400) . "')")->fetchColumn() ?: 0);
+        if ($n > 0) {
+            [$ok, $done] = autonomia_retry(fn() => revalidate_due_links(min($limit, 50)), 'revalidate_due_links');
+            if ($ok && is_int($done)) $res['revalidacao'] = $done;
+        }
+    } catch (Throwable $e) { autonomia_log('autonomia_revalidacao_falhou', $e->getMessage()); }
+    // 4) Saude basica: banco responde e marcador do ciclo fica gravado.
+    try {
+        db()->query("SELECT 1");
+        $dir = __DIR__ . '/data';
+        if (!is_dir($dir)) mkdir($dir, 0775, true);
+        @file_put_contents($dir . '/autonomia-last.json', json_encode(['at' => date('c'), 'result' => $res]));
+    } catch (Throwable $e) { autonomia_log('autonomia_saude_falhou', $e->getMessage()); }
+    autonomia_log('ciclo', json_encode($res) ?: '');
+    return $res;
+}
+function autonomia_maybe_trigger(): void {
+    // Gatilho leve nas visitas (mesmo padrao de expire_highlights no index):
+    // se o cron da hospedagem parar, o site se recupera sozinho. No maximo
+    // 1 ciclo a cada 30 min, lote pequeno, trava nao-bloqueante e marcador
+    // gravado ANTES de rodar (sem enxurrada). Nunca lanca erro pra pagina.
+    try {
+        $dir = __DIR__ . '/data';
+        if (!is_dir($dir)) mkdir($dir, 0775, true);
+        $marker = $dir . '/autonomia-trigger.txt';
+        if (file_exists($marker) && (time() - (int)@filemtime($marker)) < 1800) return;
+        $lock = @fopen($dir . '/autonomia-trigger.lock', 'c');
+        if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) { if ($lock) fclose($lock); return; }
+        @touch($marker);
+        try { autonomia_run(5); } catch (Throwable $e) { autonomia_log('trigger_falhou', $e->getMessage()); }
+        flock($lock, LOCK_UN); fclose($lock);
+    } catch (Throwable $e) { /* autonomia nunca derruba uma pagina */ }
+}
+
 function db(): PDO {
     static $pdo = null;
     if ($pdo !== null) return $pdo;
