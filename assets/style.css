@@ -692,3 +692,22 @@ img[width][height]{height:auto}
 .ori-slide211 a.ori-sel211 .cat-icon{background:#25D366;border-color:#1eb85c;box-shadow:0 4px 12px rgba(37,211,102,.45)}
 .ori-slide211 a.ori-sel211 .ic-cat{color:#fff}
 .ori-slide211 a.ori-sel211>span:last-child{color:#0a7a42;font-weight:800}
+
+/* Pedido nº 219 (2026-12-24): fotos de grupo ACHATADAS no Ranking — umas
+   redondinhas e outras em oval. Causa: a regra do nº 68
+   img[width][height]{height:auto} vence as alturas do Ranking (e de
+   outras bolinhas com width/height no HTML) e, sem aspect-ratio nessas
+   fotos, o navegador usa a proporcao ORIGINAL da foto: foto quadrada
+   fica redonda, foto retangular vira oval achatada/esticada.
+   Correcao: TODA foto de grupo em bolinha vira circulo perfeito, do
+   mesmo tamanho, com recorte centralizado que PREENCHE o circulo
+   (object-fit:cover + object-position:center + aspect-ratio:1/1),
+   sem distorcer. Vale pro Ranking (lista e podio) e pro mesmo padrao
+   de bolinha nas outras listas e cartoes do site. Os !important sao
+   pra vencer a regra height:auto do nº 68 nessas fotos. */
+.rk186-pod img,.rk186-row img,.pcard-photo img,.home-premium .pcard-photo img,.avatar,.card-round-img,.detail-photo-lg,.pl124-recent-img,.ag138-ph,.chk94-toast img,.home213-toast img{aspect-ratio:1/1!important;object-fit:cover!important;object-position:center center!important;border-radius:50%!important}
+.rk186-pod>a,.rk186-row>a{flex:none;line-height:0}
+.rk186-pod img{width:64px!important;height:64px!important;flex:none}
+.rk186-pod-1 img{width:82px!important;height:82px!important}
+.rk186-row img{width:54px!important;height:54px!important;flex:none!important}
+@media(max-width:380px){.rk186-pod img{width:54px!important;height:54px!important}.rk186-pod-1 img{width:68px!important;height:68px!important}}
