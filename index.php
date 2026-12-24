@@ -293,6 +293,7 @@ if ($p === 'home') {
         // (mais grupos diferentes por pagina). EXCECAO do pedido: a secao
         // Premium (antiga Destaques) segue FIXA no topo, so com pagos.
         $destaques115 = fetch_groups("is_adult=0 AND highlight_until IS NOT NULL AND highlight_until > '$now'", [], 'highlight_until DESC', 12);
+        $destaques115 = array_values(array_filter($destaques115, fn($g) => !is_test_group169($g)));
         // Pedido nº 143: Em Alta e Recentes buscam SO grupos SEM destaque
         // ativo ($freeOnly143) e ordenam sem paid_first_order — pago nao
         // entra nessas secoes nem como prioridade.
@@ -336,11 +337,17 @@ if ($p === 'home') {
         // (1+2) A antiga secao "Destaques" vira PREMIUM, so de pagos, em
         // CARROSSEL: um grupo por slide, a pessoa desliza pro lado.
         $premium133 = function (array $rows): string {
-            if (!$rows) return '';
-            $slides = ''; $dots = ''; $n = count($rows);
-            foreach ($rows as $i => $g) {
+            $rows = array_values(array_filter($rows, fn($g) => !is_test_group169($g)));
+            $slides = ''; $dots = ''; 
+            foreach ($rows as $g) {
                 $slides .= '<div class="premium-slide">' . premium_card($g) . '</div>';
-                if ($n > 1) $dots .= '<button type="button" class="premium-dot' . ($i === 0 ? ' on' : '') . '" data-i="' . $i . '" aria-label="Grupo Premium ' . ($i + 1) . '"></button>';
+            }
+    if (count($rows) < 3) {
+        $slides .= '<div class="premium-slide">' . premium_house_card169() . '</div>';
+    }
+    $n = substr_count($slides, 'premium-slide');
+    for ($i = 0; $i < $n; $i++) {
+        if ($n > 1) $dots .= '<button type="button" class="premium-dot' . ($i === 0 ? ' on' : '') . '" data-i="' . $i . '" aria-label="Grupo Premium ' . ($i + 1) . '"></button>';
             }
             // Pedido nº 133: cabecalho da secao igual ao mockup v4 —
             // coroa dourada, "Premium", "Grupos pagos selecionados".
