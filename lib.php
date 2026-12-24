@@ -478,6 +478,11 @@ function normalize_invite_url(string $raw): string { $s = trim($raw); if ($s ===
         'link_status' => $probe['verdict'] === 'ok' ? 'ok' : 'unknown'];
 }
 
+// Pedido nº 140: esta funcao NUNCA e chamada direto a partir de um
+// voto/denuncia de visitante — antes dela o site TESTA o link
+// (report_broken_link_test_first) e ela so dispara com o link provado
+// quebrado. Chamadas diretas restantes sao da revalidacao (que ja e o
+// proprio teste) e deste fluxo pos-teste.
 // Pedido nº 3: NOTIFICA o anunciante na hora em que o link quebra —
 // aviso persistente dentro do painel (tabela notifications) + e-mail pro
 // cadastro dele, pedindo um link de convite novo no WhatsApp e a atualizacao
@@ -542,7 +547,10 @@ function user_notifications(int $userId, int $limit = 20): array {
 // Pedido nº 2: revalida UM grupo agora e grava o resultado.
 // Transicao pra quebrado zera os votos "ok", marca desde quando caiu e
 // notifica o anunciante (pedido nº 3: painel + e-mail, uma vez por queda).
-function revalidate_group_link(array $g, bool $notifyOwner = true): string {
+// Pedido nº 140: $notifySource diz quem originou a checagem ('visitante'
+// quando veio de voto/denuncia de link quebrado, 'revalidacao' no resto);
+// a notificacao so sai no veredito 'broken' comprovado pela sonda.
+function revalidate_group_link(array $g, bool $notifyOwner = true, string $notifySource = 'revalidacao'): string {
     $probe = probe_invite(trim($g['invite_url']));
     $verdict = $probe['verdict'];
     $now = date('Y-m-d H:i:s');
@@ -554,13 +562,33 @@ function revalidate_group_link(array $g, bool $notifyOwner = true): string {
     if ($verdict === 'broken') {
         db()->prepare("UPDATE groups_whats SET link_status='broken', link_checked_at=?, link_down_since=COALESCE(link_down_since,?), link_reports_ok=0 WHERE id=?")
             ->execute([$now, $now, (int)$g['id']]);
-        if ($notifyOwner) notify_owner_link_broken($g, 'revalidacao');
+        if ($notifyOwner) notify_owner_link_broken($g, $notifySource === 'visitante' ? 'visitante' : 'revalidacao');
         return 'broken';
     }
     db()->prepare("UPDATE groups_whats SET link_status='ok', link_checked_at=?, link_down_since=NULL, link_reports_broken=0 WHERE id=?")
         ->execute([$now, (int)$g['id']]);
     resolve_link_notifications((int)$g['id']); // pedido nº 3: selo voltou, baixa a notificacao sozinha
     return 'ok';
+}
+
+// Pedido nº 140 (complemento dos nºs 138/139, exigencia do dono em
+// 2026-12-23 21:57): visitante avisou que o link NAO esta funcionando
+// (voto "o link nao funcionou" ou denuncia de link quebrado) — ANTES de
+// qualquer aviso ao dono, o proprio site TESTA o link denunciado: entra
+// no convite e confere se ele abre/resolve como convite valido do
+// WhatsApp (probe_invite + classify_invite_html, a mesma sonda do nº 2).
+//  - Veredito 'ok' (link ABRINDO normalmente): NAO notifica o dono —
+//    a denuncia/voto fica so registrada por dentro (link_reports /
+//    reports), pra nao incomodar o cliente com aviso falso; o selo
+//    segue/volta pra "Link funcionando".
+//  - Veredito 'broken' (link REALMENTE nao abre: revogado, expirado,
+//    grupo lotado ou inexistente): so ai dispara a notificacao pro dono
+//    (sininho + e-mail), que traz o botao CORRIGIR LINK do nº 139.
+//  - Veredito 'unknown' (nao deu pra concluir: rede/bloqueio): sem prova
+//    nao notifica nem marca quebrado — a denuncia fica so registrada.
+// Retorna o veredito do teste ('ok' | 'broken' | 'unknown').
+function report_broken_link_test_first(array $g, string $source = 'visitante'): string {
+    return revalidate_group_link($g, true, $source);
 }
 
 // Pedido nº 2 + nº 4: revalidacao periodica automatica com PRIORIDADE pra quem paga.

@@ -450,18 +450,17 @@ if ($p === 'link-voto' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             db()->prepare("UPDATE groups_whats SET $col = $col + 1 WHERE id=?")->execute([$gid]);
             $g[$col] = (int)($g[$col] ?? 0) + 1;
             if ($vote === 'broken') {
-                // Pedido nº 3: visitante marcou "o link nao funcionou" => o
-                // anunciante e notificado NA HORA (aviso no painel + e-mail).
-                notify_owner_link_broken($g, 'visitante');
-                // Aviso da comunidade dispara revalidacao imediata; com 3+ avisos
-                // distintos e sem prova contraria, o selo cai na hora.
-                $verdict = revalidate_group_link($g, true);
-                if ($verdict === 'unknown' && (int)$g['link_reports_broken'] >= 3) {
-                    $now = date('Y-m-d H:i:s');
-                    db()->prepare("UPDATE groups_whats SET link_status='broken', link_checked_at=?, link_down_since=COALESCE(link_down_since,?), link_reports_ok=0 WHERE id=?")
-                        ->execute([$now, $now, $gid]);
-                    notify_owner_link_broken($g, 'visitante'); // ja avisado acima: a deduplicacao nao repete o e-mail
-                }
+                // Pedido nº 140 (complemento dos nºs 138/139): visitante
+                // marcou "o link nao funcionou" — ANTES de qualquer aviso
+                // o site TESTA o link denunciado. Se ele estiver ABRINDO
+                // normalmente, o dono NAO e avisado (o voto acima fica so
+                // registrado por dentro, em link_reports). So com o link
+                // REALMENTE quebrado (veredito 'broken' da sonda) e que a
+                // notificacao dispara, com o botao CORRIGIR LINK (nº 139).
+                // Sem prova ('unknown') nao avisa nem marca quebrado —
+                // nem com 3+ votos: a regra antiga que derrubava o selo
+                // por quantidade de votos foi removida pelo nº 140.
+                report_broken_link_test_first($g, 'visitante');
             } else {
                 // Voto "funcionando": revalida; se estava quebrado e a pagina responde
                 // ativa de novo, o selo volta sozinho.
@@ -554,21 +553,27 @@ if ($p === 'denunciar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         db()->prepare("INSERT INTO reports (group_id, reason) VALUES (?, ?)")->execute([$gid, $reason]);
     }
     // Pedido nº 138: denuncia dizendo que o LINK nao esta funcionando
-    // tambem avisa o DONO do grupo NA HORA, sozinha — notificacao no
-    // sininho do painel dele (+ e-mail), igual ao voto "o link nao
-    // funcionou" (nº 3), pra ele corrigir sem o dono do site fazer nada.
-    // A deduplicacao da notify_owner_link_broken evita aviso repetido
-    // enquanto o problema estiver aberto. Nao avisa se a denuncia
-    // causou remocao imediata (grupo ja saiu do ar).
+    // tambem avisa o DONO do grupo sozinha — notificacao no sininho do
+    // painel dele (+ e-mail), igual ao voto "o link nao funcionou"
+    // (nº 3), pra ele corrigir sem o dono do site fazer nada.
+    // Pedido nº 140 (complemento, 2026-12-23 21:57): ANTES de qualquer
+    // aviso, o site TESTA o link denunciado (entra no convite e confere
+    // se abre como convite valido do WhatsApp). Link ABRINDO normalmente
+    // => dono NAO e avisado; a denuncia fica so registrada por dentro
+    // (tabela reports + contador abaixo). So link REALMENTE quebrado
+    // dispara a notificacao, com o botao CORRIGIR LINK do nº 139.
+    // A deduplicacao da notificacao evita aviso repetido enquanto o
+    // problema estiver aberto. Nao testa nem avisa se a denuncia causou
+    // remocao imediata (grupo ja saiu do ar).
     if ($gRep && !$removed) {
         $rl138 = mb_strtolower($reason);
         $linkBroken138 = (str_contains($rl138, 'link') || str_contains($rl138, 'convite'))
             && (str_contains($rl138, 'funcion') || str_contains($rl138, 'quebr') || str_contains($rl138, 'expir') || str_contains($rl138, 'invalid') || str_contains($rl138, 'inválid') || str_contains($rl138, 'nao abre') || str_contains($rl138, 'não abre') || str_contains($rl138, 'fora do ar'));
         if ($linkBroken138) {
             try {
+                report_broken_link_test_first($gRep, 'visitante'); // nº 140: testa primeiro; notifica so se provado quebrado
                 db()->prepare("UPDATE groups_whats SET link_reports_broken = COALESCE(link_reports_broken,0) + 1 WHERE id=?")->execute([$gid]);
-                notify_owner_link_broken($gRep, 'visitante');
-            } catch (Throwable $e) { /* aviso ao dono nunca derruba a denuncia */ }
+            } catch (Throwable $e) { /* teste/aviso ao dono nunca derruba a denuncia */ }
         }
     }
     layout('Denúncia enviada', '<section class="box"><p>Denúncia registrada.' . ($removed ? ' A suspeita envolvendo menor de idade causou a <strong>remoção imediata</strong> do grupo e o banimento de quem o cadastrou.' : '') . ' Obrigado.</p><p><a href="?p=home">Voltar</a></p></section>', ['robots'=>'noindex,follow']); exit;
