@@ -954,7 +954,7 @@ if ($p === 'cadastrar-grupo') {
                     // Pedido nº 125: primeiro grupo do convidado = premio pro afiliado + bonus +6h neste grupo.
                     affiliate_on_first_group((int)$u['id'], $newGroupId);
                     notify_email($u['email'], 'Seu grupo já está no ar no AcheGrupo',
-                        "Olá, {$u['name']}!\n\nSeu grupo \"{$g['name']}\" já está no ar no AcheGrupo, grátis por 1 dia (24 horas, até " . date('d/m/Y H:i', time() + 86400) . "). Depois ele sai do ar sozinho. " . plan_benefits_text() . "Pra manter por mais dias, pague um plano de destaque no seu painel (" . expiry_plans_text() . ").\nVeja em " . (cfg()['site_url'] ?? 'https://whatsapp.achelinks.com.br') . "\n");
+                        "Olá, {$u['name']}!\n\nSeu grupo \"{$g['name']}\" já está no ar no AcheGrupo, grátis por 1 dia (24 horas, até " . date('d/m/Y H:i', time() + 86400) . "). Depois ele sai do ar sozinho. " . plan_benefits_text() . "Pra manter por mais dias, pague um plano de destaque no seu painel (" . expiry_plans_text() . ").\nVeja em " . (cfg()['site_url'] ?? 'https://gruposwhatsapp.achelinks.com.br') . "\n");
                     unset($_SESSION['reg']);
                     // Pedido nº 102 (completa o nº 26): fim do cadastro numa
                     // TELA PROPRIA de conclusao — antes a oferta caia
