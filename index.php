@@ -953,6 +953,8 @@ if ($p === 'cadastrar-grupo') {
                 if ($status === 'approved') {
                     // Pedido nº 10: registra o uso do dia gratis com a data de hoje (carencia de 7 dias pro mesmo grupo).
                     register_free_use($g, (int)$u['id'], (string)$u['email'], $newGroupId);
+                    // Pedido nº 157: se o link era de um anuncio GARIMPADO, o anuncio do dono SUBSTITUI o garimpado agora (sai o garimpado, fica so o dele).
+                    try { replace_garimpado_by_owner_157((string)$g['invite_url'], $newGroupId); } catch (Throwable $e157) { /* substituicao nunca derruba o cadastro aprovado */ }
                     // Pedido nº 125: primeiro grupo do convidado = premio pro afiliado + bonus +6h neste grupo.
                     affiliate_on_first_group((int)$u['id'], $newGroupId);
                     notify_email($u['email'], 'Seu grupo já está no ar no AcheGrupo',

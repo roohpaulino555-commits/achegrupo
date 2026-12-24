@@ -2230,7 +2230,7 @@ function is_free_reuse_reason(string $text): bool {
 // ['used_ts'=>..., 'group_id'=>...] do uso MAIS RECENTE ainda em carencia,
 // ou null se nao ha uso recente (nunca usou, ou ja passaram 7 dias).
 // $excludeGroupId: ignora o proprio grupo (atualizacao de link pelo painel).
-function find_free_reuse(array $g, int $excludeGroupId = 0): ?array {
+function find_free_reuse(array $g, int $excludeGroupId = 0, array $excludeGroupIds157 = []): ?array {
     $code = invite_code((string)($g['invite_url'] ?? ''));
     $nameNorm = normalize_group_name((string)($g['name'] ?? ''));
     $uid = (int)($g['user_id'] ?? 0);
@@ -2254,6 +2254,8 @@ function find_free_reuse(array $g, int $excludeGroupId = 0): ?array {
     $best = null;
     foreach ($candidates as $r) {
         if ($excludeGroupId > 0 && (int)($r['group_id'] ?? 0) === $excludeGroupId) continue;
+        // Pedido nº 157: ids excluidos (anuncio GARIMPADO que o dono vai substituir) nao contam como uso do gratis.
+        if ($excludeGroupIds157 && in_array((int)($r['group_id'] ?? 0), array_map('intval', $excludeGroupIds157), true)) continue;
         $match = false;
         if ($code !== '' && ($r['invite_code'] ?? '') === $code) $match = true;
         elseif ($nameNorm !== '' && ($r['name_norm'] ?? '') === $nameNorm) {
@@ -2303,6 +2305,69 @@ function register_free_use(array $g, int $userId, string $ownerEmail, int $group
     } catch (Throwable $e) {
         try { db()->prepare("UPDATE free_trial_registry SET group_id=?, user_id=?, owner_email=?, name_norm=?, photo_url=?, used_at=? WHERE invite_code=?")->execute([$groupId, $userId, mb_strtolower(trim($ownerEmail)), normalize_group_name((string)($g['name'] ?? '')), trim((string)($g['photo_url'] ?? '')), $usedAt, $code]); } catch (Throwable $e2) {}
     }
+}
+
+// ---------- Pedido nº 157: dono de grupo GARIMPADO substitui o anuncio ----------
+// Regra do dono (2026-12-24): garimpado e conteudo/investimento do site, mas
+// se o DONO daquele grupo vier anunciar o MESMO link, o garimpado nao pode
+// barrar o cadastro dele como duplicado nem como uso do dia gratis. O dono
+// cadastra normal (gratis ou plano, escolha dele) e o anuncio DELE substitui
+// o garimpado: o garimpado e apagado e nunca existem dois anuncios do mesmo
+// grupo. Vale SO com o mesmo link (mesmo codigo de convite) de um anuncio
+// source='garimpado'; duplicidade com anuncio de outro dono segue barrada.
+function garimpado_matches_157(string $inviteUrl): array {
+    $code = invite_code($inviteUrl);
+    $norm = normalize_invite_url($inviteUrl);
+    if ($code === '' && $norm === '') return [];
+    $out = [];
+    try {
+        $rows = db()->query("SELECT * FROM groups_whats WHERE source = 'garimpado' AND status != 'blocked'")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $r) {
+            $rc = invite_code((string)($r['invite_url'] ?? ''));
+            if (($code !== '' && $rc !== '' && $rc === $code) || ($norm !== '' && normalize_invite_url((string)($r['invite_url'] ?? '')) === $norm) || trim((string)($r['invite_url'] ?? '')) === trim($inviteUrl)) $out[] = $r;
+        }
+    } catch (Throwable $e) { /* sem banco/tabela: nao barra */ }
+    return $out;
+}
+function garimpado_ids_157(string $inviteUrl): array {
+    return array_map(fn($r) => (int)$r['id'], garimpado_matches_157($inviteUrl));
+}
+// Codigos ja substituidos pelo dono: guardados pra um seed futuro nao
+// remarcar o anuncio do dono como garimpado nem ressuscitar o garimpado.
+function owner_replaced_codes_157(): array {
+    $v = trim((string)(setting_get('owner_replaced_garimpado_codes_157') ?? ''));
+    if ($v === '') return [];
+    $d = json_decode($v, true);
+    return is_array($d) ? array_values(array_filter(array_map('strval', $d))) : [];
+}
+function is_owner_replaced_code_157(string $inviteUrl): bool {
+    $code = invite_code($inviteUrl);
+    return $code !== '' && in_array($code, owner_replaced_codes_157(), true);
+}
+// Apaga o(s) garimpado(s) do mesmo link depois que o anuncio do dono entrou
+// (chamado no cadastro, so quando o novo grupo foi APROVADO). Limpa junto
+// notificacoes/estatisticas/votos/denuncias daquele garimpado e o registro
+// do gratis que apontava pra ele; pagamentos NAO sao apagados (registro
+// financeiro, mesmo criterio da exclusao pelo painel). Retorna quantos sairam.
+function replace_garimpado_by_owner_157(string $inviteUrl, int $newGroupId): int {
+    $removed = 0;
+    foreach (garimpado_matches_157($inviteUrl) as $old) {
+        $oid = (int)($old['id'] ?? 0);
+        if ($oid <= 0 || $oid === $newGroupId) continue;
+        foreach (['notifications', 'group_daily_stats', 'link_reports', 'reports'] as $t) {
+            try { db()->prepare("DELETE FROM $t WHERE group_id=?")->execute([$oid]); } catch (Throwable $e) { /* tabela opcional */ }
+        }
+        try { db()->prepare("DELETE FROM free_trial_registry WHERE group_id=?")->execute([$oid]); } catch (Throwable $e) { /* registro opcional */ }
+        try { db()->prepare("DELETE FROM groups_whats WHERE id=? AND source='garimpado'")->execute([$oid]); $removed++; } catch (Throwable $e) { /* segue */ }
+    }
+    if ($removed > 0) {
+        try {
+            $codes = owner_replaced_codes_157();
+            $code = invite_code($inviteUrl);
+            if ($code !== '' && !in_array($code, $codes, true)) { $codes[] = $code; setting_set('owner_replaced_garimpado_codes_157', json_encode($codes) ?: '[]'); }
+        } catch (Throwable $e) { /* marcador nunca derruba o cadastro */ }
+    }
+    return $removed;
 }
 
 // ---------- Antifraude automatica ----------
@@ -2430,15 +2495,36 @@ function antifraud(array $g): array {
     $extraLinks = substr_count($content, 'http');
     if ($extraLinks >= 1) $review[] = 'link(s) extra(s) no texto do cadastro: ' . $extraLinks;
     // 7) Duplicado NO AR: regra clara de negocio, mensagem propria.
+    //    Pedido nº 157: duplicado que e SO anuncio GARIMPADO do mesmo link
+    //    NAO barra — o dono cadastra e o anuncio dele substitui o garimpado
+    //    (a troca em si acontece no cadastro, apos a aprovacao). Duplicado
+    //    com anuncio de outro dono (source != 'garimpado') segue barrado.
+    $garimpadoIds157 = garimpado_ids_157((string)($g['invite_url'] ?? ''));
     $st = db()->prepare("SELECT * FROM groups_whats WHERE invite_url = ? AND status != 'blocked'");
     $st->execute([trim((string)($g['invite_url'] ?? ''))]);
     foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $dupRow) {
+        if (in_array((int)($dupRow['id'] ?? 0), $garimpadoIds157, true)) continue; // nº 157: garimpado do mesmo link nao barra o dono
         if (($dupRow['status'] ?? '') === 'approved' && is_visible_on_site($dupRow)) {
             return $block('Este grupo já está cadastrado no AcheGrupo.', 'Este grupo já está cadastrado no AcheGrupo.');
         }
     }
+    // Tambem pelo codigo do convite (mesmo codigo, grafia de link diferente):
+    // garimpado continua liberado; anuncio de dono com o mesmo codigo barra.
+    if (invite_code((string)($g['invite_url'] ?? '')) !== '') {
+        try {
+            foreach (db()->query("SELECT * FROM groups_whats WHERE status != 'blocked'")->fetchAll(PDO::FETCH_ASSOC) as $dupRow2) {
+                if (invite_code((string)($dupRow2['invite_url'] ?? '')) !== invite_code((string)($g['invite_url'] ?? ''))) continue;
+                if (in_array((int)($dupRow2['id'] ?? 0), $garimpadoIds157, true)) continue;
+                if (($dupRow2['status'] ?? '') === 'approved' && is_visible_on_site($dupRow2)) {
+                    return $block('Este grupo já está cadastrado no AcheGrupo.', 'Este grupo já está cadastrado no AcheGrupo.');
+                }
+            }
+        } catch (Throwable $e) { /* a checagem por link exato acima ja vale */ }
+    }
     // 8) Carencia de 7 dias do gratis (nº 10): regra clara, mensagem propria.
-    $reuse = find_free_reuse($g);
+    //    Pedido nº 157: uso do gratis vindo SO do anuncio garimpado do mesmo
+    //    link nao conta pro dono (ele ainda nao usou o gratis dele).
+    $reuse = find_free_reuse($g, 0, $garimpadoIds157);
     if ($reuse) { $rr = free_reuse_block_reason((int)$reuse['used_ts']); return $block($rr, $rr); }
     // Sem sinal, ou so sinal fraco/duvidoso: PUBLICA. Com sinal fraco,
     // a nota vai SO pra revisao interna do admin (nunca pro visitante).
@@ -2864,7 +2950,7 @@ function seed_garimpados(bool $probeLinks = true): int {
         $dup->execute([$url]);
         $row = $dup->fetch(PDO::FETCH_ASSOC);
         if ($row) {
-            if (($row['source'] ?? '') !== 'garimpado') {
+            if (($row['source'] ?? '') !== 'garimpado' && !is_owner_replaced_code_157($url)) { // nº 157: anuncio do dono que substituiu garimpado nunca volta a ser garimpado
                 $pdo->prepare("UPDATE groups_whats SET source='garimpado' WHERE id=?")->execute([(int)$row['id']]);
             }
             continue;
@@ -2970,7 +3056,7 @@ function seed_garimpados2(): array {
         $dup->execute([$url]);
         $row = $dup->fetch(PDO::FETCH_ASSOC);
         if ($row) {
-            if (($row['source'] ?? '') !== 'garimpado') {
+            if (($row['source'] ?? '') !== 'garimpado' && !is_owner_replaced_code_157($url)) { // nº 157: anuncio do dono que substituiu garimpado nunca volta a ser garimpado
                 $pdo->prepare("UPDATE groups_whats SET source='garimpado' WHERE id=?")->execute([(int)$row['id']]);
             }
             $skipped++;
@@ -3044,7 +3130,7 @@ function seed_garimpados3(): array {
         $dup->execute([$url]);
         $row = $dup->fetch(PDO::FETCH_ASSOC);
         if ($row) {
-            if (($row['source'] ?? '') !== 'garimpado') {
+            if (($row['source'] ?? '') !== 'garimpado' && !is_owner_replaced_code_157($url)) { // nº 157: anuncio do dono que substituiu garimpado nunca volta a ser garimpado
                 $pdo->prepare("UPDATE groups_whats SET source='garimpado' WHERE id=?")->execute([(int)$row['id']]);
             }
             $skipped++;
@@ -3164,7 +3250,7 @@ function seed_garimpados4(): array {
         $dup->execute([$url]);
         $row = $dup->fetch(PDO::FETCH_ASSOC);
         if ($row) {
-            if (($row['source'] ?? '') !== 'garimpado') {
+            if (($row['source'] ?? '') !== 'garimpado' && !is_owner_replaced_code_157($url)) { // nº 157: anuncio do dono que substituiu garimpado nunca volta a ser garimpado
                 $pdo->prepare("UPDATE groups_whats SET source='garimpado' WHERE id=?")->execute([(int)$row['id']]);
             }
             $skipped++;
