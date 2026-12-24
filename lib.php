@@ -3932,11 +3932,16 @@ function reco159_score(array $g, array $prof, string $mode = 'home'): float {
     $w = (float)($prof['cats'][$cat] ?? 0);
     if ($w > 0) $s += min(3.0, $w * 0.22);
     // Novidade/exploracao: novo de verdade ou ainda pouco exibido.
+    // Pedido nº 193: empurrao REFORCADO — recem-publicado (<24h, com a
+    // etiqueta NOVO) e janela de empurrao de 72h ganham bem mais peso, e
+    // quem tem poucas impressoes ganha bonus escalonado maior, pra nao
+    // ficar invisivel atras dos antigos e grandes.
     $age = !empty($g['created_at']) ? (time() - (int)strtotime((string)$g['created_at'])) : PHP_INT_MAX;
-    if ($age >= 0 && $age < 86400) $s += 1.7;
-    elseif ($age >= 0 && $age < 7 * 86400) $s += 0.9;
+    if ($age >= 0 && $age < 86400) $s += 4.0;
+    elseif ($age >= 0 && $age < 3 * 86400) $s += 2.5;
+    elseif ($age >= 0 && $age < 7 * 86400) $s += 1.2;
     $imp = (int)($g['impressions'] ?? 0);
-    if ($imp < 50) $s += 0.9; elseif ($imp < 200) $s += 0.4;
+    if ($imp < 10) $s += 2.5; elseif ($imp < 50) $s += 1.8; elseif ($imp < 200) $s += 0.9; elseif ($imp < 500) $s += 0.3;
     // Modo Recentes: recencia pesa forte (a secao continua "recentes",
     // mas ordenada pela recomendacao, nao mais so pela data crua).
     if ($mode === 'recent' && $age >= 0) $s += max(0.0, 3.0 - ($age / 86400) * 0.35);
@@ -3946,6 +3951,60 @@ function reco159_score(array $g, array $prof, string $mode = 'home'): float {
     $seed = (string)(session_id() ?: '') . '|' . home_rotation_window() . '|' . (int)($g['id'] ?? 0);
     $s += (hexdec(substr(hash('sha256', $seed), 0, 6)) / 16777215) * 1.1;
     return $s;
+}
+// ---------- Pedido nº 193 (2026-12-24): DISTRIBUICAO JUSTA + NOVOS ----------
+// Definicao do dono: grupo NOVO e NOVIDADE e precisa ser mostrado,
+// misturado com os demais, e a exposicao tem que ser distribuida pra
+// TODOS terem impressoes — nao so os antigos e grandes. Somando ao
+// nº 115 (rotacao) e ao nº 159 (recomendacao):
+// (1) EMPURRAO INICIAL GARANTIDO: grupo publicado ha menos de 72h
+//     (nas primeiras 24h ele carrega a etiqueta NOVO que ja existe)
+//     tem COTA RESERVADA nas selecoes (reco159_select: Em Alta e
+//     relacionados/sugestoes) e posicoes reservadas misturadas na
+//     ordenacao dos Recentes e das categorias (reco159_order).
+// (2) JUSTICA POR IMPRESSOES: o sistema ja conta impressoes reais de
+//     cada exibicao (record_impressions, nº 27/137). Aqui a mediana de
+//     impressoes do pool vira a regua: quem esta ABAIXO dela ganha
+//     bonus proporcional ao deficit (fair193_adjust) e os menos
+//     expostos tambem tem COTA RESERVADA na selecao. Ao ser exibido, o
+//     grupo acumula impressoes e o deficit cai sozinho — a rotacao se
+//     equilibra ao longo do tempo, sem nenhuma metrica inventada.
+// (3) Regras duras mantidas: pago com destaque ativo segue com
+//     prioridade (no carrossel Premium na inicial; topo em categoria e
+//     relacionados pelas garantias dos nºs 171/184, aplicadas depois).
+function fair193_is_fresh(array $g): bool {
+    if (empty($g['created_at'])) return false;
+    $t = strtotime((string)$g['created_at']);
+    return $t !== false && $t <= time() && (time() - $t) < 3 * 86400;
+}
+function fair193_median_impressions(array $pool): float {
+    $vals = [];
+    foreach ($pool as $g) $vals[] = max(0, (int)($g['impressions'] ?? 0));
+    if (!$vals) return 0.0;
+    sort($vals);
+    $n = count($vals); $mid = intdiv($n, 2);
+    return $n % 2 ? (float)$vals[$mid] : ($vals[$mid - 1] + $vals[$mid]) / 2.0;
+}
+function fair193_adjust(array $g, float $median): float {
+    $imp = max(0, (int)($g['impressions'] ?? 0));
+    $adj = 0.0;
+    if ($median > 0) $adj += min(3.5, max(0.0, log1p($median) - log1p($imp)) * 1.4);
+    elseif ($imp < 50) $adj += 1.5;
+    if (fair193_is_fresh($g)) {
+        $age = time() - (int)strtotime((string)$g['created_at']);
+        $adj += $age < 86400 ? 2.0 : 1.0;
+    }
+    return $adj;
+}
+// Espalha as linhas reservadas (novos / menos expostos) na lista final
+// nas posicoes 0, 4, 8... — misturadas com as demais, nao em bloco.
+function fair193_interleave(array $picked, array $reserved): array {
+    $reserved = array_values($reserved);
+    foreach ([0, 4, 8, 12, 16, 20] as $pos) {
+        if (!$reserved) break;
+        array_splice($picked, min($pos, count($picked)), 0, [array_shift($reserved)]);
+    }
+    return array_merge($picked, $reserved);
 }
 function reco159_select(array $pool, int $limit, array $prof, string $mode = 'home', array $excludeIds = []): array {
     if ($limit <= 0 || !$pool) return [];
@@ -3958,23 +4017,50 @@ function reco159_select(array $pool, int $limit, array $prof, string $mode = 'ho
     $paid = array_slice($paid, 0, $limit);
     $slots = $limit - count($paid);
     if ($slots <= 0 || !$free) return $paid;
-    usort($free, fn($a, $b) => reco159_score($b, $prof, $mode) <=> reco159_score($a, $prof, $mode));
+    // Pedido nº 193: ordenacao pela recomendacao + ajuste de justica
+    // (deficit de impressoes em relacao a mediana do pool + frescor).
+    $median193 = fair193_median_impressions($free);
+    $fairScore193 = fn($g) => reco159_score($g, $prof, $mode) + fair193_adjust($g, $median193);
+    usort($free, fn($a, $b) => $fairScore193($b) <=> $fairScore193($a));
     // Anti-repeticao FORTE: quem este visitante ja viu so entra se
     // faltar grupo novo pra completar a selecao.
     $seenSet = array_flip(array_map('intval', $prof['seen'] ?? []));
     $unseen = []; $seenRows = [];
     foreach ($free as $g) { if (isset($seenSet[(int)($g['id'] ?? 0)])) $seenRows[] = $g; else $unseen[] = $g; }
     $free = array_merge($unseen, $seenRows);
+    // Pedido nº 193: COTAS RESERVADAS dentro das vagas gratis — ate
+    // 1/4 das vagas pros recem-publicados (<72h, mais novos primeiro,
+    // desempate por menos impressoes) e ate 1/4 pras vagas restantes
+    // pros menos expostos (menos impressoes primeiro). As cotas NAO se
+    // aplicam quando nao ha grupo nessas condicoes no pool.
+    $quota193 = max(1, (int)ceil($slots / 4));
+    $fresh193 = array_values(array_filter($free, fn($g) => fair193_is_fresh($g)));
+    usort($fresh193, fn($a, $b) => [strcmp((string)($b['created_at'] ?? ''), (string)($a['created_at'] ?? '')), (int)($a['impressions'] ?? 0)] <=> [strcmp((string)($a['created_at'] ?? ''), (string)($b['created_at'] ?? '')), (int)($b['impressions'] ?? 0)]);
+    $low193 = $free;
+    usort($low193, fn($a, $b) => [(int)($a['impressions'] ?? 0), strcmp((string)($b['created_at'] ?? ''), (string)($a['created_at'] ?? ''))] <=> [(int)($b['impressions'] ?? 0), strcmp((string)($a['created_at'] ?? ''), (string)($b['created_at'] ?? ''))]);
+    $reserved193 = []; $reservedIds193 = [];
+    foreach ($fresh193 as $g) { if (count($reserved193) >= $quota193) break; $reserved193[] = $g; $reservedIds193[(int)$g['id']] = true; }
+    $lowPicked193 = 0;
+    foreach ($low193 as $g) { if ($lowPicked193 >= $quota193 || count($reserved193) >= (int)ceil($slots / 2)) break; if (isset($reservedIds193[(int)$g['id']])) continue; $reserved193[] = $g; $reservedIds193[(int)$g['id']] = true; $lowPicked193++; }
     // Selecao gulosa com teto por categoria: variedade de verdade.
+    // (As linhas das cotas entram depois, misturadas, fora do teto.)
+    $fillSlots193 = $slots - count($reserved193);
     $cap = max(2, (int)ceil($slots / 3));
     $picked = []; $perCat = []; $deferred = [];
     foreach ($free as $g) {
-        if (count($picked) >= $slots) break;
+        if (count($picked) >= $fillSlots193) break;
+        if (isset($reservedIds193[(int)($g['id'] ?? 0)])) continue;
         $c = (string)($g['category'] ?? '');
         if (($perCat[$c] ?? 0) >= $cap) { $deferred[] = $g; continue; }
         $picked[] = $g; $perCat[$c] = ($perCat[$c] ?? 0) + 1;
     }
-    foreach ($deferred as $g) { if (count($picked) >= $slots) break; $picked[] = $g; }
+    foreach ($deferred as $g) { if (count($picked) >= $fillSlots193) break; $picked[] = $g; }
+    // Se ainda faltar vaga (pool curto), completa com o que sobrou.
+    if (count($picked) + count($reserved193) < $slots) {
+        $used193 = array_flip(array_map(fn($g) => (int)$g['id'], array_merge($picked, $reserved193)));
+        foreach ($free as $g) { if (count($picked) + count($reserved193) >= $slots) break; if (!isset($used193[(int)$g['id']])) { $picked[] = $g; $used193[(int)$g['id']] = true; } }
+    }
+    $picked = array_slice(fair193_interleave($picked, $reserved193), 0, $slots);
     return array_merge($paid, $picked);
 }
 function reco159_order(array $pool, array $prof, string $mode = 'category', string $q = ''): array {
@@ -3988,11 +4074,35 @@ function reco159_order(array $pool, array $prof, string $mode = 'category', stri
         if (str_contains(mb_strtolower((string)($g['category'] ?? '')), $ql)) return 1;
         return 2;
     };
-    usort($free, function ($a, $b) use ($tier, $prof, $mode) {
+    // Pedido nº 193: mesma justica da selecao — deficit de impressoes
+    // (mediana do pool) + frescor somam na ordenacao.
+    $median193 = fair193_median_impressions($free);
+    usort($free, function ($a, $b) use ($tier, $prof, $mode, $median193) {
         $t = $tier($a) <=> $tier($b);
         if ($t !== 0) return $t;
-        return reco159_score($b, $prof, $mode) <=> reco159_score($a, $prof, $mode);
+        $sa = reco159_score($a, $prof, $mode) + fair193_adjust($a, $median193);
+        $sb = reco159_score($b, $prof, $mode) + fair193_adjust($b, $median193);
+        return $sb <=> $sa;
     });
+    // Pedido nº 193: posicoes RESERVADAS misturadas pros recem-
+    // publicados (<72h) no comeco da lista — nos Recentes (modo
+    // 'recent', pagina 1 tem 10) e nas categorias (modo 'category',
+    // pagina 1 tem 20): os 3 mais novos entram nas posicoes 0, 4 e 8
+    // dos gratis, garantindo que quem acabou de publicar aparece na
+    // primeira pagina, misturado com os demais. Na BUSCA (modo
+    // 'search') vale a relevancia do termo + o ajuste de justica,
+    // sem reserva posicional. Pago nao entra aqui: a prioridade dele
+    // e aplicada depois (nº 171 na categoria; carrossel na inicial).
+    if (($mode === 'recent' || $mode === 'category') && $ql === '') {
+        $fresh193 = array_values(array_filter($free, fn($g) => fair193_is_fresh($g)));
+        if ($fresh193) {
+            usort($fresh193, fn($a, $b) => strcmp((string)($b['created_at'] ?? ''), (string)($a['created_at'] ?? '')));
+            $fresh193 = array_slice($fresh193, 0, 3);
+            $freshIds193 = array_flip(array_map(fn($g) => (int)$g['id'], $fresh193));
+            $free = array_values(array_filter($free, fn($g) => !isset($freshIds193[(int)$g['id']])));
+            $free = fair193_interleave($free, $fresh193);
+        }
+    }
     // Pagos primeiro (regra do nº 4), na ordem de recomendacao entre eles.
     usort($paid, fn($a, $b) => reco159_score($b, $prof, $mode) <=> reco159_score($a, $prof, $mode));
     return array_merge($paid, $free);

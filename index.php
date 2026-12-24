@@ -410,7 +410,18 @@ if ($p === 'home') {
         // categorias e sem repetir pro mesmo visitante o que ele ja
         // viu. Premium segue intocado: so pagos, so no carrossel.
         $prof159 = reco159_profile();
-        $emAlta115 = reco159_select(fetch_groups($freeOnly143, [], 'clicks DESC', 72, false), 12, $prof159, 'home');
+        // Pedido nº 193: o pool do Em Alta NAO pode ser so os mais
+        // clicados (grupo novo/pouco exposto nem entrava na disputa).
+        // Pool somado e sem duplicar por id: 72 por cliques + 48 mais
+        // recentes + 48 com menos impressoes — a selecao (reco159_select
+        // com cotas do nº 193) decide quem aparece, misturando novos,
+        // menos expostos e os de melhor desempenho real.
+        $poolAlta193 = fetch_groups($freeOnly143, [], 'clicks DESC', 72, false);
+        $poolIds193 = array_flip(array_map(fn($g) => (int)$g['id'], $poolAlta193));
+        foreach (array_merge(fetch_groups($freeOnly143, [], 'created_at DESC', 48, false), fetch_groups($freeOnly143, [], 'impressions ASC, created_at DESC', 48, false)) as $g193) {
+            if (!isset($poolIds193[(int)$g193['id']])) { $poolAlta193[] = $g193; $poolIds193[(int)$g193['id']] = true; }
+        }
+        $emAlta115 = reco159_select($poolAlta193, 12, $prof159, 'home');
         record_impressions($emAlta115);
         reco159_note_seen(array_map(fn($g) => (int)$g['id'], $emAlta115));
         $shownFree115 = [];
@@ -796,10 +807,27 @@ if ($p === 'grupo') {
     // pagos da categoria mantem prioridade (regra do nº 4). Se a
     // categoria tiver poucos, completa com recomendados de outras
     // categorias (nunca da area adulta pra grupo comum, e vice-versa).
-    $related = reco159_select(fetch_groups('category = ? AND id != ? AND is_adult = ?', [$g['category'], (int)$g['id'], (int)$g['is_adult']], paid_first_order('clicks DESC'), 24, false), 6, reco159_profile(), 'related');
+    // Pedido nº 193: pool dos relacionados tambem somado (mais clicados
+    // + mais recentes + menos impressoes da mesma categoria), sem
+    // duplicar por id — senao grupo novo da categoria nunca era nem
+    // candidato a sugestao. A cota de novos/menos expostos da selecao
+    // (reco159_select) faz o resto; pago no topo segue no nº 184 abaixo.
+    $relPool193 = fetch_groups('category = ? AND id != ? AND is_adult = ?', [$g['category'], (int)$g['id'], (int)$g['is_adult']], paid_first_order('clicks DESC'), 24, false);
+    $relPoolIds193 = array_flip(array_map(fn($x) => (int)$x['id'], $relPool193));
+    foreach (array_merge(
+        fetch_groups('category = ? AND id != ? AND is_adult = ?', [$g['category'], (int)$g['id'], (int)$g['is_adult']], 'created_at DESC', 12, false),
+        fetch_groups('category = ? AND id != ? AND is_adult = ?', [$g['category'], (int)$g['id'], (int)$g['is_adult']], 'impressions ASC, created_at DESC', 12, false)
+    ) as $g193) { if (!isset($relPoolIds193[(int)$g193['id']])) { $relPool193[] = $g193; $relPoolIds193[(int)$g193['id']] = true; } }
+    $related = reco159_select($relPool193, 6, reco159_profile(), 'related');
     if (count($related) < 6) {
         $relIds159 = array_map(fn($x) => (int)$x['id'], $related);
-        $fill159 = reco159_select(fetch_groups('category != ? AND id != ? AND is_adult = ?', [$g['category'], (int)$g['id'], (int)$g['is_adult']], paid_first_order('clicks DESC'), 24, false), 6 - count($related), reco159_profile(), 'related', $relIds159);
+        $fillPool193 = fetch_groups('category != ? AND id != ? AND is_adult = ?', [$g['category'], (int)$g['id'], (int)$g['is_adult']], paid_first_order('clicks DESC'), 24, false);
+        $fillIds193 = array_flip(array_map(fn($x) => (int)$x['id'], $fillPool193));
+        foreach (array_merge(
+            fetch_groups('category != ? AND id != ? AND is_adult = ?', [$g['category'], (int)$g['id'], (int)$g['is_adult']], 'created_at DESC', 12, false),
+            fetch_groups('category != ? AND id != ? AND is_adult = ?', [$g['category'], (int)$g['id'], (int)$g['is_adult']], 'impressions ASC, created_at DESC', 12, false)
+        ) as $g193) { if (!isset($fillIds193[(int)$g193['id']])) { $fillPool193[] = $g193; $fillIds193[(int)$g193['id']] = true; } }
+        $fill159 = reco159_select($fillPool193, 6 - count($related), reco159_profile(), 'related', $relIds159);
         $related = array_merge($related, $fill159);
     }
     // Pedido nº 184: garantia DURA final — quem pagou destaque (Premium/
