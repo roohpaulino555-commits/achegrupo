@@ -3999,6 +3999,26 @@ function premium_summary(array $g): string {
     if (count($words) > 12) $words = array_slice($words, 0, 12);
     return rtrim(implode(' ', $words), ' .,;:!?');
 }
+// Pedido nº 169 (2026-12-24): grupo de TESTE nunca entra no carrossel Premium.
+function is_test_group169(array $g): bool {
+    $name = mb_strtolower(trim((string)($g['name'] ?? '')));
+    if ($name === '') return false;
+    if (preg_match('/\b127\s?[abc]\b/u', $name)) return true;
+    if (preg_match('/\b(teste|testes|test|testing)\b/u', $name)) return true;
+    if (str_contains($name, 'grupo teste')) return true;
+    return false;
+}
+function premium_house_card169(): string {
+    $photo = 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="62" font-size="38" text-anchor="middle" fill="#fff" font-family="sans-serif">+</text></svg>');
+    return '<article class="pcard pcard-house169">'
+        . '<span class="pcard-badge-top">' . premium_badge() . '</span>'
+        . '<div class="pcard-top"><span class="pcard-photo"><img width="96" height="96" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Espaço Premium livre para o seu grupo"></span>'
+        . '<div class="pcard-head">'
+        . '<h3 class="pcard-name">Seu grupo aqui</h3>'
+        . '<p class="pcard-summary">Destaque seu grupo neste espaço Premium e apareça primeiro pra quem procura grupos como o seu.</p></div></div>'
+        . '<div class="pcard-foot"><span class="pcard-clicks">' . icon_svg('star') . ' Espaço Premium livre</span>'
+        . '<a class="pcard-join" href="' . e(site_base()) . '/?p=planos">' . icon_svg('message') . ' Destacar meu grupo</a></div></article>';
+}
 function premium_card(array $g): string {
     $photo = public_photo($g) ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
     $desc162 = trim(preg_replace('/\s+/u', ' ', strip_tags((string)($g['description'] ?? ''))));
