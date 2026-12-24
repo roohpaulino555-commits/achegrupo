@@ -2960,6 +2960,7 @@ function seed_garimpados(bool $probeLinks = true): int {
             $probe = probe_invite($url);
             $linkStatus = $probe['verdict'] === 'ok' ? 'ok' : ($probe['verdict'] === 'broken' ? 'broken' : 'unknown');
             $checkedAt = $now;
+            if ($photo === '' && is_real_invite_photo((string)($probe['photo_url'] ?? ''))) $photo = $probe['photo_url']; // nº 160: idem levas 2/3/4
         }
         $pdo->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, clicks, highlight_until, link_status, link_checked_at, free_expires_at, source, created_at) VALUES (?,?,?,?,?,?, '', '', '', '', 0, 'approved', '', 0, NULL, ?, ?, ?, 'garimpado', ?)")
             ->execute([$uid, $name, $cat, $desc, $url, $photo, $linkStatus, $checkedAt, $freeUntil, $now]);
@@ -3064,6 +3065,7 @@ function seed_garimpados2(): array {
         }
         $probe = probe_invite($url);
         if ($probe['verdict'] === 'broken') { $skipped++; continue; } // revalidacao falhou: fica de fora
+        if ($photo === '' && is_real_invite_photo((string)($probe['photo_url'] ?? ''))) $photo = $probe['photo_url']; // nº 160: dado garimpado sem foto usa a foto real da sonda
         $linkStatus = $probe['verdict'] === 'ok' ? 'ok' : 'unknown';
         $pdo->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, clicks, highlight_until, link_status, link_checked_at, free_expires_at, source, created_at) VALUES (?,?,?,?,?,?, '', '', '', '', 0, 'approved', '', 0, NULL, ?, ?, ?, 'garimpado', ?)")
             ->execute([$uid, $name, $cat, $desc, $url, $photo, $linkStatus, $now, $freeUntil, $now]);
@@ -3138,6 +3140,7 @@ function seed_garimpados3(): array {
         }
         $probe = probe_invite($url);
         if ($probe['verdict'] === 'broken') { $skipped++; continue; } // revalidacao falhou: fica de fora
+        if ($photo === '' && is_real_invite_photo((string)($probe['photo_url'] ?? ''))) $photo = $probe['photo_url']; // nº 160: dado garimpado sem foto usa a foto real da sonda
         $linkStatus = $probe['verdict'] === 'ok' ? 'ok' : 'unknown';
         $pdo->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, clicks, highlight_until, link_status, link_checked_at, free_expires_at, source, created_at) VALUES (?,?,?,?,?,?, '', '', '', '', 1, 'approved', '', 0, NULL, ?, ?, ?, 'garimpado', ?)")
             ->execute([$uid, $name, $cat, $desc, $url, $photo, $linkStatus, $now, $freeUntil, $now]);
@@ -3258,6 +3261,7 @@ function seed_garimpados4(): array {
         }
         $probe = probe_invite($url);
         if ($probe['verdict'] === 'broken') { $skipped++; continue; } // revalidacao falhou: fica de fora
+        if ($photo === '' && is_real_invite_photo((string)($probe['photo_url'] ?? ''))) $photo = $probe['photo_url']; // nº 160: dado garimpado sem foto usa a foto real da sonda
         $linkStatus = $probe['verdict'] === 'ok' ? 'ok' : 'unknown';
         $pdo->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, clicks, highlight_until, link_status, link_checked_at, free_expires_at, source, created_at) VALUES (?,?,?,?,?,?, '', '', '', '', 0, 'approved', '', 0, NULL, ?, ?, ?, 'garimpado', ?)")
             ->execute([$uid, $name, $cat, $desc, $url, $photo, $linkStatus, $now, $freeUntil, $now]);
@@ -3289,6 +3293,70 @@ function maybe_seed_garimpados3(): void {
         [$n, $pulados] = seed_garimpados3();
         if (!is_dir(__DIR__ . '/data')) mkdir(__DIR__ . '/data', 0775, true);
         file_put_contents($marker, date('c') . " inseridos=$n pulados=$pulados\n");
+    } catch (Throwable $e) { /* tenta de novo numa proxima visita */ }
+}
+
+// ---------- Pedido nº 160: foto real de TODOS os grupos sem foto ----------
+// Causa do problema: as levas de garimpagem (principalmente a 4ª, nº 156)
+// traziam photo='' no dado garimpado de varios grupos e a insercao
+// DESCARTAVA a foto que a propria sonda do convite (probe_invite) ja
+// tinha pego no og:image da pagina oficial do WhatsApp. Correcao em dois
+// lugares: (a) as insercoes de garimpados agora usam a foto da sonda
+// quando o dado garimpado vem sem foto (ver seed_garimpados*); (b) a
+// varredura abaixo corrige quem ja esta no banco sem foto.
+// Detalhe da sonda: quando o grupo NAO tem foto propria, o WhatsApp
+// expoe no og:image so o icone generico dele (static.whatsapp.net/
+// rsrc.php/...) — isso NAO e foto real e nao entra; o grupo fica com a
+// letra, como manda o pedido.
+function is_real_invite_photo(string $url): bool {
+    $u = trim($url);
+    if ($u === '' || !preg_match('#^https://#i', $u)) return false;
+    if (str_contains($u, 'static.whatsapp.net')) return false; // icone generico = grupo sem foto
+    return true;
+}
+
+// Sonda de novo, pelo link de convite, os grupos aprovados com photo_url
+// vazio (em ordem de id, a partir de $afterId) e grava a foto real de
+// cada um. Retorna [checados, corrigidos, sem_foto, ultimo_id].
+function backfill_missing_photos(int $limit = 50, int $afterId = 0): array {
+    $pdo = db();
+    $st = $pdo->prepare("SELECT id, invite_url FROM groups_whats WHERE status='approved' AND (photo_url IS NULL OR photo_url='') AND id > ? ORDER BY id ASC LIMIT " . (int)$limit);
+    $st->execute([$afterId]);
+    $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    $checked = 0; $fixed = 0; $noPhoto = 0; $lastId = $afterId;
+    $upd = $pdo->prepare("UPDATE groups_whats SET photo_url=? WHERE id=? AND (photo_url IS NULL OR photo_url='')");
+    foreach ($rows as $r) {
+        $checked++;
+        $lastId = (int)$r['id'];
+        $probe = probe_invite(trim((string)$r['invite_url']));
+        $photo = (string)($probe['photo_url'] ?? '');
+        if (is_real_invite_photo($photo)) { $upd->execute([$photo, (int)$r['id']]); $fixed++; }
+        else $noPhoto++;
+    }
+    return ['checados' => $checked, 'corrigidos' => $fixed, 'sem_foto' => $noPhoto, 'ultimo_id' => $lastId];
+}
+
+// Gatilho da varredura do nº 160: chamado na home, avanca em lotes pelo
+// cursor salvo em data/fotos160.json ate sondar todos os grupos sem
+// foto; com done=1 nunca roda de novo. Os totais ficam no marcador pro
+// relatorio. O cron tambem chama backfill_missing_photos() pra cobrir
+// grupo novo que entre sem foto depois da varredura.
+function maybe_backfill_photos_160(): void {
+    $marker = __DIR__ . '/data/fotos160.json';
+    $st = is_file($marker) ? json_decode((string)@file_get_contents($marker), true) : null;
+    if (is_array($st) && !empty($st['done'])) return;
+    try {
+        $r = backfill_missing_photos(20, (int)($st['ultimo_id'] ?? 0));
+        $tot = [
+            'checados' => (int)($st['checados'] ?? 0) + $r['checados'],
+            'corrigidos' => (int)($st['corrigidos'] ?? 0) + $r['corrigidos'],
+            'sem_foto' => (int)($st['sem_foto'] ?? 0) + $r['sem_foto'],
+            'ultimo_id' => $r['ultimo_id'],
+            'done' => $r['checados'] === 0 ? 1 : 0,
+            'atualizado_em' => date('c'),
+        ];
+        if (!is_dir(__DIR__ . '/data')) mkdir(__DIR__ . '/data', 0775, true);
+        file_put_contents($marker, json_encode($tot));
     } catch (Throwable $e) { /* tenta de novo numa proxima visita */ }
 }
 

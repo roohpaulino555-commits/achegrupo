@@ -20,7 +20,8 @@ internal_script_guard(); // pedido nº 35: cron nao fica aberto na web (so CLI o
 autonomia_retry(fn() => expire_highlights(), 'expire_highlights');
 [$ok2, $avisos] = autonomia_retry(fn() => process_free_expiry(200), 'process_free_expiry');
 [$ok3, $n] = autonomia_retry(fn() => revalidate_due_links(200), 'revalidate_due_links');
+[$ok6, $fotos] = autonomia_retry(fn() => backfill_missing_photos(30), 'backfill_missing_photos'); // pedido nº 160: foto real de grupo que entrou sem foto
 [$ok4, $cliques] = autonomia_retry(fn() => notify_daily_clicks(), 'notify_daily_clicks'); // pedido nº 29: resumo diario de cliques pro sininho
 [$ok5, $backup] = autonomia_retry(fn() => make_daily_backup(), 'make_daily_backup'); // pedido nº 35: backup diario do banco (1x/dia)
 $auto = autonomia_run(20); // pedido nº 154: diagnostico + autocorrecao + registro interno
-echo "ok revalidados=" . (int)($n ?? 0) . " avisos_gratis=" . (int)($avisos ?? 0) . " ofertas_pago=" . (int)($ofertas ?? 0) . " avisos_cliques=" . (int)($cliques ?? 0) . " backup=" . (string)($backup ?? 'falhou') . " autonomia_pagamentos=" . $auto['pagamentos_corrigidos'] . "/" . $auto['pagamentos_checados'] . "\n";
+echo "ok revalidados=" . (int)($n ?? 0) . " avisos_gratis=" . (int)($avisos ?? 0) . " ofertas_pago=" . (int)($ofertas ?? 0) . " avisos_cliques=" . (int)($cliques ?? 0) . " backup=" . (string)($backup ?? 'falhou') . " autonomia_pagamentos=" . $auto['pagamentos_corrigidos'] . "/" . $auto['pagamentos_checados'] . " fotos_corrigidas=" . (int)($fotos['corrigidos'] ?? 0) . "/" . (int)($fotos['checados'] ?? 0) . "\n";
