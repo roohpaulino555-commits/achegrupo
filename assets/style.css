@@ -557,3 +557,13 @@ img[width][height]{height:auto}
 .home-premium .pcard-clicks{margin:0;padding-top:0;font-size:.85rem;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
 .home-premium .pcard-join{margin-top:0;flex:none;font-size:.95rem;padding:10px 16px;border-radius:11px;box-shadow:0 4px 12px rgba(31,180,87,.30)}
 @media(max-width:380px){.home-premium .pcard{padding:11px 12px}.home-premium .pcard-photo img{width:64px;height:64px}.home-premium .pcard-name{font-size:1.08rem}.home-premium .pcard-join{font-size:.9rem;padding:9px 13px}.home-premium .pcard-clicks{font-size:.8rem}}
+
+/* Pedido nº 161: logo do ADMIN igual a da pagina inicial (mesmo arquivo
+   logo-achelinks-grupos-whatsapp.webp), compacta e alinhada ao sininho
+   e ao perfil. A regra global img[width][height]{height:auto} vencia o
+   height:46px do admin (sem max-height, como a .brand-logo da home tem),
+   entao a logo estourava num quadrado enorme e parecia quebrada. Aqui o
+   tamanho fica travado com !important, acima daquela regra. */
+.adm-brand{flex:none!important;line-height:0;max-width:200px}
+.adm-brand img,.adm-logo{height:46px!important;width:auto!important;max-height:46px!important;max-width:190px!important;object-fit:contain!important;display:block!important;aspect-ratio:auto!important;background:transparent!important}
+@media(max-width:560px){.adm-brand img,.adm-logo{height:40px!important;max-height:40px!important;max-width:165px!important}}
