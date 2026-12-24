@@ -2086,6 +2086,55 @@ function checkout_social_html_94(): string {
         . 'var groups=' . $json . ';var toast=document.getElementById("chk94Toast");if(toast&&groups.length){var gi=0;function show(){var g=groups[gi%groups.length];gi++;toast.innerHTML="";var media;if(g.photo){media=document.createElement("img");media.src=g.photo;media.alt="";media.loading="lazy";}else{media=document.createElement("span");media.className="chk94-init";media.textContent=(g.name||"G").charAt(0).toUpperCase();}var txt=document.createElement("div");var st=document.createElement("strong");st.textContent="Novo grupo publicado";var nm=document.createElement("span");nm.textContent=g.name;txt.appendChild(st);txt.appendChild(nm);if(g.category){var sm=document.createElement("small");sm.textContent=g.category;txt.appendChild(sm);}toast.appendChild(media);toast.appendChild(txt);toast.classList.add("show");setTimeout(function(){toast.classList.remove("show");},4200);}setTimeout(function(){show();setInterval(show,9000);},2600);}})();</script>';
     return $h;
 }
+/* Pedido nº 213 (dono, 2026-12-24 17:26): os anunciozinhos de atividade do
+   checkout (nº 94) TAMBEM na PAGINA INICIAL, com a atividade REAL do site:
+   grupo novo publicado e grupo que virou Premium (pagamento aprovado em
+   payments, paid_at — fato real, nada inventado). REGRA DO DONO: quem esta
+   vendo NUNCA ve o proprio anuncio — com usuario logado, TODOS os grupos
+   dele (user_id) ficam fora da lista, nos dois tipos de evento; visitante
+   sem conta nao tem grupo proprio, entao ve a atividade geral. So grupos
+   aprovados, no ar, sem link quebrado e fora da area adulta (mesma base
+   do nº 94). Pop-up compacto, com foto e nome, em intervalos, acima da
+   barra inferior e com pointer-events:none — nao cobre botoes. */
+function home_activity_events_213(int $excludeUserId = 0): array {
+    $events = [];
+    try {
+        $exSql = $excludeUserId > 0 ? " AND user_id <> " . $excludeUserId : "";
+        $st = db()->query("SELECT id, name, category, photo_url, created_at FROM groups_whats WHERE status='approved' AND is_adult = 0 AND (link_status IS NULL OR link_status != 'broken') AND " . visible_sql() . $exSql . " ORDER BY created_at DESC LIMIT 8");
+        foreach (($st ? $st->fetchAll(PDO::FETCH_ASSOC) : []) as $g) {
+            $events[] = ['kind' => 'new', 'label' => 'Novo grupo publicado', 'name' => (string)$g['name'], 'category' => (string)($g['category'] ?? ''), 'photo' => checkout_photo_url_94($g), 'ts' => (int)(strtotime((string)($g['created_at'] ?? '')) ?: 0)];
+        }
+    } catch (Throwable $e) {}
+    try {
+        $exSqlP = $excludeUserId > 0 ? " AND gw.user_id <> " . $excludeUserId . " AND pay.user_id <> " . $excludeUserId : "";
+        $st = db()->query("SELECT gw.id, gw.name, gw.category, gw.photo_url, COALESCE(pay.paid_at, pay.created_at) AS paid_when FROM payments pay JOIN groups_whats gw ON gw.id = pay.group_id WHERE pay.status='approved' AND gw.status='approved' AND gw.is_adult = 0 AND (gw.link_status IS NULL OR gw.link_status != 'broken') AND " . visible_sql('gw') . $exSqlP . " ORDER BY paid_when DESC LIMIT 8");
+        foreach (($st ? $st->fetchAll(PDO::FETCH_ASSOC) : []) as $g) {
+            $events[] = ['kind' => 'premium', 'label' => 'Grupo virou Premium', 'name' => (string)$g['name'], 'category' => (string)($g['category'] ?? ''), 'photo' => checkout_photo_url_94($g), 'ts' => (int)(strtotime((string)($g['paid_when'] ?? '')) ?: 0)];
+        }
+    } catch (Throwable $e) {}
+    usort($events, fn($a, $b) => $b['ts'] <=> $a['ts']);
+    return array_slice($events, 0, 10);
+}
+function home_activity_html_213(): string {
+    $excludeUserId = 0;
+    try { $u213 = current_user(); if ($u213) $excludeUserId = (int)$u213['id']; } catch (Throwable $e) {}
+    $events = home_activity_events_213($excludeUserId);
+    if (!$events) return '';
+    $json = json_encode($events, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT) ?: '[]';
+    return '<style>'
+        . '.home213-toast{position:fixed;left:12px;bottom:102px;z-index:55;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #d7f2df;border-radius:14px;box-shadow:0 10px 26px rgba(6,61,36,.16);padding:9px 13px 9px 9px;max-width:min(300px,78vw);pointer-events:none;opacity:0;transform:translateY(14px);transition:opacity .45s ease,transform .45s ease}'
+        . '.home213-toast.show{opacity:1;transform:translateY(0)}'
+        . '.home213-toast img{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none;background:#e9fbf0;border:2px solid #d7f2df}'
+        . '.home213-toast .home213-init{width:44px;height:44px;border-radius:50%;flex:none;background:#25D366;color:#04331b;font-weight:900;display:grid;place-items:center;font-size:1.1rem}'
+        . '.home213-toast strong{display:block;font-size:.72rem;color:#0a7a42;text-transform:uppercase;letter-spacing:.04em}'
+        . '.home213-toast strong.prem{color:#b8860b}'
+        . '.home213-toast span{display:block;font-size:.9rem;font-weight:700;color:#111b16;line-height:1.25;overflow-wrap:anywhere}'
+        . '.home213-toast small{display:block;color:#5b6b62;font-size:.78rem}'
+        . '@media(prefers-reduced-motion:reduce){.home213-toast{transition:none}}'
+        . '</style>'
+        . '<div class="home213-toast" id="home213Toast" role="status" aria-live="polite"></div>'
+        . '<script>(function(){var events=' . $json . ';var toast=document.getElementById("home213Toast");if(!toast||!events.length)return;var gi=0;function show(){if(document.hidden)return;var g=events[gi%events.length];gi++;toast.innerHTML="";var media;if(g.photo){media=document.createElement("img");media.src=g.photo;media.alt="";media.loading="lazy";media.onerror=function(){var s=document.createElement("span");s.className="home213-init";s.textContent=(g.name||"G").charAt(0).toUpperCase();if(media.parentNode)media.parentNode.replaceChild(s,media);};}else{media=document.createElement("span");media.className="home213-init";media.textContent=(g.name||"G").charAt(0).toUpperCase();}var txt=document.createElement("div");var st=document.createElement("strong");if(g.kind==="premium")st.className="prem";st.textContent=g.label;var nm=document.createElement("span");nm.textContent=g.name;txt.appendChild(st);txt.appendChild(nm);if(g.category){var sm=document.createElement("small");sm.textContent=g.category;txt.appendChild(sm);}toast.appendChild(media);toast.appendChild(txt);toast.classList.add("show");setTimeout(function(){toast.classList.remove("show");},4200);}setTimeout(function(){show();setInterval(show,9000);},2600);})();</script>';
+}
 /* Pedido nº 124: pagina de planos aprovada (mockup v4). Avaliacoes = as
    MESMAS frases do nº 94 (nada inventado aqui); publicados = grupos REAIS
    recentes da mesma consulta do nº 94 (checkout_recent_groups_94). */

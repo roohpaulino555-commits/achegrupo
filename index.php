@@ -612,7 +612,13 @@ if ($p === 'home') {
             . $search
             . $premium133($destaques115)
             . $vertical132('Em alta', $emAlta115, 'flame', 4)
-            . $recentes145($recentes115);
+            . $recentes145($recentes115)
+            // Pedido nº 213: pop-ups de atividade real SO na pagina
+            // inicial (este ramo e a home sem busca/categoria): grupo
+            // novo publicado e grupo que virou Premium, sempre dos
+            // OUTROS — nunca dos grupos do proprio usuario logado
+            // (home_activity_html_213, em lib.php).
+            . home_activity_html_213();
         if (!str_contains($body, 'card')) $body .= '<section class="box empty-state">' . icon_svg('users', 'ic ic-empty') . '<p>Nenhum grupo publicado ainda. Seja o primeiro!</p><p><a class="btn" href="?p=cadastrar-grupo">Cadastre seu grupo grátis</a></p></section>';
     }
     if ($q !== '') {
