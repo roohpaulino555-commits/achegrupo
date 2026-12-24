@@ -53,6 +53,7 @@ function layout(string $title, string $body, array $seo = []): void {
             elseif ($bType206 === 'highlight_expiring') $bShort206 = str_starts_with($bTitle206, 'Faltam') ? $bTitle206 : (preg_match('/vence em [0-9]+h/', (string)($bn['body'] ?? '')) ? 'Faltam poucas horas pro seu destaque acabar' : 'Faltam poucos dias pro seu destaque acabar');
             elseif ($bType206 === 'highlight_expired') $bShort206 = 'Seu destaque acabou';
             elseif ($bType206 === 'affiliate_reward') $bShort206 = 'Você ganhou destaque grátis';
+            elseif ($bType206 === 'group_liked') $bShort206 = 'Alguém curtiu seu grupo';
             else {
                 $bShort206 = $bTitle206;
                 if (mb_strlen($bShort206) > 56) { $bCut206 = mb_substr($bShort206, 0, 53); $bSp206 = mb_strrpos($bCut206, ' '); if ($bSp206 !== false && $bSp206 > 30) $bCut206 = mb_substr($bCut206, 0, $bSp206); $bShort206 = rtrim($bCut206, ' .,;:') . '…'; }
@@ -772,6 +773,29 @@ if ($p === 'grupo') {
         . '<div class="detail-stat"><strong>' . number_format((int)$g['views'], 0, ',', '.') . '</strong><span>visualizações</span></div>'
         . '<div class="detail-stat"><strong>' . number_format((int)$g['clicks'], 0, ',', '.') . '</strong><span>cliques em Entrar</span></div>'
         . '</div></div>';
+    // Pedido nº 209: CURTIR (coracao) e SALVAR com contadores REAIS
+    // (COUNT das tabelas group_likes209/group_saves209) e estado de
+    // quem esta vendo (curtido/salvo em destaque). Salvar deslogado
+    // passa pela rota, que pede entrar/cadastrar.
+    $likeCount209 = group_like_count_209((int)$g['id']);
+    $saveCount209 = group_save_count_209((int)$g['id']);
+    $liked209 = group_user_liked_209((int)$g['id']);
+    $curUser209 = current_user();
+    $saved209 = $curUser209 ? group_user_saved_209((int)$g['id'], (int)$curUser209['id']) : false;
+    $likeSave209 = '<style>'
+        . '.ls209{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:14px 0 4px}'
+        . '.ls209 form{margin:0}'
+        . '.ls209-btn{display:inline-flex;align-items:center;gap:8px;background:#fff;border:1.5px solid #dfe6e1;border-radius:999px;padding:10px 18px;font-weight:800;font-size:.98rem;color:#24352b;cursor:pointer;line-height:1.2}'
+        . '.ls209-btn .ic{width:20px;height:20px}'
+        . '.ls209-btn small{font-weight:700;color:#5b6b62;font-size:.86rem}'
+        . '.ls209-btn.on-like{border-color:#f3b8c6;background:#fff0f4;color:#c21847}.ls209-btn.on-like .ic{fill:#e0245e;stroke:#e0245e}.ls209-btn.on-like small{color:#c21847}'
+        . '.ls209-btn.on-save{border-color:#22b45e;background:#effaf2;color:#0a7a42}.ls209-btn.on-save .ic{fill:#12a150;stroke:#12a150}.ls209-btn.on-save small{color:#0a7a42}'
+        . '</style>'
+        . '<div class="ls209" role="group" aria-label="Curtir e salvar este grupo">'
+        . '<form method="post" action="?p=grupo-curtir"><input type="hidden" name="id" value="' . (int)$g['id'] . '"><button type="submit" class="ls209-btn' . ($liked209 ? ' on-like' : '') . '" aria-pressed="' . ($liked209 ? 'true' : 'false') . '">' . icon_svg('heart') . ' Curtir <small>' . number_format($likeCount209, 0, ',', '.') . '</small></button></form>'
+        . '<form method="post" action="?p=grupo-salvar"><input type="hidden" name="id" value="' . (int)$g['id'] . '"><button type="submit" class="ls209-btn' . ($saved209 ? ' on-save' : '') . '" aria-pressed="' . ($saved209 ? 'true' : 'false') . '">' . icon_svg('bookmark') . ($saved209 ? ' Salvo' : ' Salvar') . ' <small>' . number_format($saveCount209, 0, ',', '.') . '</small></button></form>'
+        . '</div>'
+        . ($curUser209 ? '' : '<p class="meta" style="text-align:center;margin:2px 0 0">Pra salvar, entre ou crie sua conta — seus salvos ficam no seu painel.</p>');
     // Pedido nº 49 (itens 4 e 5): em grupo +18, AVISO de responsabilidade
     // bem visivel e DENUNCIA prioritaria com motivos prontos.
     $adultBox = '';
@@ -795,6 +819,7 @@ if ($p === 'grupo') {
         . '<section class="box detail detail-v2">' . $flash . $detailHead
         . '<div class="detail-join">' . $joinBtn
         . '<p class="link-detail">' . link_badge($g, true) . '</p></div>'
+        . $likeSave209
         . $adultBox
         . '<div class="detail-section"><h2>Sobre o grupo</h2><p>' . nl2br(e($g['description'])) . '</p></div>'
         . $rulesHtml
@@ -857,6 +882,62 @@ if ($p === 'grupo') {
         'mainEntity'=>['@type'=>'Thing','name'=>$g['name'],'description'=>$g['description'],'category'=>$g['category']]];
     $ogImg = !empty($g['is_adult']) ? '' : (!empty($g['banner_url']) ? (str_starts_with($g['banner_url'],'http') ? $g['banner_url'] : site_base().'/'.ltrim($g['banner_url'],'/')) : (!empty($g['photo_url']) && str_starts_with($g['photo_url'],'http') ? $g['photo_url'] : ''));
     layout($g['name'] . ' | Grupo de WhatsApp de ' . $g['category'] . $placeTxt, $body, ['description'=>$seoDesc,'canonical'=>group_url($g),'schema'=>$gSchema,'image'=>$ogImg,'robots'=> !empty($g['is_adult']) ? 'noindex,follow' : 'index,follow']); exit;
+}
+
+// ---------- Pedido nº 209: CURTIR / SALVAR na pagina do grupo ----------
+// Curtir: coracao + contador real; tocar de novo desfaz. Vale logado ou
+// visitante (identidade em like_key_209). Ao curtir (nao ao descurtir),
+// o dono recebe a notificacao curta no sininho: 'Alguém curtiu seu grupo'.
+if ($p === 'grupo-curtir' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $gid = (int)($_POST['id'] ?? 0);
+    $st = db()->prepare("SELECT * FROM groups_whats WHERE id=? AND status='approved'");
+    $st->execute([$gid]);
+    $g = $st->fetch(PDO::FETCH_ASSOC);
+    if ($g) {
+        $key = like_key_209();
+        $uid = (int)($_SESSION['uid'] ?? 0);
+        $st2 = db()->prepare("SELECT id FROM group_likes209 WHERE group_id=? AND user_key=? LIMIT 1");
+        $st2->execute([$gid, $key]);
+        $existing = $st2->fetch(PDO::FETCH_ASSOC);
+        if ($existing) {
+            db()->prepare("DELETE FROM group_likes209 WHERE id=?")->execute([(int)$existing['id']]);
+            $_SESSION['link_flash'] = 'Você descurtiu este grupo.';
+        } else {
+            try { db()->prepare("INSERT INTO group_likes209 (group_id, user_id, user_key) VALUES (?,?,?)")->execute([$gid, $uid, $key]); } catch (Throwable $e) {}
+            notify_owner_group_liked_209($g);
+            $_SESSION['link_flash'] = 'Você curtiu este grupo.';
+        }
+    }
+    header('Location: ?p=grupo&id=' . $gid); exit;
+}
+// Salvar: so logado (os salvos moram no Meu Painel, aba SALVOS); tocar
+// de novo tira dos salvos. Deslogado: guarda a intencao, pede pra
+// entrar/cadastrar e, depois do login, salva sozinho e volta pro grupo.
+if ($p === 'grupo-salvar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $gid = (int)($_POST['id'] ?? 0);
+    $voltarPainel = (($_POST['voltar'] ?? '') === 'painel');
+    $u = current_user();
+    if (!$u) {
+        $_SESSION['pending_save_209'] = $gid;
+        $_SESSION['link_flash'] = 'Entre ou crie sua conta pra salvar este grupo: ele fica na aba Salvos do seu painel.';
+        header('Location: ?p=entrar-conta'); exit;
+    }
+    $st = db()->prepare("SELECT * FROM groups_whats WHERE id=? AND status='approved'");
+    $st->execute([$gid]);
+    $g = $st->fetch(PDO::FETCH_ASSOC);
+    if ($g) {
+        if (group_user_saved_209($gid, (int)$u['id'])) {
+            db()->prepare("DELETE FROM group_saves209 WHERE group_id=? AND user_id=?")->execute([$gid, (int)$u['id']]);
+            $_SESSION['link_flash'] = 'Grupo removido dos seus salvos.';
+            if ($voltarPainel) $_SESSION['painel_flash'] = 'Grupo removido dos seus salvos.';
+        } else {
+            try { db()->prepare("INSERT INTO group_saves209 (group_id, user_id) VALUES (?,?)")->execute([$gid, (int)$u['id']]); } catch (Throwable $e) {}
+            $_SESSION['link_flash'] = 'Grupo salvo! Ele está na aba Salvos do seu painel.';
+            if ($voltarPainel) $_SESSION['painel_flash'] = 'Grupo salvo na aba Salvos.';
+        }
+    }
+    if ($voltarPainel) { header('Location: ?p=painel&aba=salvos'); exit; }
+    header('Location: ?p=grupo&id=' . $gid); exit;
 }
 
 // Pedido nº 2: voto da comunidade sobre o link (funcionou ou nao).
@@ -1109,6 +1190,8 @@ if ($p === 'entrar-conta') {
                 session_regenerate_id(true); // pedido nº 35: sessao nova no cadastro
                 $_SESSION['uid'] = $newUid125b;
                 user_remember_issue(); // pedido nº 118: conta nova ja nasce 'manter conectado' (30 dias)
+                $pendingSave209 = apply_pending_save_209(); // nº 209: salvar pendente (tocou em Salvar deslogado)
+                if ($pendingSave209 > 0) { $_SESSION['link_flash'] = 'Grupo salvo! Ele está na aba Salvos do seu painel.'; header('Location: ?p=grupo&id=' . $pendingSave209); exit; }
                 header('Location: ' . $destAfterLogin); exit;
             } catch (Throwable $e) { $err = 'Este e-mail já tem conta. Faça login.'; }
         } else {
@@ -1124,6 +1207,8 @@ if ($p === 'entrar-conta') {
                     session_regenerate_id(true); // pedido nº 35: sessao nova no login
                     $_SESSION['uid'] = (int)$u['id'];
                     user_remember_issue(); // pedido nº 118: logou = fica logado 30 dias neste aparelho
+                    $pendingSave209 = apply_pending_save_209(); // nº 209: salvar pendente (tocou em Salvar deslogado)
+                    if ($pendingSave209 > 0) { $_SESSION['link_flash'] = 'Grupo salvo! Ele está na aba Salvos do seu painel.'; header('Location: ?p=grupo&id=' . $pendingSave209); exit; }
                     header('Location: ' . $destAfterLogin); exit;
                 }
                 login_register_fail($_POST['email'] ?? '');
@@ -1260,7 +1345,7 @@ if ($p === 'definir-senha-codigo') {
 }
 if ($p === 'sair') { user_remember_revoke_current(); admin_remember_revoke_current(); session_destroy(); header('Location: ?p=home'); exit; } // nº 118: Sair revoga o 'manter conectado' do cliente deste aparelho na hora
 
-if($p==='criar-conta'){$err='';$refCode125=trim((string)($_SESSION['aff_ref']??($_COOKIE['achegrupo_ref']??($_GET['ref']??''))));$refUser125=$refCode125!==''?affiliate_user_by_code($refCode125):null;if($_SERVER['REQUEST_METHOD']==='POST'){$hash=password_hash($_POST['password']??'',PASSWORD_DEFAULT);$isAdmin=mb_strtolower(trim($_POST['email']??''))===mb_strtolower(admin_email())?1:0;try{db()->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,?)")->execute([trim($_POST['name']??''),trim($_POST['email']??''),$hash,$isAdmin]);$newUid125=(int)db()->lastInsertId();if($refUser125) affiliate_register_referral((int)$refUser125['id'],$newUid125,$refCode125);session_regenerate_id(true);$_SESSION['uid']=$newUid125;user_remember_issue();header('Location: ?p=painel');exit;}catch(Throwable $e){$err='Este e-mail já tem conta. Faça login.';}}layout('Criar conta — AcheLinks Grupos WhatsApp','<section class="box auth-box"><img class="auth-logo" src="' . e(site_base()) . '/assets/logo-achegrupo-empilhada.webp?v=50" alt="AcheLinks Grupos WhatsApp" width="900" height="587"><h1>Criar conta grátis</h1>'.($refUser125?'<p class="ok"><strong>Você entrou pelo convite de um afiliado!</strong> Ao publicar seu primeiro grupo, você ganha <strong>+'.affiliate_bonus_hours().' horas</strong> no primeiro anúncio grátis — sem pagar nada.</p>':'').($err?'<p class="err">'.e($err).'</p>':'').'<form method="post"><label>Seu nome<input name="name" required placeholder="Seu nome" autocomplete="name"></label><label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha<input name="password" type="password" required placeholder="Senha" autocomplete="new-password"></label><button class="btn big">Criar conta</button></form><p class="meta auth-alt">Já tem conta? <a href="?p=entrar-conta">Entrar</a></p></section>');exit;}// ---------- Cadastro de grupo em 2 etapas + banner obrigatorio + antifraude ----------
+if($p==='criar-conta'){$err='';$refCode125=trim((string)($_SESSION['aff_ref']??($_COOKIE['achegrupo_ref']??($_GET['ref']??''))));$refUser125=$refCode125!==''?affiliate_user_by_code($refCode125):null;if($_SERVER['REQUEST_METHOD']==='POST'){$hash=password_hash($_POST['password']??'',PASSWORD_DEFAULT);$isAdmin=mb_strtolower(trim($_POST['email']??''))===mb_strtolower(admin_email())?1:0;try{db()->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,?)")->execute([trim($_POST['name']??''),trim($_POST['email']??''),$hash,$isAdmin]);$newUid125=(int)db()->lastInsertId();if($refUser125) affiliate_register_referral((int)$refUser125['id'],$newUid125,$refCode125);session_regenerate_id(true);$_SESSION['uid']=$newUid125;user_remember_issue();$pendingSave209=apply_pending_save_209();if($pendingSave209>0){$_SESSION['link_flash']='Grupo salvo! Ele está na aba Salvos do seu painel.';header('Location: ?p=grupo&id='.$pendingSave209);exit;}header('Location: ?p=painel');exit;}catch(Throwable $e){$err='Este e-mail já tem conta. Faça login.';}}layout('Criar conta — AcheLinks Grupos WhatsApp','<section class="box auth-box"><img class="auth-logo" src="' . e(site_base()) . '/assets/logo-achegrupo-empilhada.webp?v=50" alt="AcheLinks Grupos WhatsApp" width="900" height="587"><h1>Criar conta grátis</h1>'.($refUser125?'<p class="ok"><strong>Você entrou pelo convite de um afiliado!</strong> Ao publicar seu primeiro grupo, você ganha <strong>+'.affiliate_bonus_hours().' horas</strong> no primeiro anúncio grátis — sem pagar nada.</p>':'').($err?'<p class="err">'.e($err).'</p>':'').'<form method="post"><label>Seu nome<input name="name" required placeholder="Seu nome" autocomplete="name"></label><label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha<input name="password" type="password" required placeholder="Senha" autocomplete="new-password"></label><button class="btn big">Criar conta</button></form><p class="meta auth-alt">Já tem conta? <a href="?p=entrar-conta">Entrar</a></p></section>');exit;}// ---------- Cadastro de grupo em 2 etapas + banner obrigatorio + antifraude ----------
 if ($p === 'cadastrar-grupo') {
     $u = current_user();
     if (!$u) { header('Location: ?p=entrar-conta'); exit; }
@@ -1640,6 +1725,26 @@ if ($p === 'painel') {
     // e ancorado em #corrigir-<id>), mesmo se o selo ainda nao estiver
     // marcado como quebrado.
     $corrigirId139 = (int)($_GET['corrigir'] ?? 0);
+    // Pedido nº 209: aba SALVOS do painel — todos os grupos que a
+    // pessoa salvou na pagina do grupo (group_saves209), em cartoes
+    // iguais aos das listas, com botao pra tirar dos salvos.
+    $aba209 = (($_GET['aba'] ?? '') === 'salvos') ? 'salvos' : 'grupos';
+    $savedRows209 = saved_groups_209((int)$u['id']);
+    $tabs209 = '<style>.mp-tabs209{display:flex;gap:8px;margin:0 0 16px}.mp-tabs209 a{flex:1;text-align:center;padding:11px 10px;border:1.5px solid #dfe6e1;border-radius:12px;background:#fff;color:#24352b;font-weight:800;text-decoration:none}.mp-tabs209 a.on{background:#12a150;border-color:#12a150;color:#fff}.sv209-remove{margin:0 0 12px}.sv209-remove button{background:#fff;border:1px solid #dfe6e1;border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer;color:#7a2b3a}</style>'
+        . '<nav class="mp-tabs209" aria-label="Abas do painel"><a href="?p=painel"' . ($aba209 === 'grupos' ? ' class="on"' : '') . '>Meus grupos</a><a href="?p=painel&amp;aba=salvos"' . ($aba209 === 'salvos' ? ' class="on"' : '') . '>Salvos (' . count($savedRows209) . ')</a></nav>';
+    $savedHtml209 = '';
+    if ($aba209 === 'salvos') {
+        if (!$savedRows209) {
+            $savedHtml209 = '<div class="mp-empty">' . icon_svg('bookmark', 'ic ic-empty') . '<h2>Você ainda não salvou nenhum grupo</h2><p>Na página de um grupo, toque em <strong>Salvar</strong>: ele aparece aqui, nesta aba Salvos, pra você achar depois.</p><p><a class="btn big" href="?p=home">Encontrar grupos</a></p></div>';
+        } else {
+            $savedHtml209 = '<p class="meta" style="margin:0 0 12px">Grupos que você salvou — toque no cartão pra abrir a página do grupo.</p><div class="grid">';
+            foreach ($savedRows209 as $sg209) {
+                $savedHtml209 .= '<div>' . group_card($sg209, 'salvos')
+                    . '<form class="sv209-remove" method="post" action="?p=grupo-salvar"><input type="hidden" name="id" value="' . (int)$sg209['id'] . '"><input type="hidden" name="voltar" value="painel"><button type="submit">' . icon_svg('bookmark') . ' Tirar dos salvos</button></form></div>';
+            }
+            $savedHtml209 .= '</div>';
+        }
+    }
     // Pedido nº 117: painel APROVADO no mockup v1 (2026-12-23 18:30).
     // SEM o cabecalho com logo do desenho (o site ja tem o dele, no layout)
     // e SEM a barra de navegacao de baixo do desenho (idem). O painel
@@ -1653,9 +1758,16 @@ if ($p === 'painel') {
     // vazio convidando a divulgar o primeiro grupo. Os cartoes (resumo e
     // grupos) so aparecem quando ele cadastra um link.
     if (!$rows) {
+        $h .= $tabs209;
+        if ($aba209 === 'salvos') { $h .= $savedHtml209; layout('Meu painel', $h . '</section>'); exit; }
         $h .= '<div class="mp-empty">' . icon_svg('users', 'ic ic-empty') . '<h2>Você ainda não divulgou nenhum grupo</h2><p>Quando você cadastrar o link do seu grupo de WhatsApp, ele aparece aqui neste painel, com os cliques e o tempo restante.</p><p><a class="btn big" href="?p=cadastrar-grupo">Divulgar meu primeiro grupo</a></p></div>';
         layout('Meu painel', $h . '</section>'); exit;
     }
+    if ($aba209 === 'salvos') {
+        $h .= $tabs209 . $savedHtml209;
+        layout('Meu painel', $h . '</section>'); exit;
+    }
+    $h .= $tabs209;
     $publishedCount = 0; $totalClicks = 0;
     foreach ($rows as $gr) { if (($gr['status'] ?? '') === 'approved') $publishedCount++; $totalClicks += (int)($gr['clicks'] ?? 0); }
     // Pedido nº 129 (mockup v2): resumo igual ao desenho — "N grupo(s)
