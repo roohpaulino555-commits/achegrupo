@@ -3550,12 +3550,12 @@ function premium_card(array $g): string {
     $photo = public_photo($g) ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
     return '<article class="pcard card-clickable">'
         . '<a class="card-link" href="' . e(group_url($g)) . '" aria-label="Ver grupo ' . e($g['name']) . '"></a>'
-        . '<div class="pcard-top"><span class="pcard-photo"><img width="104" height="104" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '"></span>'
+        . '<div class="pcard-top"><span class="pcard-photo"><img width="72" height="72" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '"></span>'
         . '<div class="pcard-head"><p class="pcard-badge-row">' . premium_badge() . '</p>'
         . '<h3 class="pcard-name">' . e($g['name']) . '</h3>'
         . '<p class="pcard-summary">' . e(premium_summary($g)) . '</p></div></div>'
-        . '<p class="pcard-clicks">' . icon_svg('eye') . ' ' . number_format((int)($g['impressions'] ?? 0), 0, ',', '.') . ' impressões</p>'
-        . '<a class="pcard-join" href="' . e(site_base()) . '/?p=entrar&id=' . (int)$g['id'] . '&origem=premium" rel="nofollow">' . icon_svg('message') . ' Entrar no grupo</a></article>';
+        . '<div class="pcard-foot"><span class="pcard-clicks">' . icon_svg('eye') . ' ' . number_format((int)($g['impressions'] ?? 0), 0, ',', '.') . ' impressões</span>'
+        . '<a class="pcard-join" href="' . e(site_base()) . '/?p=entrar&id=' . (int)$g['id'] . '&origem=premium" rel="nofollow">' . icon_svg('message') . ' Entrar no grupo</a></div></article>';
 }
 
 // Pedido nº 4: estatisticas do painel por plano.
