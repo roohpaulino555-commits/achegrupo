@@ -235,6 +235,12 @@ if ($p === 'home') {
         // Recentes do nº 145 — todo grupo no ar fica ALCANCAVEL, com o
         // total aberto ("X grupos no ar") e "Pagina X de Y" (param sp).
         $allRows146 = fetch_groups($where, $params, paid_first_order('clicks DESC, created_at DESC'), 1000, false);
+        // Pedido nº 159: busca e categoria ordenadas pela RECOMENDACAO
+        // (desempenho real + categorias que este visitante mais abre;
+        // na busca, o termo casando no nome/categoria segue na frente).
+        // Abrir uma categoria ensina o perfil do visitante (sinal real).
+        if ($cat !== '') reco159_note_category($cat, 3.0);
+        $allRows146 = reco159_order($allRows146, reco159_profile(), $q !== '' ? 'search' : 'category', $q);
         $total146 = count($allRows146);
         $per146 = 20;
         $pages146 = max(1, (int)ceil($total146 / $per146));
@@ -289,8 +295,16 @@ if ($p === 'home') {
         // Pedido nº 143: Em Alta e Recentes buscam SO grupos SEM destaque
         // ativo ($freeOnly143) e ordenam sem paid_first_order — pago nao
         // entra nessas secoes nem como prioridade.
-        $emAlta115 = home_rotate_select(fetch_groups($freeOnly143, [], 'clicks DESC', 48, false), 12);
+        // Pedido nº 159 (EVOLUI a rotacao do nº 115): Em Alta pela
+        // RECOMENDACAO inteligente — desempenho real (impressoes que
+        // viram cliques), categorias que este visitante mais abre,
+        // chance pros grupos novos/pouco exibidos, variedade entre
+        // categorias e sem repetir pro mesmo visitante o que ele ja
+        // viu. Premium segue intocado: so pagos, so no carrossel.
+        $prof159 = reco159_profile();
+        $emAlta115 = reco159_select(fetch_groups($freeOnly143, [], 'clicks DESC', 72, false), 12, $prof159, 'home');
         record_impressions($emAlta115);
+        reco159_note_seen(array_map(fn($g) => (int)$g['id'], $emAlta115));
         $shownFree115 = [];
         foreach ($emAlta115 as $g115) $shownFree115[] = (int)$g115['id'];
         // Pedido nº 145 (2026-12-23): Recentes com PAGINACAO — nada de
@@ -304,6 +318,11 @@ if ($p === 'home') {
         // #recentes devolve a pessoa pra secao ao trocar de pagina.
         $recPool145 = fetch_groups($freeOnly143, [], 'created_at DESC', 500, false);
         $recPool145 = array_values(array_filter($recPool145, fn($g) => !is_highlight($g) && !in_array((int)$g['id'], $shownFree115, true)));
+        // Pedido nº 159: Recentes ordenados pela recomendacao no modo
+        // 'recent' (recencia pesa forte, mas desempenho, afinidade do
+        // visitante, variedade e anti-repeticao entram antes da
+        // paginacao do nº 145 — as paginas deixam de ser sempre iguais).
+        $recPool145 = reco159_order($recPool145, $prof159, 'recent');
         $recPer145 = 10;
         $recTotal145 = count($recPool145);
         $recPages145 = max(1, (int)ceil($recTotal145 / $recPer145));
@@ -311,6 +330,7 @@ if ($p === 'home') {
         if ($recPage145 > $recPages145) $recPage145 = $recPages145;
         $recentes115 = array_slice($recPool145, ($recPage145 - 1) * $recPer145, $recPer145);
         record_impressions($recentes115);
+        reco159_note_seen(array_map(fn($g) => (int)$g['id'], $recentes115)); // nº 159: o que ja foi mostrado perde prioridade na proxima visita
         // Pedido nº 132: inicial reorganizada.
         // (1+2) A antiga secao "Destaques" vira PREMIUM, so de pagos, em
         // CARROSSEL: um grupo por slide, a pessoa desliza pro lado.
@@ -431,6 +451,11 @@ if ($p === 'grupo') {
     // Pedido nº 20: cada visita a pagina do grupo soma 1 visualizacao.
     register_group_view((int)$g['id']);
     $g['views'] = (int)($g['views'] ?? 0) + 1;
+    // Pedido nº 159: abrir a pagina do grupo ensina a recomendacao —
+    // a categoria dele ganha peso no perfil deste visitante e o grupo
+    // entra nos "ja vistos" (nao fica se repetindo pra mesma pessoa).
+    reco159_note_category((string)$g['category'], 2.0);
+    reco159_note_seen([(int)$g['id']]);
     // Pedido nº 20: quem esta PAGANDO aparece como VIP, com selo forte e
     // grande (substitui o selo antigo de Destaque nesta pagina).
     $gold = is_highlight($g) ? vip_badge(true) . ' <span class="badge-verified">' . icon_svg('check') . ' Verificado</span> <span class="meta">Destaque VIP até ' . e(date('d/m/Y', strtotime($g['highlight_until']))) . '</span>' : '';
@@ -512,7 +537,20 @@ if ($p === 'grupo') {
         . $promo . '</section>';
     // Pedido nº 4: "Grupos relacionados" (mesma categoria) — pagos primeiro,
     // com cartao maior/banner/selo; gratis so depois dos pagos.
-    $related = fetch_groups('category = ? AND id != ? AND is_adult = ?', [$g['category'], (int)$g['id'], (int)$g['is_adult']], paid_first_order('clicks DESC'), 6);
+    // Pedido nº 159: relacionados pela RECOMENDACAO — pool maior da
+    // mesma categoria, selecao por desempenho real + afinidade +
+    // novidade + variedade, sem repetir o que este visitante ja viu;
+    // pagos da categoria mantem prioridade (regra do nº 4). Se a
+    // categoria tiver poucos, completa com recomendados de outras
+    // categorias (nunca da area adulta pra grupo comum, e vice-versa).
+    $related = reco159_select(fetch_groups('category = ? AND id != ? AND is_adult = ?', [$g['category'], (int)$g['id'], (int)$g['is_adult']], paid_first_order('clicks DESC'), 24, false), 6, reco159_profile(), 'related');
+    if (count($related) < 6) {
+        $relIds159 = array_map(fn($x) => (int)$x['id'], $related);
+        $fill159 = reco159_select(fetch_groups('category != ? AND id != ? AND is_adult = ?', [$g['category'], (int)$g['id'], (int)$g['is_adult']], paid_first_order('clicks DESC'), 24, false), 6 - count($related), reco159_profile(), 'related', $relIds159);
+        $related = array_merge($related, $fill159);
+    }
+    record_impressions($related);
+    reco159_note_seen(array_map(fn($x) => (int)$x['id'], $related));
     if ($related) {
         $body .= '<section><h2>Grupos relacionados</h2><div class="grid">';
         foreach ($related as $rg) $body .= group_card($rg, 'relacionados');
@@ -602,6 +640,11 @@ if ($p === 'entrar') {
     if ($row && !empty($row['is_adult']) && empty($_SESSION['adult_ok'])) { header('Location: ?p=home&cat=' . urlencode('Adulto 18+')); exit; }
     $url = $row['invite_url'] ?? null;
     if ($url) {
+        // Pedido nº 159: clicar em Entrar e o sinal mais forte do
+        // visitante — a categoria deste grupo ganha o maior peso no
+        // perfil de recomendacao dele.
+        reco159_note_category((string)($row['category'] ?? ''), 4.0);
+        reco159_note_seen([(int)$row['id']]);
         $origem = (string)($_GET['origem'] ?? 'direto');
         // Pedido nº 77 (SUBSTITUI a tela de passagem do nº 74, removida):
         // estrategia ativa e SEM cookie valido = 1o clique: conta como

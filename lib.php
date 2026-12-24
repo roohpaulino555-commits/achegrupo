@@ -3625,6 +3625,171 @@ function premium_badge(): string {
 // Quem chama busca um POOL maior (ex.: 48) e pede os $limit primeiros
 // desta funcao: como a ordem muda a cada janela, o CONJUNTO exibido
 // tambem muda ao longo do tempo e todos ganham exposicao.
+// ---------- Pedido nº 159: ALGORITMO DE RECOMENDACAO INTELIGENTE ----------
+// O site APRENDE o que mostrar pra cada pessoa, sem ordem engessada.
+// Sinais REAIS do proprio site (nada inventado):
+//  - Desempenho de cada grupo: impressoes -> visualizacoes -> cliques
+//    (CTR suavizado: grupo com poucas impressoes nao ganha nem perde
+//    so pela sorte das primeiras exibicoes).
+//  - Afinidade do visitante: categorias que ELE abre (pagina de
+//    categoria), ve (pagina do grupo) e clica (botao Entrar, o sinal
+//    mais forte) nesta e em visitas anteriores — guardadas num cookie
+//    proprio de 30 dias (ag_reco159, so categorias e ids vistos, sem
+//    nenhum dado pessoal) + na sessao.
+//  - Exploracao: grupo novo (<7 dias) ou ainda com poucas impressoes
+//    ganha bonus pra ter chance real de aparecer e provar desempenho.
+//  - Variedade: teto por categoria na selecao (rodizio guloso) — uma
+//    categoria so nao domina a lista.
+//  - Anti-repeticao: grupo ja mostrado pra ESTE visitante perde
+//    prioridade na proxima selecao (recarregar mostra outros).
+//  - Frescor controlado: semente por visitante+janela de 10 min (a
+//    mesma janela do nº 115) desempata grupos parecidos de um jeito
+//    diferente pra cada pessoa e a cada janela.
+// Regras que NAO mudam: pago (destaque ativo) mantem prioridade e o
+// Premium segue SO no carrossel (quem chama separa os pagos antes);
+// nenhuma metrica e inventada — tudo sai de impressions/views/clicks.
+// Este algoritmo e o padrao da FAMILIA DE DIRETORIOS (nº 158): os
+// proximos sites de grupos/canais herdam reco159_* daqui.
+function reco159_profile(): array {
+    static $prof = null;
+    if (!empty($GLOBALS['reco159_dirty'])) { $prof = null; $GLOBALS['reco159_dirty'] = false; }
+    if ($prof !== null) return $prof;
+    $prof = ['cats' => [], 'seen' => []];
+    $raw = '';
+    if (!empty($_COOKIE['ag_reco159'])) {
+        $dec = base64_decode((string)$_COOKIE['ag_reco159'], true);
+        if (is_string($dec) && $dec !== '') $raw = $dec;
+    } elseif (!empty($_SESSION['reco159'])) {
+        $raw = (string)$_SESSION['reco159'];
+    }
+    if ($raw !== '') {
+        $j = json_decode($raw, true);
+        if (is_array($j)) {
+            foreach ((array)($j['cats'] ?? []) as $k => $v) if (is_string($k) && $k !== '' && is_numeric($v)) $prof['cats'][$k] = max(0.0, min(50.0, (float)$v));
+            foreach ((array)($j['seen'] ?? []) as $v) if (is_numeric($v) && (int)$v > 0) $prof['seen'][] = (int)$v;
+        }
+    }
+    if (!empty($_SESSION['reco159'])) {
+        $j = json_decode((string)$_SESSION['reco159'], true);
+        if (is_array($j)) {
+            foreach ((array)($j['cats'] ?? []) as $k => $v) if (is_string($k) && $k !== '' && is_numeric($v)) $prof['cats'][$k] = max($prof['cats'][$k] ?? 0.0, (float)$v);
+            foreach ((array)($j['seen'] ?? []) as $v) if (is_numeric($v) && (int)$v > 0 && !in_array((int)$v, $prof['seen'], true)) $prof['seen'][] = (int)$v;
+        }
+    }
+    $prof['seen'] = array_slice(array_values(array_unique($prof['seen'])), -40);
+    return $prof;
+}
+function reco159_save(array $prof): void {
+    // Mantem so as 12 categorias mais fortes e os 40 ultimos vistos.
+    $cats = $prof['cats'] ?? [];
+    arsort($cats);
+    $prof['cats'] = array_slice($cats, 0, 12, true);
+    $prof['seen'] = array_slice(array_values(array_unique(array_map('intval', $prof['seen'] ?? []))), -40);
+    $raw = json_encode($prof, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '';
+    $_SESSION['reco159'] = $raw;
+    if (!headers_sent() && $raw !== '') {
+        setcookie('ag_reco159', base64_encode($raw), ['expires' => time() + 30 * 86400, 'path' => '/', 'samesite' => 'Lax',
+            'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'), 'httponly' => true]);
+    }
+}
+function reco159_note_category(string $cat, float $weight): void {
+    $cat = trim($cat);
+    if ($cat === '' || $weight <= 0) return;
+    $prof = reco159_profile();
+    $prof['cats'][$cat] = min(50.0, (float)($prof['cats'][$cat] ?? 0) + $weight);
+    reco159_save($prof);
+    // Atualiza o cache estatico via nova leitura da sessao/cookie.
+    $GLOBALS['reco159_dirty'] = true;
+}
+function reco159_note_seen(array $ids): void {
+    $ids = array_values(array_filter(array_map('intval', $ids), fn($i) => $i > 0));
+    if (!$ids) return;
+    $prof = reco159_profile();
+    $prof['seen'] = array_merge($prof['seen'], $ids);
+    reco159_save($prof);
+    $GLOBALS['reco159_dirty'] = true;
+}
+function reco159_ctr_score(array $g): float {
+    $imp = max(0, (int)($g['impressions'] ?? 0));
+    $clk = max(0, (int)($g['clicks'] ?? 0));
+    $vie = max(0, (int)($g['views'] ?? 0));
+    // CTR suavizado (prior fraco): (cliques+1.5)/(impressoes+30).
+    $ctr = ($clk + 1.5) / ($imp + 30);
+    return $ctr * 60.0 + log1p($clk) * 0.45 + log1p($vie) * 0.10;
+}
+function reco159_score(array $g, array $prof, string $mode = 'home'): float {
+    $s = reco159_ctr_score($g);
+    // Afinidade: peso da categoria deste grupo no perfil do visitante.
+    $cat = (string)($g['category'] ?? '');
+    $w = (float)($prof['cats'][$cat] ?? 0);
+    if ($w > 0) $s += min(3.0, $w * 0.22);
+    // Novidade/exploracao: novo de verdade ou ainda pouco exibido.
+    $age = !empty($g['created_at']) ? (time() - (int)strtotime((string)$g['created_at'])) : PHP_INT_MAX;
+    if ($age >= 0 && $age < 86400) $s += 1.7;
+    elseif ($age >= 0 && $age < 7 * 86400) $s += 0.9;
+    $imp = (int)($g['impressions'] ?? 0);
+    if ($imp < 50) $s += 0.9; elseif ($imp < 200) $s += 0.4;
+    // Modo Recentes: recencia pesa forte (a secao continua "recentes",
+    // mas ordenada pela recomendacao, nao mais so pela data crua).
+    if ($mode === 'recent' && $age >= 0) $s += max(0.0, 3.0 - ($age / 86400) * 0.35);
+    // Ja visto por este visitante: perde prioridade (sem sumir).
+    if (in_array((int)($g['id'] ?? 0), $prof['seen'] ?? [], true)) $s -= 2.5;
+    // Frescor por visitante+janela (desempate vivo, muda a cada 10 min).
+    $seed = (string)(session_id() ?: '') . '|' . home_rotation_window() . '|' . (int)($g['id'] ?? 0);
+    $s += (hexdec(substr(hash('sha256', $seed), 0, 6)) / 16777215) * 1.1;
+    return $s;
+}
+function reco159_select(array $pool, int $limit, array $prof, string $mode = 'home', array $excludeIds = []): array {
+    if ($limit <= 0 || !$pool) return [];
+    $paid = []; $free = [];
+    foreach ($pool as $g) {
+        if (in_array((int)($g['id'] ?? 0), $excludeIds, true)) continue;
+        if (is_highlight($g)) { $paid[] = $g; continue; } // pago mantem a prioridade e a ordem recebida
+        $free[] = $g;
+    }
+    $paid = array_slice($paid, 0, $limit);
+    $slots = $limit - count($paid);
+    if ($slots <= 0 || !$free) return $paid;
+    usort($free, fn($a, $b) => reco159_score($b, $prof, $mode) <=> reco159_score($a, $prof, $mode));
+    // Anti-repeticao FORTE: quem este visitante ja viu so entra se
+    // faltar grupo novo pra completar a selecao.
+    $seenSet = array_flip(array_map('intval', $prof['seen'] ?? []));
+    $unseen = []; $seenRows = [];
+    foreach ($free as $g) { if (isset($seenSet[(int)($g['id'] ?? 0)])) $seenRows[] = $g; else $unseen[] = $g; }
+    $free = array_merge($unseen, $seenRows);
+    // Selecao gulosa com teto por categoria: variedade de verdade.
+    $cap = max(2, (int)ceil($slots / 3));
+    $picked = []; $perCat = []; $deferred = [];
+    foreach ($free as $g) {
+        if (count($picked) >= $slots) break;
+        $c = (string)($g['category'] ?? '');
+        if (($perCat[$c] ?? 0) >= $cap) { $deferred[] = $g; continue; }
+        $picked[] = $g; $perCat[$c] = ($perCat[$c] ?? 0) + 1;
+    }
+    foreach ($deferred as $g) { if (count($picked) >= $slots) break; $picked[] = $g; }
+    return array_merge($paid, $picked);
+}
+function reco159_order(array $pool, array $prof, string $mode = 'category', string $q = ''): array {
+    if (!$pool) return [];
+    $paid = []; $free = [];
+    foreach ($pool as $g) { if (is_highlight($g)) $paid[] = $g; else $free[] = $g; }
+    $ql = mb_strtolower(trim($q));
+    $tier = function (array $g) use ($ql): int {
+        if ($ql === '') return 0;
+        if (str_contains(mb_strtolower((string)($g['name'] ?? '')), $ql)) return 0;
+        if (str_contains(mb_strtolower((string)($g['category'] ?? '')), $ql)) return 1;
+        return 2;
+    };
+    usort($free, function ($a, $b) use ($tier, $prof, $mode) {
+        $t = $tier($a) <=> $tier($b);
+        if ($t !== 0) return $t;
+        return reco159_score($b, $prof, $mode) <=> reco159_score($a, $prof, $mode);
+    });
+    // Pagos primeiro (regra do nº 4), na ordem de recomendacao entre eles.
+    usort($paid, fn($a, $b) => reco159_score($b, $prof, $mode) <=> reco159_score($a, $prof, $mode));
+    return array_merge($paid, $free);
+}
+
 function home_rotation_window(): int {
     return intdiv(time(), 600); // janelas de 10 minutos
 }
