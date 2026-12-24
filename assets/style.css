@@ -664,4 +664,10 @@ img[width][height]{height:auto}
 .home-premium .pcard-clicks{margin:0;padding-top:0;font-size:.94rem;color:#6f7a72;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
 .home-premium .pcard-join{margin-top:0;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:#20b757;color:#fff;font-weight:800;font-size:1.02rem;padding:14px 20px;border-radius:14px;text-decoration:none;box-shadow:0 6px 16px rgba(32,183,87,.35)}
 .home-premium .pcard-join:active{transform:scale(.99)}
-@media(max-width:380px){.home-premium .pcard{padding:17px 14px 14px}.home-premium .pcard-photo img{width:100px;height:100px}.home-premium .pcard-name{font-size:1.28rem}.home-premium .pcard-join{font-size:.95rem;padding:12px 16px}.home-premium .pcard-clicks{font-size:.85rem}.premium-head h2{font-size:1.5rem!important}.premium-crown .ic{width:30px;height:30px}}
+@media(max-width:380px){.home-premium .pcard{padding:17px 14px 14px}.home-premium .pcard-photo img{width:100px;height:100px}.home-premium .pcard-name{font-size:1.28rem}.home-premium .pcard-join{font-size:.95rem;padding:12px 16px}.home-premium .pcard-clicks{font-size:.85rem}.premium-head h2{font-size:1.5rem!important}.premium-crown .ic{width:30px;height:30px}} 
+
+/* Pedido 174 */ 
+.home-premium .pcard::before{top:-10px;right:-12px;width:118px;height:84px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 84'%3E%3Cg fill='none' stroke='%23d9a400' stroke-opacity='.07' stroke-width='2.4' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M14 66 L8 26 L38 44 L60 16 L82 44 L112 26 L106 66 Z'/%3E%3Cpath d='M14 74 H106'/%3E%3C/g%3E%3Cg fill='%23d9a400' fill-opacity='.05'%3E%3Ccircle cx='8' cy='20' r='5'/%3E%3Ccircle cx='60' cy='10' r='5'/%3E%3Ccircle cx='112' cy='20' r='5'/%3E%3C/g%3E%3C/svg%3E") no-repeat center/contain} 
+.home-premium .pcard-house169 .pcard-house-foot174{margin-top:0;padding-top:12px;display:flex;align-items:stretch;justify-content:stretch;gap:0} 
+.home-premium .pcard-house169 .pcard-house-join174{flex:1 1 auto;width:100%;max-width:100%;box-sizing:border-box;margin-top:0;white-space:nowrap;overflow:visible;text-align:center;font-size:1rem;padding:13px 10px} 
+@media(max-width:380px){.home-premium .pcard-house169 .pcard-house-join174{font-size:.93rem;padding:12px 8px;gap:6px}}
