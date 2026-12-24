@@ -680,3 +680,15 @@ img[width][height]{height:auto}
 .premium-rank-btn194 .ic{width:15px;height:15px;color:#d9a400}
 .premium-rank-btn194:active{background:#fdf0bd}
 @media(max-width:380px){.premium-rank-btn194{font-size:.72rem;padding:5px 9px}.premium-rank-btn194 .ic{width:14px;height:14px}}
+
+/* Pedido nº 211: seletor de orientacao FIXO em slide na area +18, logo
+   acima dos grupos, no mesmo estilo da fileira de categorias da inicial
+   (chips cat-row). A caixa gruda sob o cabecalho ao rolar (sticky) pra
+   pessoa trocar de orientacao quando quiser, sem voltar ao pop-up.
+   A orientacao selecionada (a que veio do pop-up do nº 210 ou do ultimo
+   toque) fica com o circulo verde cheio e o rotulo em verde forte. */
+.ori-slide-box211{position:sticky;top:76px;z-index:40;padding:12px 14px 2px}
+.ori-slide211{padding-top:8px}
+.ori-slide211 a.ori-sel211 .cat-icon{background:#25D366;border-color:#1eb85c;box-shadow:0 4px 12px rgba(37,211,102,.45)}
+.ori-slide211 a.ori-sel211 .ic-cat{color:#fff}
+.ori-slide211 a.ori-sel211>span:last-child{color:#0a7a42;font-weight:800}
