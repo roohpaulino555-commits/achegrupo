@@ -2340,7 +2340,7 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $chk = '<section class="box"><h1>Checkout do destaque</h1>' . plan_benefits_collapsed_html_199() . $cpfErr109
             . '<p><strong>Grupo:</strong> ' . e((string)$g['name']) . '<br><strong>Plano:</strong> ' . e($planLabel) . '<br><strong>Total:</strong> R$ ' . number_format($price, 2, ',', '.') . '</p>'
             . '<p class="meta">Pagamento com <strong>Pix aqui mesmo, nesta página</strong>: você gera o código, paga no aplicativo do seu banco e o destaque é ativado automaticamente assim que o pagamento é confirmado — sem sair do site, sem atendimento e sem comprovante.</p>'
-            . '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . $days . '"><input type="hidden" name="confirm" value="1">'
+            . '<form method="post" action="?p=destacar" onsubmit="var b=this.querySelector(\'button[type=submit],button\');if(b){b.disabled=true;b.textContent=\'Gerando seu Pix…\';}return true;"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . $days . '"><input type="hidden" name="confirm" value="1">'
             . '<label style="display:block;text-align:left;margin:14px 0 4px"><strong>CPF de quem vai pagar</strong><br><input type="text" name="payer_cpf" required inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" value="' . e((string)($_POST['payer_cpf'] ?? '')) . '" style="width:100%;padding:13px;border:1px solid #ccc;border-radius:10px;font-size:1rem;margin-top:6px"></label>'
             . '<p class="meta" style="text-align:left;margin:4px 0 12px">O CPF é exigido para gerar o Pix e não fica salvo no site.</p>'
             . '<button class="btn" style="width:100%;padding:16px 18px;font-size:1.08rem">Gerar Pix de R$ ' . number_format($price, 2, ',', '.') . '</button></form>'
@@ -2349,9 +2349,28 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             . '</section>';
         layout('Pagamento', $chk); exit;
     }
-    db()->prepare("INSERT INTO payments (group_id, user_id, plan_days, amount, plan_hours) VALUES (?,?,?,?,?)")->execute([$gid, $u['id'], $days, $price, $hours]);
-    $payId = (int)db()->lastInsertId();
+    // Pedido nº 223: NUNCA cobrar duplicado — identificacao UNICA da compra
+    // + trava por compra. Clique duplo, F5/recarregar o POST, tentar de
+    // novo ou repetir a chamada: enquanto um Pix desta compra estiver
+    // aguardando, o checkout REUSA a mesma linha e mostra o MESMO Pix,
+    // sem criar linha nova nem chamar o provedor de novo. A trava de
+    // arquivo por compra segura ate dois POSTs simultaneos (clique duplo
+    // de verdade): o segundo so anda depois do primeiro terminar e ai
+    // encontra o Pix pronto pra reusar.
+    $lock223 = checkout_lock223(checkout_key223((int)$u['id'], $gid, $days, (int)$hours, (float)$price));
+    $reuse223 = find_reusable_pending223((int)$u['id'], $gid, $days, (int)$hours, (float)$price);
+    if ($reuse223 && !empty($reuse223['pix_copy_paste'])) {
+        checkout_unlock223($lock223);
+        header('Location: ?p=pix&pay=' . (int)$reuse223['id']); exit; // o MESMO Pix, nenhuma cobranca nova
+    }
+    if ($reuse223) {
+        $payId = (int)$reuse223['id']; // linha existe mas o Pix falhou antes: gera NA mesma linha (mesma idempotencia no provedor)
+    } else {
+        db()->prepare("INSERT INTO payments (group_id, user_id, plan_days, amount, plan_hours, checkout_key) VALUES (?,?,?,?,?,?)")->execute([$gid, $u['id'], $days, $price, $hours, checkout_key223((int)$u['id'], $gid, $days, (int)$hours, (float)$price)]);
+        $payId = (int)db()->lastInsertId();
+    }
     if (!cfg()['mp_access_token']) {
+        checkout_unlock223($lock223 ?? null);
         layout('Pagamento', '<section class="box"><h1>Quase lá</h1>' . plan_benefits_html() . '<p>O pagamento com Pix aguarda a configuração do dono no servidor. Seu pedido de destaque ficou registrado como pendente (#' . $payId . ').</p></section>');
         exit;
     }
@@ -2368,10 +2387,12 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($pix) { $orderId111 = (string)($pix['order_id'] ?? ''); }
     else { $pix = mp_create_pix_payment($payId, (float)$price, $itemTitle, (string)$u['email'], (string)$u['name'], (string)($_POST['payer_cpf'] ?? '')); }
     if (!$pix) {
+        checkout_unlock223($lock223 ?? null);
         layout('Erro', '<section class="box">' . plan_benefits_html() . '<p>Não foi possível gerar o Pix agora. Tente de novo em instantes.</p></section>'); exit;
     }
     db()->prepare("UPDATE payments SET mp_payment_id=?, mp_order_id=?, pix_qr_base64=?, pix_copy_paste=?, pix_expires_at=? WHERE id=?")
         ->execute([$pix['id'], $orderId111, $pix['qr_code_base64'], $pix['qr_code'], $pix['expires_at'] !== '' ? date('Y-m-d H:i:s', strtotime($pix['expires_at'])) : null, $payId]);
+    checkout_unlock223($lock223 ?? null);
     // Vai pra PAGINA DE PAGAMENTO DO PROPRIO SITE (GET, sem repost no F5).
     header('Location: ?p=pix&pay=' . $payId); exit;
 }
@@ -2387,6 +2408,12 @@ if ($p === 'pix' && $_SERVER['REQUEST_METHOD'] === 'GET') {
     if (!$row) { layout('Erro', '<section class="box"><p>Pagamento não encontrado.</p></section>'); exit; }
     if ($row['status'] === 'approved') {
         layout('Pagamento', '<section class="box"><h1>Pagamento confirmado!</h1><p class="ok">Seu Pix foi confirmado e o plano já está ativo no grupo <strong>' . e((string)$row['group_name']) . '</strong>.</p><p><a class="btn" href="?p=painel">Ir para o meu painel</a></p></section>'); exit;
+    }
+    if (in_array((string)$row['status'], ['duplicate', 'duplicate_refunded'], true)) {
+        // Pedido nº 223: esta cobranca era REPETIDA da mesma compra — o
+        // plano ja esta ativo pela primeira e o valor repetido foi/sera
+        // devolvido; nada e ativado de novo aqui.
+        layout('Pagamento', '<section class="box"><h1>Cobrança duplicada identificada</h1><p>Esta compra já tinha um pagamento confirmado, então este valor repetido <strong>não ativou o plano de novo</strong>' . ($row['status'] === 'duplicate_refunded' ? ' e <strong>já foi devolvido automaticamente</strong>' : ' e a devolução foi registrada') . '. Seu plano segue ativo uma única vez, pelo prazo exato comprado.</p><p><a class="btn" href="?p=painel">Ir para o meu painel</a></p></section>'); exit;
     }
     if ($row['status'] !== 'pending' || empty($row['pix_copy_paste'])) {
         layout('Pagamento', '<section class="box"><h1>Este Pix não vale mais</h1><p>Este código Pix venceu ou foi cancelado. Volte ao seu painel e gere um novo para ativar o plano.</p><p><a class="btn" href="?p=painel">Ir para o meu painel</a></p></section>'); exit;
@@ -3546,6 +3573,19 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
         $whereP=$wP?('WHERE '.implode(' AND ',$wP)):'';
         $stCnt=db()->prepare("SELECT COUNT(*) FROM payments p $whereP"); $stCnt->execute($parP); $cntP=(int)$stCnt->fetchColumn();
         $stP2=db()->prepare("SELECT p.*, COALESCE(g.name,'(grupo excluído pelo anunciante)') AS name, u.email AS user_email FROM payments p LEFT JOIN groups_whats g ON g.id=p.group_id LEFT JOIN users u ON u.id=p.user_id $whereP ORDER BY p.created_at DESC LIMIT $perP OFFSET ".(($pgP-1)*$perP)); $stP2->execute($parP); $payRows=$stP2->fetchAll(PDO::FETCH_ASSOC);
+        // Pedido nº 223: alerta de COBRANCA DUPLICADA pro dono — o sistema
+        // detecta sozinho, nao ativa de novo, reembolsa o valor repetido
+        // (status duplicate_refunded) e lista aqui; se o reembolso
+        // automatico falhar (status duplicate, sem refund id), o aviso
+        // abaixo pede a devolucao manual e a Central tenta de novo sozinha.
+        try {
+            $dup223 = db()->query("SELECT p.*, COALESCE(g.name,'(grupo)') AS name FROM payments p LEFT JOIN groups_whats g ON g.id=p.group_id WHERE p.status IN ('duplicate','duplicate_refunded') ORDER BY p.id DESC LIMIT 20")->fetchAll(PDO::FETCH_ASSOC);
+            if ($dup223) {
+                $h .= '<div style="background:#fff4e5;border:1.5px solid #e8a13a;border-radius:12px;padding:12px 14px;margin:10px 0"><strong>Cobranças duplicadas detectadas (nº 223):</strong>';
+                foreach ($dup223 as $d223) $h .= '<p style="margin:6px 0">#' . (int)$d223['id'] . ' — <strong>' . e((string)$d223['name']) . '</strong> · R$ ' . number_format((float)$d223['amount'],2,',','.') . ' · duplicado do pagamento #' . (int)($d223['duplicate_of'] ?? 0) . ' · ' . (!empty($d223['duplicate_refund_id']) ? 'valor repetido <strong>DEVOLVIDO automaticamente</strong> (reembolso ' . e((string)$d223['duplicate_refund_id']) . ')' : '<strong>DEVOLUÇÃO AUTOMÁTICA FALHOU — devolver manualmente pelo Mercado Pago</strong> (o sistema segue tentando sozinho a cada ciclo)') . ' · ' . (!empty($d223['duplicate_at']) ? e(date('d/m/Y H:i', strtotime((string)$d223['duplicate_at']))) : '') . '</p>';
+                $h .= '<p class="meta" style="margin:4px 0">Nenhuma duplicidade ativou o plano de novo: 1 pagamento confirmado = 1 ativação exata.</p></div>';
+            }
+        } catch (Throwable $e) {}
         $h .= '<h2>Pagamentos (Mercado Pago)</h2><div class="stat-cards"><div class="stat-card"><strong>R$ ' . number_format($revenue,2,',','.') . '</strong><span>Total recebido (aprovados)</span></div><div class="stat-card"><strong>' . $cntP . '</strong><span>Pagamentos no filtro</span></div></div>'
             . '<form class="admin-filters" method="get"><input type="hidden" name="p" value="admin"><input type="hidden" name="aba" value="pagamentos"><label>Status<select name="status"><option value="">Todos</option><option value="approved"'.($fPay==='approved'?' selected':'').'>Aprovado</option><option value="pending"'.($fPay==='pending'?' selected':'').'>Pendente</option></select></label><button class="btn" type="submit">Filtrar</button></form>'
             . '<div class="admin-wrap"><table class="admin-table"><tr><th>#</th><th>Grupo</th><th>Cliente</th><th>Plano</th><th>Valor</th><th>Status</th><th>Criado</th><th>Pago em</th><th>MP payment / preference</th></tr>';

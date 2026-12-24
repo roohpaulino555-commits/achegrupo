@@ -215,6 +215,13 @@ function autonomia_run(int $limit = 20): array {
     // 4) Pedido nº 172: fila de divulgacao no Facebook em dia — todo
     //    destaque ativo fora da fila entra, pendente vencido sai.
     try { $res['facebook_fila'] = fb_promo_sync_172(50); } catch (Throwable $e) { autonomia_log('autonomia_fb172_falhou', $e->getMessage()); }
+    // 5c) Pedido nº 223: varredura de cobranca duplicada a cada ciclo —
+    //     reembolsa o que ficou pendente de devolucao e trata pares
+    //     aprovados coexistentes que tenham escapado da confirmacao.
+    try {
+        $res['duplicidades223'] = duplicate_scan223(50);
+        if ($res['duplicidades223'] > 0) autonomia_log('duplicidade223_ciclo', $res['duplicidades223'] . ' duplicidade(s) tratada(s) no ciclo');
+    } catch (Throwable $e) { autonomia_log('autonomia_duplicidade223_falhou', $e->getMessage()); $res['duplicidades223'] = 0; }
     // 5b) Pedido nº 222: conferencia do cofre de beneficios pagos a cada
     // ciclo — restaura destaque/saldo afetado por acidente (com
     // compensacao) e protege os beneficios novos que surgiram.
@@ -526,6 +533,23 @@ function db(): PDO {
     // order do provedor (ORD...) fica guardada na linha, separada do id da
     // transacao de pagamento (PAY.../id numerico do fluxo antigo).
     ensure_column($pdo, 'payments', 'mp_order_id', "TEXT DEFAULT ''");
+    // Migracao pedido nº 223 (complemento do nº 222): NUNCA cobrar duplicado.
+    // checkout_key = identificacao UNICA da compra (usuario+grupo+plano+
+    // duracao+valor): enquanto um Pix dessa compra estiver aguardando, o
+    // checkout REUSA a mesma linha/Pix em vez de criar outro. activation_
+    // count trava a ativacao em exatamente 1 por pagamento. duplicate_*:
+    // registro da duplicidade detectada (de qual pagamento, reembolso).
+    ensure_column($pdo, 'payments', 'checkout_key', "TEXT DEFAULT NULL");
+    ensure_column($pdo, 'payments', 'activation_count', "INTEGER NOT NULL DEFAULT 0");
+    ensure_column($pdo, 'payments', 'duplicate_of', "INTEGER NOT NULL DEFAULT 0");
+    ensure_column($pdo, 'payments', 'duplicate_refund_id', "TEXT DEFAULT ''");
+    ensure_column($pdo, 'payments', 'duplicate_at', "TEXT DEFAULT NULL");
+    // paid_db_at223: instante da ativacao no RELOGIO DO BANCO (CURRENT_
+    // TIMESTAMP no claim), pra deteccao de coexistencia do nº 223 comparar
+    // created_at x ativacao no MESMO relogio (paid_at e relogio PHP local
+    // e o CURRENT_TIMESTAMP do banco pode ser UTC — misturar os dois
+    // quebraria a deteccao).
+    ensure_column($pdo, 'payments', 'paid_db_at223', "TEXT DEFAULT NULL");
     // Migracao pedido nº 49: denuncia de grupo +18 tem ANALISE PRIORITARIA
     // (priority=1) e a denuncia guarda se o grupo era adulto (is_adult);
     // usuario BANIDO (users.banned=1) nao entra nem cadastra grupo — usado
@@ -3282,6 +3306,193 @@ function mp_create_pix_order_111(int $payId, float $amount, string $description,
     ];
 }
 
+// ---------- Pedido nº 223: NUNCA cobrar duplicado (complemento do nº 222) ----------
+// Regra do dono (2026-12-24 18:09): COBRANCA DUPLICADA e problema serio.
+// Tres travas no checkout proprio:
+// (1) IDENTIFICACAO UNICA DA COMPRA: checkout_key223() = usuario + grupo +
+//     plano + duracao + valor. Clique duplo, F5/recarregar, tentar de novo
+//     ou repetir a chamada NUNCA cria segunda cobranca: enquanto um Pix
+//     daquela compra estiver aguardando, find_reusable_pending223() acha a
+//     MESMA linha e o checkout mostra o MESMO Pix (a geracao tambem ja usa
+//     X-Idempotency-Key por linha, nº 109/111). O checkout roda sob trava
+//     de arquivo por compra (checkout_lock223), entao nem dois POSTs ao
+//     mesmo tempo furam a regra. Pix vencido/cancelado NAO e reusado:
+//     compra nova so nasce quando nao ha Pix valido aguardando.
+// (2) UM PAGAMENTO = UMA ATIVACAO: claim_activation223() e um UPDATE
+//     ATOMICO (status 'pending' -> 'approved' + activation_count=1 numa
+//     so instrucao). Webhook repetido, polling da pagina e cron chamando
+//     ao mesmo tempo: so o primeiro reivindica; os outros veem 0 linhas
+//     afetadas e NAO ativam de novo — nem um minuto a mais, nem a menos.
+// (3) DUPLICIDADE MESMO ASSIM = DETECTA, DEVOLVE E AVISA: se um SEGUNDO
+//     pagamento distinto (outra linha/outro id do provedor) for aprovado
+//     pra mesma compra (Pix que coexistiram: a segunda linha foi criada
+//     antes de a primeira ser paga — ex.: linhas criadas antes desta
+//     trava, ou corrida extrema), handle_duplicate223() NAO ativa nada,
+//     marca a linha como duplicada, pede o REEMBOLSO INTEGRAL automatico
+//     na API oficial (Orders: POST /v1/orders/{id}/refund; fluxo antigo:
+//     POST /v1/payments/{id}/refunds, sempre com X-Idempotency-Key
+//     propria), avisa o comprador no sininho e registra o alerta pro dono
+//     em autonomia_log + setting duplicate_last_223 + lista propria na
+//     aba Admin > Pagamentos. Se o reembolso automatico falhar, a linha
+//     fica 'duplicate' (sem refund id) e a Central Autonoma tenta de novo
+//     a cada ciclo (duplicate_scan223) — e o alerta no admin diz que a
+//     devolucao precisa ser manual, sem esconder o problema.
+// Compra NOVA de verdade (renovacao depois que a anterior ja foi paga e
+// ativada) NAO e duplicidade: a linha nova nasce DEPOIS do paid_at da
+// anterior, nao coexistiu com ela, e ativa normalmente.
+function checkout_key223(int $userId, int $groupId, int $days, int $hours, float $amount): string {
+    return hash('sha256', $userId . '|' . $groupId . '|' . $days . '|' . $hours . '|' . number_format(round($amount, 2), 2, '.', ''));
+}
+function find_reusable_pending223(int $userId, int $groupId, int $days, int $hours, float $amount): ?array {
+    try {
+        // Filtro de horas/valor em PHP (nao em COALESCE/ROUND no SQL):
+        // comparacao de expressao com parametro perde a afinidade de tipo
+        // no SQLite e nao casaria — coluna direta casa nos dois bancos.
+        $st = db()->prepare("SELECT * FROM payments WHERE user_id=? AND group_id=? AND plan_days=? AND status='pending' ORDER BY id DESC LIMIT 20");
+        $st->execute([$userId, $groupId, $days]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if ((int)($row['plan_hours'] ?? 0) !== $hours || abs((float)$row['amount'] - $amount) >= 0.005) continue;
+            $pix = (string)($row['pix_copy_paste'] ?? '');
+            if ($pix === '') return $row; // linha criada e o Pix falhou: retentar REUSA a mesma linha/idempotencia
+            $exp = !empty($row['pix_expires_at']) ? strtotime((string)$row['pix_expires_at']) : 0;
+            if (!$exp || $exp > time()) return $row; // Pix ainda valido aguardando: mostrar o MESMO
+        }
+    } catch (Throwable $e) { /* sem reuso, o checkout segue o fluxo normal */ }
+    return null;
+}
+function checkout_lock223(string $key) {
+    try {
+        $dir = __DIR__ . '/data';
+        if (!is_dir($dir)) mkdir($dir, 0775, true);
+        $h = @fopen($dir . '/checkout223-' . substr(hash('sha256', $key), 0, 24) . '.lock', 'c');
+        if ($h && flock($h, LOCK_EX)) return $h;
+        if ($h) fclose($h);
+    } catch (Throwable $e) { /* sem trava de arquivo, valem as demais travas */ }
+    return null;
+}
+function checkout_unlock223($h): void { if ($h) { try { flock($h, LOCK_UN); fclose($h); } catch (Throwable $e) {} } }
+function duplicate_original223(array $row, string $mpPaymentId): ?array {
+    try {
+        $id = (int)($row['id'] ?? 0);
+        if ($mpPaymentId !== '') {
+            $st = db()->prepare("SELECT * FROM payments WHERE status='approved' AND mp_payment_id=? AND id<>? ORDER BY id ASC LIMIT 1");
+            $st->execute([$mpPaymentId, $id]);
+            $same = $st->fetch(PDO::FETCH_ASSOC);
+            if ($same) return $same; // MESMO pagamento do provedor em duas linhas: duplicidade certa
+        }
+        $st = db()->prepare("SELECT * FROM payments WHERE status='approved' AND id<>? AND user_id=? AND group_id=? AND plan_days=? ORDER BY id ASC LIMIT 20");
+        $st->execute([$id, (int)$row['user_id'], (int)$row['group_id'], (int)$row['plan_days']]);
+        $rowCreated = !empty($row['created_at']) ? (int)strtotime((string)$row['created_at']) : 0;
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $orig) {
+            if ((int)($orig['plan_hours'] ?? 0) !== (int)($row['plan_hours'] ?? 0) || abs((float)$orig['amount'] - (float)$row['amount']) >= 0.005) continue; // mesma compra = mesmo plano/duracao/valor (filtro em PHP, ver find_reusable_pending223)
+            $origCreated = !empty($orig['created_at']) ? (int)strtotime((string)$orig['created_at']) : 0;
+            // Coexistencia: esta linha ja existia (Pix gerado) quando a
+            // original foi paga — sao a MESMA compra paga duas vezes.
+            // Comparacao SEMPRE no relogio do banco: created_at (default
+            // do banco) x paid_db_at223 (CURRENT_TIMESTAMP do claim). Sem
+            // paid_db_at223 (linhas antigas), vale a janela de criacao:
+            // dois Pix da mesma compra nascem a no maximo 30 min um do
+            // outro (validade do Pix); compra nova nasce fora da janela
+            // ou depois da ativacao registrada.
+            $origPaidDb = !empty($orig['paid_db_at223']) ? (int)strtotime((string)$orig['paid_db_at223']) : 0;
+            // Direcao: a ORIGINAL e quem ativou PRIMEIRO. Se esta linha ja
+            // esta aprovada (varredura), so vale original ativada ANTES
+            // dela — senao a varredura marcaria a compra certa como
+            // duplicada de uma renovacao legitima posterior.
+            $rowPaidDb = !empty($row['paid_db_at223']) ? (int)strtotime((string)$row['paid_db_at223']) : 0;
+            if ($rowPaidDb && $origPaidDb && !($origPaidDb < $rowPaidDb || ($origPaidDb === $rowPaidDb && (int)$orig['id'] < $id))) continue;
+            if ($rowCreated && $origCreated && $origPaidDb && $rowCreated < $origPaidDb && $rowCreated >= $origCreated - 1800) return $orig;
+            if ($rowCreated && $origCreated && !$origPaidDb && !$rowPaidDb && (int)$orig['id'] < $id && abs($rowCreated - $origCreated) <= 1800) return $orig;
+        }
+    } catch (Throwable $e) { /* deteccao nunca derruba a confirmacao */ }
+    return null;
+}
+function mp_refund_duplicate223(array $row, string $mpPaymentId): array {
+    // Devolve [ok, refund_id, detalhe]. Integral, com idempotencia propria:
+    // repetir o pedido de reembolso nao reembolsa duas vezes no provedor.
+    $amount = round((float)($row['amount'] ?? 0), 2);
+    $idem = ['X-Idempotency-Key: achegrupo-refund223-' . (int)($row['id'] ?? 0)];
+    $orderId = (string)($row['mp_order_id'] ?? '');
+    if ($orderId !== '') {
+        $res = mp_api('POST', '/v1/orders/' . urlencode($orderId) . '/refund', null, $idem);
+        if (is_array($res) && (($res['status'] ?? '') === 'refunded' || ($res['status_detail'] ?? '') === 'refunded' || !empty($res['transactions']['refunds']))) {
+            $rid = (string)($res['transactions']['refunds'][0]['id'] ?? ($res['id'] ?? $orderId));
+            return [true, $rid, 'reembolso da order ' . $orderId . ' confirmado pelo provedor'];
+        }
+        return [false, '', 'Orders API nao confirmou o reembolso da order ' . $orderId . ($res && !empty($res['message']) ? ': ' . (string)$res['message'] : '')];
+    }
+    if ($mpPaymentId !== '' && is_numeric($mpPaymentId)) {
+        $res = mp_api('POST', '/v1/payments/' . urlencode($mpPaymentId) . '/refunds', ['amount' => $amount], $idem);
+        if (is_array($res) && !empty($res['id'])) return [true, (string)$res['id'], 'reembolso ' . (string)$res['id'] . ' do pagamento ' . $mpPaymentId];
+        return [false, '', 'API de pagamentos nao confirmou o reembolso do pagamento ' . $mpPaymentId . ($res && !empty($res['message']) ? ': ' . (string)$res['message'] : '')];
+    }
+    return [false, '', 'sem order nem pagamento numerico pra reembolsar automaticamente'];
+}
+function handle_duplicate223(array $row, string $mpPaymentId, string $mpOrderId = ''): bool {
+    $orig = duplicate_original223($row, $mpPaymentId);
+    if (!$orig) return false;
+    $id = (int)$row['id'];
+    if ($mpOrderId !== '' && empty($row['mp_order_id'])) $row['mp_order_id'] = $mpOrderId;
+    [$okRefund, $refundId, $detail] = mp_refund_duplicate223($row, $mpPaymentId);
+    try {
+        db()->prepare("UPDATE payments SET status=?, duplicate_of=?, duplicate_refund_id=?, duplicate_at=?, mp_payment_id=CASE WHEN ?<>'' THEN ? ELSE mp_payment_id END, paid_at=COALESCE(paid_at,?) WHERE id=? AND status IN ('pending','approved')")
+            ->execute([$okRefund ? 'duplicate_refunded' : 'duplicate', (int)$orig['id'], $refundId, date('Y-m-d H:i:s'), $mpPaymentId, $mpPaymentId, date('Y-m-d H:i:s'), $id]);
+    } catch (Throwable $e) { autonomia_log('cobranca_duplicada223_falhou_marcar', 'payment ' . $id . ': ' . $e->getMessage()); }
+    $msg = 'payment ' . $id . ' (R$ ' . number_format((float)$row['amount'], 2, ',', '.') . ', grupo ' . (int)$row['group_id'] . ') e DUPLICADO do payment ' . (int)$orig['id'] . ' — NAO ativado de novo. ' . ($okRefund ? 'Reembolso automatico feito: ' . $detail : 'REEMBOLSO AUTOMATICO FALHOU (' . $detail . ') — devolver manualmente pelo provedor.');
+    autonomia_log('cobranca_duplicada223', $msg);
+    try { setting_set('duplicate_last_223', date('Y-m-d H:i:s') . ' — ' . $msg); } catch (Throwable $e) {}
+    try {
+        db()->prepare("INSERT INTO notifications (user_id, group_id, type, source, title, body) VALUES (?,?, 'duplicate_charge', 'sistema', ?, ?)")
+            ->execute([(int)$row['user_id'], (int)$row['group_id'],
+                $okRefund ? 'Cobrança duplicada devolvida' : 'Cobrança duplicada identificada',
+                $okRefund
+                    ? 'Detectamos que esta compra foi cobrada duas vezes. O valor repetido foi devolvido automaticamente e o seu plano segue ativo uma única vez, pelo prazo exato que você comprou.'
+                    : 'Detectamos que esta compra foi cobrada duas vezes. O valor repetido está marcado para devolução e o seu plano segue ativo uma única vez, pelo prazo exato que você comprou.']);
+    } catch (Throwable $e) { /* aviso ao comprador nunca derruba o fluxo */ }
+    return true;
+}
+function claim_activation223(int $rowId, string $mpPaymentId, string $mpOrderId = ''): bool {
+    // UPDATE atomico: so reivindica quem ainda esta 'pending' e nunca
+    // ativou. Webhook + polling + cron simultaneos: exatamente UM passa.
+    try {
+        if ($mpOrderId !== '') {
+            $up = db()->prepare("UPDATE payments SET status='approved', mp_order_id=?, mp_payment_id=CASE WHEN ?<>'' THEN ? ELSE mp_payment_id END, paid_at=?, paid_db_at223=CURRENT_TIMESTAMP, activation_count=1 WHERE id=? AND status='pending' AND COALESCE(activation_count,0)=0");
+            $up->execute([$mpOrderId, $mpPaymentId, $mpPaymentId, date('Y-m-d H:i:s'), $rowId]);
+        } else {
+            $up = db()->prepare("UPDATE payments SET status='approved', mp_payment_id=?, paid_at=?, paid_db_at223=CURRENT_TIMESTAMP, activation_count=1 WHERE id=? AND status='pending' AND COALESCE(activation_count,0)=0");
+            $up->execute([$mpPaymentId, date('Y-m-d H:i:s'), $rowId]);
+        }
+        return $up->rowCount() === 1;
+    } catch (Throwable $e) { autonomia_log('claim_activation223_falhou', 'payment ' . $rowId . ': ' . $e->getMessage()); return false; }
+}
+function duplicate_scan223(int $limit = 50): int {
+    // Rede de seguranca da Central Autonoma: (a) tenta de novo o reembolso
+    // de duplicidade ja marcada cujo reembolso falhou; (b) procura pares
+    // aprovados coexistentes (criados antes da trava ou por corrida) e
+    // trata o mais novo como duplicado — sem ativar nada a mais.
+    $handled = 0;
+    try {
+        $st = db()->prepare("SELECT * FROM payments WHERE status='duplicate' AND (duplicate_refund_id IS NULL OR duplicate_refund_id='') ORDER BY id ASC LIMIT " . (int)$limit);
+        $st->execute();
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            [$okRefund, $refundId, $detail] = mp_refund_duplicate223($row, (string)($row['mp_payment_id'] ?? ''));
+            if ($okRefund) {
+                db()->prepare("UPDATE payments SET status='duplicate_refunded', duplicate_refund_id=? WHERE id=?")->execute([$refundId, (int)$row['id']]);
+                autonomia_log('cobranca_duplicada223', 'payment ' . (int)$row['id'] . ' — reembolso refeito no ciclo automatico: ' . $detail);
+                $handled++;
+            }
+        }
+    } catch (Throwable $e) { autonomia_log('duplicate_scan223_falhou', $e->getMessage()); }
+    try {
+        $st = db()->prepare("SELECT * FROM payments WHERE status='approved' AND created_at>=? ORDER BY id ASC LIMIT " . (int)$limit);
+        $st->execute([date('Y-m-d H:i:s', time() - 7 * 86400)]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if (handle_duplicate223($row, (string)($row['mp_payment_id'] ?? ''))) $handled++;
+        }
+    } catch (Throwable $e) { autonomia_log('duplicate_scan223_falhou', $e->getMessage()); }
+    return $handled;
+}
+
 // Confirma uma ORDER na API e ativa o plano: so com status processed
 // (status_detail accredited), valor pago cobrindo o valor da linha e
 // external_reference batendo com a linha. Idempotente.
@@ -3299,8 +3510,12 @@ function confirm_order_payment(int $paymentRowId, string $mpOrderId): void {
     if ($paid !== null && (float)$paid + 0.01 < (float)$row['amount']) return;
     if (!empty($ord['external_reference']) && is_numeric($ord['external_reference']) && (int)$ord['external_reference'] !== $paymentRowId) return;
     $txId = (string)($ord['transactions']['payments'][0]['id'] ?? '');
-    db()->prepare("UPDATE payments SET status='approved', mp_order_id=?, mp_payment_id=CASE WHEN ? <> '' THEN ? ELSE mp_payment_id END, paid_at=? WHERE id=?")
-        ->execute([$mpOrderId, $txId, $txId, date('Y-m-d H:i:s'), $paymentRowId]);
+    // Pedido nº 223: duplicidade (outra cobranca da mesma compra ja
+    // aprovada) NAO ativa de novo — detecta, reembolsa e avisa o dono.
+    if (handle_duplicate223($row, $txId, $mpOrderId)) return;
+    // Pedido nº 223: ativacao ATOMICA — webhook + polling + cron juntos
+    // so ativam UMA vez (claim_activation223).
+    if (!claim_activation223($paymentRowId, $txId, $mpOrderId)) return;
     $hours = isset($row['plan_hours']) && $row['plan_hours'] !== null && (int)$row['plan_hours'] > 0
         ? (int)$row['plan_hours'] : null;
     activate_paid_period((int)$row['group_id'], (int)$row['plan_days'], $hours);
@@ -3373,8 +3588,10 @@ function confirm_payment(int $paymentRowId, string $mpPaymentId): void {
     // nunca ativa destaque por valor menor nem por referencia trocada.
     if (isset($pay['transaction_amount']) && (float)$pay['transaction_amount'] + 0.01 < (float)$row['amount']) return;
     if (!empty($pay['external_reference']) && is_numeric($pay['external_reference']) && (int)$pay['external_reference'] !== $paymentRowId) return;
-    db()->prepare("UPDATE payments SET status='approved', mp_payment_id=?, paid_at=? WHERE id=?")
-        ->execute([$mpPaymentId, date('Y-m-d H:i:s'), $paymentRowId]);
+    // Pedido nº 223: duplicidade NAO ativa de novo — detecta, reembolsa e
+    // avisa; ativacao ATOMICA garante 1 pagamento = 1 ativacao exata.
+    if (handle_duplicate223($row, $mpPaymentId)) return;
+    if (!claim_activation223($paymentRowId, $mpPaymentId)) return;
     // Pedido nº 25: vale a duracao comprada (plan_hours gravado no checkout),
     // mesmo se o dono tiver mudado a configuracao depois da compra.
     $hours = isset($row['plan_hours']) && $row['plan_hours'] !== null && (int)$row['plan_hours'] > 0
