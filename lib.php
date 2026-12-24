@@ -4007,7 +4007,8 @@ function premium_card(array $g): string {
         }
         return '<article class="pcard card-clickable">'
             . '<a class="card-link" href="' . e(group_url($g)) . '" aria-label="Ver grupo ' . e($g['name']) . '"></a>'
-            . '<div class="pcard-top"><span class="pcard-photo-wrap"><span class="pcard-badge-onphoto">' . premium_badge() . '</span><span class="pcard-photo"><img width="96" height="96" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '"></span></span>'
+            . '<span class="pcard-badge-top">' . premium_badge() . '</span>'
+            . '<div class="pcard-top"><span class="pcard-photo"><img width="96" height="96" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '"></span>'
         . '<div class="pcard-head">'
         . '<h3 class="pcard-name">' . e($g['name']) . '</h3>'
         . '<p class="pcard-summary">' . e($desc162) . '</p></div></div>'
