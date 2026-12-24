@@ -491,3 +491,11 @@ img[width][height]{height:auto}
 .premium-dot.on{width:22px;border-radius:99px;background:#d9a400}
 .premium-hint{color:#9a958a;font-size:.88rem;font-weight:600}
 @media(max-width:380px){.pcard-photo img{width:88px;height:88px}.pcard-name{font-size:1.3rem}.premium-head h2{font-size:1.4rem}}
+
+/* Pedido nº 143: EM ALTA e RECENTES no DESIGN ANTERIOR (lista simples e
+   limpa): cartao branco discreto, borda fina cinza, foto redonda, nome,
+   resuminho, contador e botao Entrar verde. NENHUM cartao amarelo/premium
+   nessas secoes — o amarelo e exclusivo do carrossel Premium (.pcard). */
+.home-list .card,.home-list .card-v3{background:#fff!important;border:1px solid #edf0ee!important;border-radius:16px!important;box-shadow:0 2px 8px rgba(0,0,0,.04)!important;background-image:none!important}
+.home-list .card-premium-row,.home-list .badge-premium{display:none!important}
+.home-list .btn-join-card,.home-list .btn-join-premium{background:#25D366!important;background-image:none!important;color:#04331b!important;box-shadow:0 4px 12px rgba(37,211,102,.35)!important}
