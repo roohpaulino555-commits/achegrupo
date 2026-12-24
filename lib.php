@@ -3301,7 +3301,8 @@ function paid_first_order(string $then): string {
     // de informacoes logo abaixo). A fitinha "VIP" sobre a foto saiu.
     $img = '<span class="card-round"><img class="card-round-img" width="96" height="96" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '">'
         . ($isNew ? '<span class="new-ribbon new-ribbon-round">NOVO</span>' : '') . '</span>';
-    $stats = '<p class="meta card-stats">' . icon_svg('eye') . ' <strong>' . number_format((int)($g['clicks'] ?? 0), 0, ',', '.') . ' cliques</strong></p>';
+    // Pedido nº 136 (2026-12-23, substitui a exibicao do nº 41): o contador do CARTAO mostra VISUALIZACOES reais (views, aberturas da pagina do grupo, contadas por register_group_view), NAO cliques. Os cliques continuam existindo e aparecendo no Meu Painel e nas Analises/admin, sem mudanca.
+    $stats = '<p class="meta card-stats">' . icon_svg('eye') . ' <strong>' . number_format((int)($g['views'] ?? 0), 0, ',', '.') . ' visualizações</strong></p>';
     // Pedido nº 43: CARTAO INTEIRO CLICAVEL. O .card-link e um link so,
     // com ::after cobrindo todo o <article> (stretched link): clicar na
     // foto, no nome, no resuminho, nos cliques ou em qualquer area vazia
@@ -3349,7 +3350,7 @@ function premium_card(array $g): string {
         . '<div class="pcard-head"><p class="pcard-badge-row">' . premium_badge() . '</p>'
         . '<h3 class="pcard-name">' . e($g['name']) . '</h3>'
         . '<p class="pcard-summary">' . e(premium_summary($g)) . '</p></div></div>'
-        . '<p class="pcard-clicks">' . icon_svg('eye') . ' ' . number_format((int)($g['clicks'] ?? 0), 0, ',', '.') . ' cliques</p>'
+        . '<p class="pcard-clicks">' . icon_svg('eye') . ' ' . number_format((int)($g['views'] ?? 0), 0, ',', '.') . ' visualizações</p>'
         . '<a class="pcard-join" href="' . e(site_base()) . '/?p=entrar&id=' . (int)$g['id'] . '&origem=premium" rel="nofollow">' . icon_svg('message') . ' Entrar no grupo</a></article>';
 }
 
