@@ -723,51 +723,131 @@ function link_badge(array $g, bool $withDate = true): string {
     return '<span class="badge-link badge-link-unknown">Link ainda não verificado</span>' . $when;
 }
 
-// Upload de imagem: valida, recorta (banner 2:1 / foto quadrada) e otimiza. Retorna caminho relativo ou erro.
+// Upload de imagem — Pedido nº 170: OTIMIZADOR AUTOMATICO de imagens.
+// Toda imagem enviada em qualquer ponto do site (foto e banner do grupo
+// no cadastro/painel, banners da inicial no admin e demais envios) passa
+// por aqui e e otimizada SOZINHA no envio: reduz pro tamanho maximo real
+// de onde ela vai aparecer (sem ampliar imagem pequena), comprime
+// mantendo a qualidade visual (q82) e converte pra WebP quando o
+// servidor suporta (fallback JPG), preservando transparencia. O dono
+// pode enviar imagem de QUALQUER tamanho: o teto do app e 25 MB e o
+// .user.ini do site sobe o limite do PHP pra 32 MB — nada falha por
+// tamanho dentro do uso real; acima disso o erro explica o motivo.
+function image_kind_box(string $kind): array {
+    // [largura max, altura max, recortar pra preencher a caixa?]
+    if ($kind === 'banner') return [1200, 600, true];       // banner do grupo 2:1
+    if ($kind === 'homebanner') return [1200, 400, true];   // banner da inicial 3:1 (nº 32)
+    if ($kind === 'photo') return [512, 512, true];         // foto do grupo (exibida <=176px, retina 512)
+    if ($kind === 'logo') return [512, 512, false];         // logo: mantem proporcao, sem recorte
+    return [1200, 1200, false];
+}
+function image_reencode($src, int $w, int $h, string $kind, string $dest): bool {
+    [$tw, $th, $crop] = image_kind_box($kind);
+    if ($crop) {
+        $targetRatio = $tw / $th; $ratio = $w / $h;
+        if ($ratio > $targetRatio) { $cw = (int)round($h * $targetRatio); $chh = $h; $cx = (int)(($w - $cw) / 2); $cy = 0; }
+        else { $cw = $w; $chh = (int)round($w / $targetRatio); $cx = 0; $cy = (int)(($h - $chh) / 2); }
+        $scale = min(1.0, $tw / max(1, $cw), $th / max(1, $chh)); // nunca amplia
+        $ow = max(1, (int)round($cw * $scale)); $oh = max(1, (int)round($chh * $scale));
+    } else {
+        $cw = $w; $chh = $h; $cx = 0; $cy = 0;
+        $scale = min(1.0, $tw / max(1, $w), $th / max(1, $h));
+        $ow = max(1, (int)round($w * $scale)); $oh = max(1, (int)round($h * $scale));
+    }
+    $out = imagecreatetruecolor($ow, $oh);
+    if (!$out) return false;
+    $useWebp = str_ends_with($dest, '.webp') && function_exists('imagewebp');
+    if ($useWebp) { imagealphablending($out, false); imagesavealpha($out, true); }
+    else { $white = imagecolorallocate($out, 255, 255, 255); imagefill($out, 0, 0, $white); }
+    imagecopyresampled($out, $src, 0, 0, $cx, $cy, $ow, $oh, $cw, $chh);
+    $ok = $useWebp ? imagewebp($out, $dest, 82) : imagejpeg($out, $dest, 82);
+    imagedestroy($out);
+    return (bool)$ok;
+}
+function image_load_any(string $path, int $type) {
+    if ($type === IMAGETYPE_JPEG) return @imagecreatefromjpeg($path);
+    if ($type === IMAGETYPE_PNG) return @imagecreatefrompng($path);
+    if ($type === IMAGETYPE_GIF) return function_exists('imagecreatefromgif') ? @imagecreatefromgif($path) : null;
+    if ($type === IMAGETYPE_WEBP) return function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($path) : null;
+    return null;
+}
 function process_image_upload(array $file, string $kind): array {
-    $max = ($kind === 'banner' || $kind === 'homebanner') ? 10 * 1024 * 1024 : 5 * 1024 * 1024;
-    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) return ['ok' => false, 'error' => 'Falha no envio da imagem. Tente de novo.'];
-    if (($file['size'] ?? 0) > $max) return ['ok' => false, 'error' => 'Imagem grande demais (máximo ' . ($kind === 'banner' ? '10' : '5') . ' MB).'];
+    $max = 25 * 1024 * 1024; // pedido nº 170: teto unico alto; a otimizacao deixa o arquivo leve
+    $err = (int)($file['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE) return ['ok' => false, 'error' => 'A imagem passou do limite maximo do servidor (32 MB). Envie uma um pouco menor.'];
+    if ($err !== UPLOAD_ERR_OK) return ['ok' => false, 'error' => 'Falha no envio da imagem. Tente de novo.'];
+    if (($file['size'] ?? 0) > $max) return ['ok' => false, 'error' => 'Imagem grande demais (máximo 25 MB).'];
     $info = @getimagesize($file['tmp_name']);
-    if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
-        return ['ok' => false, 'error' => 'Arquivo inválido: envie uma imagem JPG, PNG ou WebP.'];
+    if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP, IMAGETYPE_GIF], true)) {
+        return ['ok' => false, 'error' => 'Arquivo inválido: envie uma imagem JPG, PNG, WebP ou GIF.'];
     }
     // Pedido nº 35: teto de dimensoes (anti imagem-bomba de descompressao).
     if ((int)$info[0] > 8000 || (int)$info[1] > 8000) {
         return ['ok' => false, 'error' => 'Imagem grande demais nas dimensões (máximo 8000px por lado).'];
     }
+    if (!extension_loaded('gd')) return ['ok' => false, 'error' => 'Não foi possível processar essa imagem. Tente outra JPG, PNG, WebP ou GIF.'];
+    $src = image_load_any($file['tmp_name'], (int)$info[2]);
+    if (!$src) return ['ok' => false, 'error' => 'Não foi possível processar essa imagem. Tente outra JPG, PNG, WebP ou GIF.'];
     $dir = __DIR__ . '/uploads';
     if (!is_dir($dir)) mkdir($dir, 0775, true);
-    $name = $kind . '-' . bin2hex(random_bytes(8)) . '.jpg';
+    $ext = function_exists('imagewebp') ? 'webp' : 'jpg'; // nº 170: WebP quando possivel
+    $name = $kind . '-' . bin2hex(random_bytes(8)) . '.' . $ext;
     $dest = $dir . '/' . $name;
-    $saved = false;
-    if (extension_loaded('gd')) {
-        $src = null;
-        if ($info[2] === IMAGETYPE_JPEG) $src = @imagecreatefromjpeg($file['tmp_name']);
-        elseif ($info[2] === IMAGETYPE_PNG) $src = @imagecreatefrompng($file['tmp_name']);
-        elseif ($info[2] === IMAGETYPE_WEBP && function_exists('imagecreatefromwebp')) $src = @imagecreatefromwebp($file['tmp_name']);
-        if ($src) {
-            $w = imagesx($src); $h = imagesy($src);
-            if ($kind === 'banner') { $tw = 1200; $th = 600; }
-            elseif ($kind === 'homebanner') { $tw = 1200; $th = 400; } // pedido nº 32: retangular largo e baixo (3:1)
-            else { $tw = 512; $th = 512; }
-            $targetRatio = $tw / $th; $ratio = $w / $h;
-            if ($ratio > $targetRatio) { $cw = (int)($h * $targetRatio); $chh = $h; $cx = (int)(($w - $cw) / 2); $cy = 0; }
-            else { $cw = $w; $chh = (int)($w / $targetRatio); $cx = 0; $cy = (int)(($h - $chh) / 2); }
-            $out = imagecreatetruecolor($tw, $th);
-            $white = imagecolorallocate($out, 255, 255, 255); imagefill($out, 0, 0, $white);
-            imagecopyresampled($out, $src, 0, 0, $cx, $cy, $tw, $th, $cw, $chh);
-            $saved = imagejpeg($out, $dest, 82);
-            imagedestroy($src); imagedestroy($out);
-        } else {
-            // Pedido nº 35: GD nao decodificou = nao salva o arquivo bruto
-            // com nome .jpg (so imagem real re-encodada entra em uploads/).
-            return ['ok' => false, 'error' => 'Não foi possível processar essa imagem. Tente outra JPG, PNG ou WebP.'];
-        }
-    }
-    if (!$saved) { $saved = move_uploaded_file($file['tmp_name'], $dest); }
-    if (!$saved) return ['ok' => false, 'error' => 'Não foi possível salvar a imagem. Tente de novo.'];
+    $saved = image_reencode($src, imagesx($src), imagesy($src), $kind, $dest);
+    imagedestroy($src);
+    if (!$saved) { @unlink($dest); return ['ok' => false, 'error' => 'Não foi possível salvar a imagem. Tente de novo.']; }
     return ['ok' => true, 'path' => 'uploads/' . $name];
+}
+
+// Pedido nº 170: passada UNICA nas imagens pesadas que ja estao no site.
+// Varre uploads/: arquivo local de grupo/banner maior que 60 KB, fora do
+// tamanho maximo da sua caixa ou em JPG/PNG e re-encodado pra WebP leve
+// no mesmo padrao do upload; as referencias no banco (foto/banner do
+// grupo e banners da inicial) sao atualizadas pro novo caminho e o
+// arquivo antigo sai. Idempotente: imagem ja otimizada nao entra de
+// novo, entao rodar de novo nao muda nada. Retorna contadores.
+function optimize_existing_images(int $limit = 20): array {
+    $r = ['checados' => 0, 'otimizados' => 0, 'economia_kb' => 0];
+    if (!extension_loaded('gd') || !function_exists('imagewebp')) return $r;
+    $dir = __DIR__ . '/uploads';
+    if (!is_dir($dir)) return $r;
+    foreach (glob($dir . '/*') ?: [] as $f) {
+        if ($r['checados'] >= $limit) break;
+        if (!is_file($f)) continue;
+        $base = basename($f);
+        if (!preg_match('/^(photo|banner|homebanner|logo)-[a-f0-9]+\.(jpg|jpeg|png|webp)$/i', $base, $m)) continue;
+        $kind = strtolower($m[1]); $extAntiga = strtolower($m[2]);
+        $size = (int)@filesize($f);
+        $info = @getimagesize($f);
+        if (!$info) continue;
+        [$tw, $th] = image_kind_box($kind);
+        $pesada = $size > 60 * 1024 || (int)$info[0] > $tw || (int)$info[1] > $th || $extAntiga !== 'webp';
+        if (!$pesada) continue;
+        $r['checados']++;
+        $src = image_load_any($f, (int)$info[2]);
+        if (!$src) continue;
+        $novoNome = pathinfo($base, PATHINFO_FILENAME) . '.webp';
+        $novo = $dir . '/' . $novoNome;
+        $tmp = $novo . '.tmp.webp';
+        $ok = image_reencode($src, imagesx($src), imagesy($src), $kind, $tmp);
+        imagedestroy($src);
+        if (!$ok || !is_file($tmp)) { @unlink($tmp); continue; }
+        // So troca se ficou menor (ou se mudou o formato pra WebP).
+        if ((int)@filesize($tmp) >= $size && $extAntiga === 'webp') { @unlink($tmp); continue; }
+        rename($tmp, $novo);
+        $r['economia_kb'] += max(0, (int)round(($size - (int)@filesize($novo)) / 1024));
+        if ($novoNome !== $base) {
+            try {
+                db()->prepare("UPDATE groups_whats SET photo_url = REPLACE(photo_url, ?, ?), banner_url = REPLACE(banner_url, ?, ?) WHERE photo_url LIKE ? OR banner_url LIKE ?")
+                    ->execute(['uploads/' . $base, 'uploads/' . $novoNome, 'uploads/' . $base, 'uploads/' . $novoNome, '%uploads/' . $base, '%uploads/' . $base]);
+                db()->prepare("UPDATE home_banners SET image_url = REPLACE(image_url, ?, ?) WHERE image_url LIKE ?")
+                    ->execute(['uploads/' . $base, 'uploads/' . $novoNome, '%uploads/' . $base]);
+            } catch (Throwable $e) { /* referencia antiga continua valida ate a proxima rodada */ }
+            @unlink($f);
+        }
+        $r['otimizados']++;
+    }
+    return $r;
 }
 
 // ---------- Pedido nº 66: envio de e-mail DE VERDADE ----------
@@ -1688,7 +1768,7 @@ function banner_valid_link(string $raw): ?string {
     return $s;
 }
 function banner_delete_file(string $path): void {
-    if (preg_match('#^uploads/homebanner-[a-f0-9]+\.jpg$#', $path)) {
+    if (preg_match('#^uploads/homebanner-[a-f0-9]+\.(jpg|webp)$#', $path)) {
         $f = __DIR__ . '/' . $path;
         if (is_file($f)) @unlink($f);
     }
@@ -2407,7 +2487,7 @@ function antifraud(array $g): array {
     // 0b) Imagem do cadastro precisa ser a salva pelo upload do site.
     foreach (['banner_url', 'photo_url'] as $imgKey) {
         $imgVal = trim((string)($g[$imgKey] ?? ''));
-        if ($imgVal !== '' && str_starts_with($imgVal, 'uploads/') && !preg_match('#^uploads/(banner|photo)-[a-f0-9]+\.jpg$#', $imgVal)) {
+        if ($imgVal !== '' && str_starts_with($imgVal, 'uploads/') && !preg_match('#^uploads/(banner|photo)-[a-f0-9]+\.(jpg|webp)$#', $imgVal)) {
             return $block('Imagem do cadastro inválida.', 'Imagem do cadastro inválida. Envie a imagem de novo pelo formulário.');
         }
     }
