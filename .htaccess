@@ -41,6 +41,7 @@ DirectoryIndex index.php
   RewriteRule ^grupo/([0-9]+)/?$ index.php?p=grupo&id=$1 [L,QSA]
   RewriteRule ^guia/([a-z0-9-]+)/?$ index.php?p=guia&slug=$1 [L,QSA]
   RewriteRule ^termos/?$ index.php?p=termos [L,QSA]
+  RewriteRule ^privacidade/?$ index.php?p=privacidade [L,QSA]
   # Pedido nº 175 (SEO 100%): qualquer caminho limpo desconhecido cai na
   # pagina 404 DO SITE (marca propria, noindex, HTTP 404), nunca na pagina
   # generica da hospedagem. Arquivos e pastas reais ficam fora (!-f/!-d).

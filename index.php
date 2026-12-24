@@ -114,9 +114,62 @@ function layout(string $title, string $body, array $seo = []): void {
         . ($isAdminPage ? '' : '<header class="site-header"><div class="header-inner"><a class="brand" href="' . e(site_base()) . '/" aria-label="AcheGrupo — início"><img class="brand-logo" src="' . e(site_base()) . '/assets/logo-achelinks-grupos-whatsapp.webp?v=153" alt="AcheLinks — Grupos WhatsApp" width="2646" height="763"></a><nav class="top-nav" aria-label="Principal">' . $auth . '</nav></div></header>')
         . '<main>' . $body . '</main>'
         . ($isAdminPage ? '' : '<footer><p>AcheGrupo — encontre e divulgue grupos de WhatsApp. Adulto 18+ fica em área separada.</p>'
-        . '<p><a href="' . e(site_base()) . '/guia/como-entrar-em-grupo-de-whatsapp/">Como entrar em um grupo</a> · <a href="' . e(site_base()) . '/guia/como-divulgar-grupo-de-whatsapp/">Como divulgar seu grupo</a> · <a href="' . e(site_base()) . '/guia/como-criar-grupo-de-whatsapp/">Como criar um grupo</a> · <a href="' . e(site_base()) . '/guia/seguranca-em-grupos-de-whatsapp/">Segurança em grupos</a> · <a href="' . e(site_base()) . '/termos/">Termos de uso</a> · <a href="' . e(site_base()) . '/sitemap.xml">Sitemap</a></p>'
+        . '<p><a href="' . e(site_base()) . '/guia/como-entrar-em-grupo-de-whatsapp/">Como entrar em um grupo</a> · <a href="' . e(site_base()) . '/guia/como-divulgar-grupo-de-whatsapp/">Como divulgar seu grupo</a> · <a href="' . e(site_base()) . '/guia/como-criar-grupo-de-whatsapp/">Como criar um grupo</a> · <a href="' . e(site_base()) . '/guia/seguranca-em-grupos-de-whatsapp/">Segurança em grupos</a> · <a href="' . e(site_base()) . '/termos/">Termos de uso</a> · <a href="' . e(site_base()) . '/privacidade/">Privacidade e cookies</a> · <a href="' . e(site_base()) . '/sitemap.xml">Sitemap</a></p>'
         . '<p>Guias: <a href="' . e(site_base()) . '/guia/grupos-de-whatsapp-de-figurinhas/">Grupos de figurinhas</a> · <a href="' . e(site_base()) . '/guia/grupos-de-whatsapp-de-vagas-de-emprego/">Grupos de vagas de emprego</a> · <a href="' . e(site_base()) . '/guia/grupos-de-whatsapp-de-promocoes-e-cupons/">Grupos de promoções e cupons</a> · <a href="' . e(site_base()) . '/guia/grupos-de-whatsapp-de-futebol/">Grupos de futebol</a> · <a href="' . e(site_base()) . '/guia/grupos-de-whatsapp-de-amizade/">Grupos de amizade</a></p></footer>')
-        . ($isAdminPage ? '' : '<nav class="bottom-nav"><a href="' . e(site_base()) . '/"><span class="b-icon">' . icon_svg('home', 'ic ic-nav') . '</span>Início</a><a class="b-center" href="?p=cadastrar-grupo"><span class="b-icon">' . icon_svg('plus', 'ic ic-nav') . '</span>Divulgar</a><a href="?p=painel"><span class="b-icon">' . icon_svg('user', 'ic ic-nav') . '</span>Meu Painel</a></nav>') . ($isAdminPage ? '' : shopee_flow_script()) . '</body></html>';
+        . ($isAdminPage ? '' : '<nav class="bottom-nav"><a href="' . e(site_base()) . '/"><span class="b-icon">' . icon_svg('home', 'ic ic-nav') . '</span>Início</a><a class="b-center" href="?p=cadastrar-grupo"><span class="b-icon">' . icon_svg('plus', 'ic ic-nav') . '</span>Divulgar</a><a href="?p=painel"><span class="b-icon">' . icon_svg('user', 'ic ic-nav') . '</span>Meu Painel</a></nav>') . ($isAdminPage ? '' : shopee_flow_script()) . ($isAdminPage ? '' : cookie_consent_176()) . '</body></html>';
+}
+
+
+// Pedido nº 176: AVISO DE COOKIES LEVE (LGPD). Barrinha discreta fixa
+// ACIMA do menu inferior (nao bloqueia a navegacao, nao e pop-up):
+// texto curto, Aceitar / Recusar / Configurar. A escolha fica salva por
+// 1 ano (localStorage + cookie achegrupo_consent) e o aviso NAO volta
+// nas visitas seguintes. Cookies ESSENCIAIS (login, seguranca e o
+// intervalo da Shopee) ficam SEMPRE ligados; cookies de ANALISE e de
+// ANUNCIO so podem ligar DEPOIS do aceite — qualquer script futuro
+// dessas categorias deve conferir window.AGConsent antes de carregar.
+function cookie_consent_176(): string {
+    $css = '<style>'
+        . '.ck176{position:fixed;left:10px;right:10px;bottom:92px;z-index:95;max-width:680px;margin:0 auto;background:#fff;border:1px solid #d7e5dc;border-radius:16px;box-shadow:0 10px 30px rgba(6,61,36,.18);padding:13px 15px;font-size:.88rem;color:#24352b;line-height:1.45}'
+        . '.ck176 p{margin:0 0 10px}.ck176 a{color:#0a7a42;font-weight:700}'
+        . '.ck176-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}'
+        . '.ck176 button{font:inherit;cursor:pointer;border-radius:999px;padding:9px 16px;font-weight:800}'
+        . '.ck176-ok{background:#25D366;color:#04331b;border:none;box-shadow:0 4px 12px rgba(37,211,102,.35)}'
+        . '.ck176-no{background:#fff;color:#44564c;border:1px solid #cfdcd3}'
+        . '.ck176-cfg{background:none;border:none;color:#0a7a42;text-decoration:underline;padding:9px 6px}'
+        . '.ck176-panel{border-top:1px solid #edf0ee;margin-top:10px;padding-top:10px;display:none}'
+        . '.ck176-panel.open{display:block}'
+        . '.ck176-panel label{display:flex;align-items:center;gap:8px;margin:7px 0;font-weight:600}'
+        . '.ck176-panel .meta{font-weight:400}'
+        . '@media(max-width:380px){.ck176{bottom:88px;padding:11px 12px}.ck176 button{padding:8px 13px}}'
+        . '</style>';
+    $html = '<div class="ck176" id="ck176" role="region" aria-label="Aviso de cookies" hidden>'
+        . '<p>Usamos cookies pra manter você conectado e melhorar o site. Os essenciais ficam sempre ligados; análise e anúncios, só com o seu aceite. <a href="' . e(site_base()) . '/privacidade/">Política de Privacidade e Cookies</a></p>'
+        . '<div class="ck176-row"><button type="button" class="ck176-ok" id="ck176Ok">Aceitar</button>'
+        . '<button type="button" class="ck176-no" id="ck176No">Recusar</button>'
+        . '<button type="button" class="ck176-cfg" id="ck176Cfg">Configurar</button></div>'
+        . '<div class="ck176-panel" id="ck176Panel">'
+        . '<label><input type="checkbox" checked disabled> Essenciais <span class="meta">(login, segurança, intervalo da Shopee — sempre ligados)</span></label>'
+        . '<label><input type="checkbox" id="ck176An"> Análise <span class="meta">(medir visitas e melhorar o site)</span></label>'
+        . '<label><input type="checkbox" id="ck176Ad"> Anúncios <span class="meta">(publicidade personalizada, quando existir)</span></label>'
+        . '<div class="ck176-row" style="margin-top:8px"><button type="button" class="ck176-ok" id="ck176Save">Salvar escolhas</button></div>'
+        . '</div></div>';
+    $js = '<script>(function(){'
+        . 'var KEY="achegrupo_cookie_consent_v1";var saved=null;'
+        . 'try{saved=JSON.parse(localStorage.getItem(KEY)||"null");}catch(e){}'
+        . 'if(!saved){var m=document.cookie.match(/(?:^|; )achegrupo_consent=([^;]*)/);if(m){try{saved=JSON.parse(decodeURIComponent(m[1]));}catch(e){}}}'
+        . 'window.AGConsent=saved||{essenciais:true,analise:false,anuncios:false};'
+        . 'if(saved)return;'
+        . 'var bar=document.getElementById("ck176");if(!bar)return;bar.hidden=false;'
+        . 'function save(c){window.AGConsent=c;try{localStorage.setItem(KEY,JSON.stringify(c));}catch(e){}'
+        . 'try{document.cookie="achegrupo_consent="+encodeURIComponent(JSON.stringify(c))+";max-age=31536000;path=/;SameSite=Lax"+(location.protocol==="https:"?";Secure":"");}catch(e){}'
+        . 'bar.hidden=true;try{document.dispatchEvent(new CustomEvent("ag-consent",{detail:c}));}catch(e){}}'
+        . 'document.getElementById("ck176Ok").addEventListener("click",function(){save({essenciais:true,analise:true,anuncios:true,em:new Date().toISOString()});});'
+        . 'document.getElementById("ck176No").addEventListener("click",function(){save({essenciais:true,analise:false,anuncios:false,em:new Date().toISOString()});});'
+        . 'document.getElementById("ck176Cfg").addEventListener("click",function(){document.getElementById("ck176Panel").classList.toggle("open");});'
+        . 'document.getElementById("ck176Save").addEventListener("click",function(){save({essenciais:true,analise:!!document.getElementById("ck176An").checked,anuncios:!!document.getElementById("ck176Ad").checked,em:new Date().toISOString()});});'
+        . '})();</script>';
+    return $css . $html . $js;
 }
 
 // Pedido nº 77: script do fluxo Shopee em 2 cliques. So entra na pagina
@@ -762,6 +815,29 @@ if ($p === 'termos') {
     layout('Termos de uso', $termos, ['robots'=>'index,follow','canonical'=>site_base().'/termos/','description'=>'Termos de uso do AcheGrupo: regras para encontrar e divulgar grupos de WhatsApp, área Adulto 18+, destaques pagos e denúncias.','schema'=>['@context'=>'https://schema.org','@type'=>'WebPage','name'=>'Termos de uso do AcheGrupo','description'=>'Termos de uso do AcheGrupo: regras para encontrar e divulgar grupos de WhatsApp, área Adulto 18+, destaques pagos e denúncias.','url'=>site_base().'/termos/','inLanguage'=>'pt-BR']]);
     exit;
 }
+
+// Pedido nº 176: POLITICA DE PRIVACIDADE E COOKIES (LGPD), ligada no
+// rodape e no aviso de cookies. Pagina simples e indexavel.
+if ($p === 'privacidade') {
+    $priv = '<section class="box seo-text"><h1>Política de Privacidade e Cookies</h1>'
+        . '<p>Última atualização: 24 de dezembro de 2026. Esta página explica, de forma simples, quais dados o AcheGrupo usa e como funcionam os cookies do site, conforme a Lei Geral de Proteção de Dados (LGPD — Lei nº 13.709/2018).</p>'
+        . '<h2>1. O que é o AcheGrupo</h2><p>O AcheGrupo é um diretório de links de convite para grupos de WhatsApp. Você pode navegar e entrar nos grupos sem criar conta. A conta só é necessária pra divulgar o seu próprio grupo.</p>'
+        . '<h2>2. Dados que usamos</h2><p><strong>Conta (só pra quem divulga grupo):</strong> nome, e-mail e os dados do grupo cadastrado (nome, categoria, descrição, foto e link de convite), usados pra mostrar o grupo no site e operar o seu painel.</p>'
+        . '<p><strong>Pagamento de destaque:</strong> o pagamento é processado pela plataforma de pagamentos; o AcheGrupo recebe só a confirmação (pago ou não, valor e plano) pra ativar o destaque automaticamente. Não guardamos número de cartão.</p>'
+        . '<p><strong>Navegação:</strong> contamos visitas, visualizações e cliques nos botões de entrar, de forma agregada, pra saber quais grupos e categorias funcionam melhor.</p>'
+        . '<h2>3. Cookies que o site usa</h2><p><strong>Essenciais (sempre ligados):</strong> mantêm você conectado, protegem o site contra abuso e lembram o intervalo da estratégia da Shopee. Sem eles, o login e a segurança não funcionam.</p>'
+        . '<p><strong>Análise (só com o seu aceite):</strong> medem visitas e uso do site pra gente melhorar o AcheGrupo.</p>'
+        . '<p><strong>Anúncios (só com o seu aceite, quando existirem):</strong> permitem mostrar publicidade mais relevante.</p>'
+        . '<p>No aviso de cookies você pode <strong>Aceitar</strong>, <strong>Recusar</strong> ou <strong>Configurar</strong> cada categoria. A sua escolha fica lembrada por 1 ano neste aparelho e o aviso não volta a aparecer. Pra mudar a escolha, toque no botão abaixo: o aviso aparece de novo na próxima página.</p>'
+        . '<p><button type="button" class="btn" onclick="try{localStorage.removeItem(\'achegrupo_cookie_consent_v1\');}catch(e){} document.cookie=\'achegrupo_consent=;max-age=0;path=/\'; location.href=\'?p=home\';">Rever minha escolha de cookies</button></p>'
+        . '<h2>4. Com quem compartilhamos</h2><p>Não vendemos os seus dados. Eles só são compartilhados com os serviços necessários pro site funcionar: hospedagem, plataforma de pagamentos (pra confirmar o destaque) e o WhatsApp (quando você toca em Entrar e sai do AcheGrupo pro grupo).</p>'
+        . '<h2>5. Seus direitos (LGPD)</h2><p>Você pode pedir a confirmação, o acesso, a correção ou a exclusão dos seus dados de conta a qualquer momento. Quem tem conta pode excluir os próprios grupos no painel; pra excluir a conta e os dados dela, ou tirar qualquer dúvida sobre privacidade, fale com o responsável pelo site pela página do AcheGrupo no Facebook (Ache Grupos).</p>'
+        . '<h2>6. Segurança e retenção</h2><p>Usamos conexão segura (HTTPS), senhas guardadas com hash e acesso restrito ao painel administrativo. Os dados ficam guardados só enquanto a conta ou o anúncio existirem, ou pelo prazo necessário pra cumprir obrigações legais.</p>'
+        . '<p><a href="?p=home">Voltar ao início</a></p></section>';
+    layout('Política de Privacidade e Cookies', $priv, ['robots'=>'index,follow','canonical'=>site_base().'/privacidade/','description'=>'Política de Privacidade e Cookies do AcheGrupo (LGPD): dados usados, cookies essenciais, de análise e de anúncios, e os seus direitos.']);
+    exit;
+}
+
 
 // ---------- Conta ----------
 if ($p === 'entrar-conta') {

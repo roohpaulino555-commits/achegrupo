@@ -17,6 +17,7 @@ foreach (categories() as $c) {
 }
 foreach (guides() as $slug => $g) $add(site_base() . '/guia/' . $slug . '/', 'monthly', 0.6);
 $add(site_base() . '/termos/', 'monthly', 0.5); // pedido 100: Termos indexavel entra no sitemap
+$add(site_base() . '/privacidade/', 'monthly', 0.5); // pedido 176: Politica de Privacidade/Cookies indexavel entra no sitemap
 try {
     $rows = db()->query("SELECT * FROM groups_whats WHERE status='approved' AND (link_status IS NULL OR link_status != 'broken') AND is_adult = 0 ORDER BY clicks DESC LIMIT 5000")->fetchAll(PDO::FETCH_ASSOC);
     foreach ($rows as $g) {
