@@ -1,4 +1,11 @@
 # AcheGrupo — Diretório de grupos de WhatsApp
+## Pedido nº 192 — Meu Painel: posição no RANKING em destaque em cada grupo
+- **Pedido do dono em 2026-12-24 15:28:** em cada grupo do cliente no Meu Painel, um bloco visível com a posição dele no ranking de cliques, pra ele ver que existe um ranking e se motivar a subir nele.
+- **Regra igual à da página de Ranking (nº 186/187):** grupos no ar (aprovado, link ok, dentro do prazo), sem adulto e sem grupo de teste, ordenados por `clicks DESC, views DESC, created_at DESC`; a página mostra o top 50. O painel consulta a lista elegível inteira (sem contar impressão) só pra localizar quem está além do 50.
+- **No ranking (1º–50º):** faixa dourada em destaque no cartão, com troféu, "Seu grupo está em N° no ranking", os cliques reais e toque levando pra `?p=ranking`.
+- **Além do 50º:** faixa motivadora com a posição atual e "Faltam X cliques pra você entrar no ranking" — X = cliques do 50º − cliques do grupo + 1, dos cliques reais.
+- **Fora por situação:** faixa verde-clara dizendo que ainda não está no ranking e o motivo real (em análise, bloqueado, fora do ar ou link quebrado; grupo 18+ não entra no ranking geral), com os cliques que faltam pra superar o último colocado quando há ranking, sem prometer entrada só com cliques. Nenhum número inventado.
+- **Visual:** bloco compacto `.mp-rank192` dentro do cartão aprovado do painel (entre as estatísticas e o tempo restante), sem poluir o cartão; CSS embutido no `layout()` de `index.php`.
 ## Pedido nº 185 — Cabeçalho novo: só logo, sino e Meu Painel + menu de 3 tracinhos com gaveta de Categorias
 - **Cabeçalho:** ficam SÓ a logo, o sino de notificações (quando logado) e o botão **Meu Painel**. Saiu o **Sair** do cabeçalho (a função continua existindo **dentro do Meu Painel**, link "Sair da conta" no topo do painel), saiu o Admin e, deslogado, saíram Entrar/Enviar grupo do cabeçalho (Meu Painel leva pra tela de entrar; Divulgar segue no menu inferior).
 - **Três tracinhos:** botão hambúrguer ao lado da logo abre a **janelinha lateral (gaveta)** da esquerda, com fechar no X, no fundo escuro ou no Esc.
