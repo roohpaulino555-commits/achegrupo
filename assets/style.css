@@ -524,3 +524,13 @@ img[width][height]{height:auto}
 .home-grid144 .card-premium-row,.home-grid144 .badge-premium{display:none!important}
 .home-grid144 .btn-join-card{display:block;margin-top:auto!important;text-align:center;background:#25D366!important;background-image:none!important;color:#04331b!important;box-shadow:0 4px 12px rgba(37,211,102,.35)!important}
 .home-more .home-grid144{margin-top:12px}
+
+/* Pedido nº 145: paginacao dos Recentes — 10 por pagina, contador
+   "Pagina X de Y" no meio, Anterior/Proxima nas pontas, nas cores
+   normais do site (verde WhatsApp). Sem rolagem infinita. */
+.recentes-pager{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;flex-wrap:wrap}
+.pager-info{font-weight:700;color:#44564c;font-size:.95rem;text-align:center;flex:1}
+.pager-btn{display:inline-flex;align-items:center;gap:6px;background:#25D366;color:#04331b;font-weight:800;font-size:.95rem;padding:12px 18px;border-radius:999px;text-decoration:none;box-shadow:0 4px 12px rgba(37,211,102,.35)}
+.pager-btn:active{transform:scale(.98)}
+.recentes-pager .pager-btn:only-of-type{margin-left:auto}
+@media(max-width:380px){.pager-btn{padding:11px 14px;font-size:.9rem}}
