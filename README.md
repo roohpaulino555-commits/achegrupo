@@ -1,4 +1,10 @@
 # AcheGrupo — Diretório de grupos de WhatsApp
+## Pedido nº 167 — APROVADO FINAL: seção Premium exatamente no design do mockup v11
+- **Aprovado pelo dono em 2026-12-24 09:33 e aplicado:** a seção Premium da inicial fica EXATAMENTE como `cartao-premium-achegrupo-mockup-v11.webp`. Este pedido consolida e substitui os nºs 162 a 166.
+- **Título da seção:** só a coroa dourada + "Premium" (sem subtítulo).
+- **Cartão:** creme de borda dourada fina com textura (brilho dourado suave em diagonal, coroa de marca d'água quase invisível no canto superior direito, brilhinhos discretos); selo dourado PREMIUM dentro do cartão, em cima da foto com uma distâncinha, um pouquinho pra esquerda; foto redonda (112px, anel dourado) mais embaixo alinhada ao texto; nome em letra limpa; descrição em 2 linhas; impressões à esquerda e botão verde "Entrar no grupo" à direita sobre a linha fina dourada; mesma altura em todos os cartões do carrossel.
+- CSS consolidado no bloco do nº 167 no fim de `assets/style.css`; versão do CSS subida pra `style.css?v=167`.
+
 ## Pedido nº 156 — Quarta leva de garimpados: 61 grupos novos em 21 categorias
 - **Nova leva de garimpagem (ordem do dono em 2026-12-24 01:55):** 61 grupos reais garimpados em diretórios públicos (GruposBrasil, GruposdoWPP, OnGrupos e páginas oficiais dos grupos), mirando ~50 entradas novas e priorizando as categorias com poucos grupos e as categorias novas do nº 135. Distribuição: Vagas de Emprego 6, Promoções e Cupons 5, Amizade 4, Viagem e Turismo 4, Negócios 4, Profissões 4, Concursos 3, Moda e Beleza 3, Religião 3, Desenhos 3, Redes Sociais 3, Vídeos 3, Esportes 2, Memes e Zoeira 2, Carros e Motos 2, Receitas 2, Notícias 2, Figurinhas 2, Jogos 2, Pets e Animais 1, Frases e Mensagens 1.
 - **Regras das levas anteriores mantidas:** links de convite oficiais `chat.whatsapp.com` copiados de páginas reais (nunca montados), zero duplicados contra os 81 convites já cadastrados (conferido por código de convite), NADA de aposta/sinais, rifas ou dinheiro fácil, nada com qualquer insinuação envolvendo menores e nenhum grupo adulto nesta leva.
