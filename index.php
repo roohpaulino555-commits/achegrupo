@@ -1139,44 +1139,35 @@ if ($p === 'painel') {
         } else {
             $timeText = 'Aguardando análise';
         }
-        // Caixas de oferta/expirado (pedidos nº 7/8/11/26), dentro do cartao.
+        // Pedido nº 130: SEM caixas de oferta/pagamento dentro do cartao.
+        // Saem a oferta de prorrogacao expressa/planos com botoes de pagar
+        // (nº 7/8/26) e o convite pra pagar do dia gratis: pagamento e so
+        // no checkout, a partir do botao Destacar (pagina de planos).
         $expressBox = '';
-        if ($g['status'] === 'approved' && !$isExpired) {
-            $showExpress = false;
-            if ($isPremium) { $showExpress = (strtotime($g['highlight_until']) - time()) <= 48 * 3600; }
-            else { $exp2 = free_expires_ts($g); $showExpress = $exp2 !== null && ($exp2 - time()) <= 6 * 3600; }
-            if ($showExpress) {
-                $offerForms = express_active() ? '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . express_days() . '"><button class="btn-sm btn">' . icon_svg('zap') . ' +' . express_hours() . 'h — R$ ' . number_format(express_price(), 2, ',', '.') . '</button></form>' : '';
-                foreach (plans() as $dPlan => $pricePlan) { $offerForms .= '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . (int)$dPlan . '"><button class="btn-sm btn">' . (int)$dPlan . ' dias — R$ ' . number_format($pricePlan, 2, ',', '.') . '</button></form>'; }
-                $expressBox = '<div class="express-box"><strong>' . icon_svg('clock') . ' Quer que seu grupo fique mais tempo?</strong><br>Ele já recebeu <strong>' . (int)$g['clicks'] . ' clique(s)</strong> no botão Entrar.<br><span class="meta">Escolha e pague com Pix aqui no site (ativação automática, sem atendimento):</span><div class="offer-plans">' . $offerForms . '</div></div>';
-            }
-        }
         $expiredBox = $isExpired ? expired_panel_actions_html($g) : '';
         $progressiveBox = '';
-        if ($isOnAir && !$isPremium && !is_garimpado($g)) {
-            $progressiveBox = '<div class="express-box"><strong>Esse grupo ficará disponível por 24 horas grátis</strong> a partir da aprovação.<br><span class="meta">Quer que ele fique mais tempo? Escolha um plano logo abaixo — Pix aqui no site, ativação automática.</span></div>';
-        }
         $photo = public_photo($g);
         $photoHtml = $photo !== '' ? '<img class="mp-photo" src="' . e($photo) . '" alt="">' : '<span class="mp-photo-fallback">' . e(mb_strtoupper(mb_substr(trim((string)$g['name']), 0, 1))) . '</span>';
         $primary = '';
-        if ($isPremium) $primary = '<a class="mp-btn mp-btn-primary" href="#planos-' . (int)$g['id'] . '">' . icon_svg('refresh') . ' Prolongar</a>';
-        elseif ($isExpired) $primary = '<a class="mp-btn mp-btn-primary" href="#planos-' . (int)$g['id'] . '">' . icon_svg('star') . ' Fazer upgrade</a>';
-        elseif ($isOnAir) $primary = '<a class="mp-btn mp-btn-primary" href="#planos-' . (int)$g['id'] . '">' . icon_svg('star') . ' Destacar meu grupo</a>';
+        // Pedido nº 130: NADA de pagar dentro do painel — os botoes de
+        // acao levam pra pagina de planos (?p=planos&grupo=), onde a
+        // pessoa escolhe o plano e so la segue pro checkout/pagamento.
+        if ($isPremium) $primary = '<a class="mp-btn mp-btn-primary" href="?p=planos&grupo=' . (int)$g['id'] . '">' . icon_svg('refresh') . ' Prolongar</a>';
+        elseif ($isExpired) $primary = '<a class="mp-btn mp-btn-primary" href="?p=planos&grupo=' . (int)$g['id'] . '">' . icon_svg('star') . ' Fazer upgrade</a>';
+        elseif ($isOnAir) $primary = '<a class="mp-btn mp-btn-primary" href="?p=planos&grupo=' . (int)$g['id'] . '">' . icon_svg('star') . ' Destacar meu grupo</a>';
         // Pedido nº 125 + nº 129 (fileira 1): ao lado do Destacar, o botao
         // de CONTORNO Compartilhar e ganhar, na mesma altura.
         if ($isOnAir) $primary .= '<a class="mp-btn mp-btn-share" href="?p=compartilhar">' . icon_svg('gift') . ' Compartilhar e ganhar</a>';
         $catOpts = '';
         foreach (categories() as $ct) $catOpts .= '<option value="' . e($ct) . '"' . ($ct === $g['category'] ? ' selected' : '') . '>' . e($ct) . '</option>';
         $editHtml = '<details class="mp-edit"><summary class="mp-btn mp-btn-ghost mp-btn-small">' . icon_svg('pencil') . ' Editar</summary><form class="mp-edit-form" method="post" action="?p=editar-grupo"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><label>Nome do grupo<input name="name" required value="' . e($g['name']) . '"></label><label>Categoria<select name="category">' . $catOpts . '</select></label><label>Descrição<textarea name="description" rows="3">' . e((string)($g['description'] ?? '')) . '</textarea></label><label>Regras<input name="rules" value="' . e((string)($g['rules'] ?? '')) . '" placeholder="Regras separadas por ;"></label><button class="mp-btn mp-btn-primary" type="submit">Salvar alterações</button></form></details>';
+        // Pedido nº 130: removidos do painel o seletor de planos (com a
+        // opcao de prorrogacao expressa) e o botao de pagar de cada
+        // cartao. No cartao fica so a caixa informativa do grupo
+        // expirado (sem formulario de pagamento).
         $plansHtml = '';
         if ($isExpired) {
             $plansHtml = '<div class="mp-plans" id="planos-' . (int)$g['id'] . '">' . $expiredBox . '</div>';
-        } elseif ($g['status'] === 'approved') {
-            $form = '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><select name="days">';
-            if (express_active()) $form .= '<option value="' . express_days() . '">' . e(express_label()) . '</option>';
-            foreach (plans() as $d => $price) $form .= '<option value="' . $d . '">' . $d . ' dias — R$ ' . number_format($price, 2, ',', '.') . '</option>';
-            $form .= '</select><button class="btn-sm btn">' . (is_visible_on_site($g) ? 'Pagar com Pix e manter no ar' : 'Pagar com Pix e voltar ao ar') . '</button></form>';
-            $plansHtml = '<div class="mp-plans" id="planos-' . (int)$g['id'] . '">' . $progressiveBox . $expressBox . $form . '</div>';
         }
         $downSince = (($g['link_status'] ?? '') === 'broken' && !empty($g['link_down_since'])) ? ' · caiu em ' . e(date('d/m/Y H:i', strtotime($g['link_down_since']))) : '';
         $brokenForm = (($g['link_status'] ?? '') === 'broken' && $g['status'] === 'approved') ? '<form method="post" action="?p=atualizar-link" class="update-link"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input name="invite_url" required placeholder="Novo link https://chat.whatsapp.com/..."><button class="btn-sm btn">Atualizar link (sem custo)</button></form>' : '';
@@ -1194,13 +1185,17 @@ if ($p === 'painel') {
             . '<div class="mp-meta mp-cat-line">' . e($g['category']) . '</div>'
             . '<div class="mp-actions">' . $row1Html . $row2Html . '</div>'
             . $brokenForm . $plansHtml . '</article>';
-        // Pedido nº 129: o textao "Por que destacar" vira UMA linha curta
-        // embaixo do cartao (uma vez, no primeiro grupo no ar sem Premium).
-        if ($isOnAir && !$isPremium && !$hintShown129) {
-            $hintShown129 = true;
-            $h .= '<div class="mp-hint"><span class="mp-hint-ic">' . icon_svg('trophy') . '</span><p><strong>Destacar</strong> coloca seu grupo no topo e com selo Premium</p></div>';
-        }
+        // Pedido nº 130: a antiga linha curta do nº 129, que entrava no
+        // MEIO da lista (depois do primeiro grupo no ar), saiu. A caixa
+        // de beneficios entra UMA VEZ SO, depois do ultimo grupo (abaixo).
     }
+    // Pedido nº 130: caixa verde 'Por que destacar no AcheGrupo?' UMA VEZ
+    // SO e SEMPRE por ultimo, embaixo de todos os links/grupos: como ela e
+    // acrescentada depois do laco dos cartoes, grupo novo cadastrado entra
+    // na lista e a caixa desce junto, ficando depois do ultimo link —
+    // nunca no meio nem repetida por cartao. So beneficios, sem convite
+    // pra pagar embaixo.
+    $h .= '<div class="mp-benefits-final" style="background:linear-gradient(120deg,#e6f9ec,#eafaf0);border:1px solid #bfe8cd;border-radius:16px;padding:16px 18px;margin:4px 0 16px;line-height:1.55;color:#24352b"><p style="margin:0">' . plan_benefits_list_html() . '</p></div>';
     layout('Meu painel', $h . '</section>'); exit;
 }
 

@@ -3245,19 +3245,17 @@ function paid_first_order(string $then): string {
 // - "Prolongar": prorrogacao expressa de +24h por R$ 2,90 (pedido nº 8);
 // - "Fazer upgrade": plano de destaque de 7, 20 ou 30 dias.
 function expired_panel_actions_html(array $g): string {
+    // Pedido nº 130: caixa do grupo expirado no painel SEM beneficios
+    // repetidos (a caixa 'Por que destacar' e unica, no fim da lista) e
+    // SEM formulario/seletor de pagamento dentro do painel: reativar e
+    // pelo botao 'Fazer upgrade' do cartao, que leva pra pagina de
+    // planos/checkout.
     $expAt = group_expired_at($g);
     $when = $expAt !== null ? ' em ' . date('d/m/Y H:i', $expAt) : '';
-    $upgradeOpts = '';
-    foreach (plans() as $dPlan => $pricePlan) {
-        $upgradeOpts .= '<option value="' . (int)$dPlan . '">' . (int)$dPlan . ' dias — R$ ' . number_format($pricePlan, 2, ',', '.') . '</option>';
-    }
-    return '<div class="expired-box"><p>' . plan_benefits_list_html() . '</p><strong>' . icon_svg('ban') . ' Grupo expirado' . $when . ' — fora do ar</strong>'
+    return '<div class="expired-box"><strong>' . icon_svg('ban') . ' Grupo expirado' . $when . ' — fora do ar</strong>'
         . '<br>Ele saiu da página inicial, do feed de grupos, das categorias e da busca, mas <strong>continua aqui no seu painel</strong>, com os <strong>' . (int)$g['clicks'] . ' clique(s)</strong> que já recebeu. Nada foi apagado do seu cadastro.'
-        . '<br><span class="meta">Reative quando quiser, pagando com Pix aqui no site (ativação automática):</span>'
-        . '<div class="expired-actions">'
-        . (express_active() ? '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . express_days() . '"><button class="btn-sm btn">' . icon_svg('refresh') . ' Prolongar (+' . express_hours() . 'h — R$ ' . number_format(express_price(), 2, ',', '.') . ')</button></form>' : '')
-        . '<form method="post" action="?p=destacar"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><select name="days">' . $upgradeOpts . '</select><button class="btn-sm btn btn-upgrade">' . icon_svg('star') . ' Fazer upgrade</button></form>'
-        . '</div></div>';
+        . '<br><span class="meta">Pra voltar ao ar, use o botão <strong>Fazer upgrade</strong> deste cartão e escolha o plano na página de planos.</span>'
+        . '</div>';
 }
 function panel_stats_html(array $g): string {
     // Pedido nº 20: o painel mostra tambem as visualizacoes da pagina do grupo.
