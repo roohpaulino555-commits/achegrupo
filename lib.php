@@ -1936,6 +1936,12 @@ function checkout_social_html_94(): string {
         ['Esse site me ajudou muito a divulgar meu grupo', 'Mariana S.'],
         ['Esse site tem muito alcance', 'Carlos E.'],
         ['Muita gente está clicando e entrando no meu grupo por causa desse site', 'Fernanda L.'],
+        ['Divulgar aqui foi muito fácil, em poucos minutos meu grupo já estava no ar', 'Juliana R.'],
+        ['Depois que destaquei, os cliques no meu grupo aumentaram bastante', 'Rafael M.'],
+        ['Todo dia entra gente nova no meu grupo vindo desse site', 'Patrícia A.'],
+        ['Valeu muito a pena, meu grupo cresceu depois que anunciei aqui', 'Diego F.'],
+        ['O alcance é ótimo, meu grupo aparece pra muita gente', 'Camila T.'],
+        ['Recebi muitos cliques e novos membros sem precisar ficar divulgando o link por aí', 'Lucas P.'],
     ];
     $slides = ''; $dots = '';
     foreach ($reviews as $i => $r) {
@@ -1980,6 +1986,12 @@ function plans_reviews_124(): array {
         ['Esse site me ajudou muito a divulgar meu grupo', 'Mariana S.'],
         ['Esse site tem muito alcance', 'Carlos E.'],
         ['Muita gente está clicando e entrando no meu grupo por causa desse site', 'Fernanda L.'],
+        ['Divulgar aqui foi muito fácil, em poucos minutos meu grupo já estava no ar', 'Juliana R.'],
+        ['Depois que destaquei, os cliques no meu grupo aumentaram bastante', 'Rafael M.'],
+        ['Todo dia entra gente nova no meu grupo vindo desse site', 'Patrícia A.'],
+        ['Valeu muito a pena, meu grupo cresceu depois que anunciei aqui', 'Diego F.'],
+        ['O alcance é ótimo, meu grupo aparece pra muita gente', 'Camila T.'],
+        ['Recebi muitos cliques e novos membros sem precisar ficar divulgando o link por aí', 'Lucas P.'],
     ];
 }
 function plans_time_ago_124(string $createdAt): string {
