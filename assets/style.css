@@ -567,3 +567,26 @@ img[width][height]{height:auto}
 .adm-brand{flex:none!important;line-height:0;max-width:200px}
 .adm-brand img,.adm-logo{height:46px!important;width:auto!important;max-height:46px!important;max-width:190px!important;object-fit:contain!important;display:block!important;aspect-ratio:auto!important;background:transparent!important}
 @media(max-width:560px){.adm-brand img,.adm-logo{height:40px!important;max-height:40px!important;max-width:165px!important}}
+
+/* Pedido 162: cartao Premium mockup v7 */
+.premium-head{margin:8px 0 12px!important;flex-wrap:nowrap}
+.premium-head h2{font-size:1.6rem!important;font-weight:800}
+.premium-crown .ic{width:32px;height:32px}
+.premium-sub{display:none!important}
+.home-premium .premium-track{align-items:stretch}
+.home-premium .premium-slide{display:flex;height:auto}
+.home-premium .pcard{height:100%;display:flex;flex-direction:column;background:linear-gradient(150deg,#fffef9 0%,#fff8e1 55%,#fffdf4 100%);border:1.5px solid #ecd27c;border-radius:26px;padding:20px 18px 16px;box-shadow:0 10px 24px rgba(190,145,20,.14);gap:0}
+.home-premium .pcard::before{top:-64px;right:-64px;width:140px;height:140px}
+.home-premium .pcard-top{display:flex;gap:14px;align-items:flex-start;position:relative;margin-bottom:14px}
+.home-premium .pcard-photo-wrap{position:relative;flex:none;margin-top:18px;line-height:0}
+.home-premium .pcard-badge-onphoto{position:absolute;top:-18px;left:50%;transform:translateX(-50%);z-index:3;line-height:1}
+.home-premium .pcard-badge-onphoto .badge-premium{font-size:.68rem;padding:4px 11px;letter-spacing:.08em;box-shadow:0 4px 10px rgba(217,164,0,.35);white-space:nowrap}
+.home-premium .pcard-photo{display:block;line-height:0}
+.home-premium .pcard-photo img{width:96px;height:96px;border-radius:50%;object-fit:cover;display:block;border:3px solid #e9c766;box-shadow:0 0 0 3px #fff3cf,0 6px 14px rgba(190,145,20,.25)}
+.home-premium .pcard-head{flex:1;min-width:0;padding-top:16px}
+.home-premium .pcard-name{font-family:inherit;font-size:1.32rem;line-height:1.18;font-weight:800;color:#12261a;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.home-premium .pcard-summary{margin:7px 0 0;font-size:.94rem;line-height:1.42;color:#66706a;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.home-premium .pcard-foot{margin-top:auto;padding-top:13px;margin-bottom:0;border-top:1px solid rgba(217,164,0,.20);display:flex;align-items:center;justify-content:space-between;gap:10px;position:relative;z-index:2}
+.home-premium .pcard-clicks{margin:0;padding-top:0;font-size:.9rem;color:#77837a;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.home-premium .pcard-join{margin-top:0;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;background:#1fb457;color:#fff;font-weight:800;font-size:.98rem;padding:12px 17px;border-radius:13px;text-decoration:none;box-shadow:0 5px 14px rgba(31,180,87,.32)}
+@media(max-width:380px){.home-premium .pcard{padding:17px 14px 14px}.home-premium .pcard-photo img{width:84px;height:84px}.home-premium .pcard-name{font-size:1.18rem}.home-premium .pcard-join{font-size:.9rem;padding:11px 13px}.home-premium .pcard-clicks{font-size:.82rem}.premium-head h2{font-size:1.45rem!important}}
