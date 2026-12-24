@@ -85,6 +85,9 @@ function layout(string $title, string $body, array $seo = []): void {
     $drawerPanel185 = '<div class="drawer-overlay" id="agDrawerOverlay185" hidden></div>'
         . '<aside class="side-drawer" id="agDrawer185" aria-hidden="true" aria-label="Menu lateral"><div class="drawer-head"><strong>Menu</strong><button class="drawer-close" type="button" id="agDrawerClose185" aria-label="Fechar menu">×</button></div>'
         . '<!-- drawer-blocks-185: novos blocos entram aqui depois -->'
+        // Pedido nº 186: opcao RANKING na gaveta — leva pra pagina de
+        // ranking (?p=ranking) com os grupos de mais cliques no Entrar.
+        . '<nav class="drawer-block" aria-label="Navegação"><h3>Navegação</h3><div class="drawer-cats"><a class="drawer-cat" href="?p=ranking">Ranking<span aria-hidden="true">›</span></a></div></nav>'
         . '<nav class="drawer-block" aria-label="Categorias"><h3>Categorias</h3><div class="drawer-cats">' . $drawerFirst185 . '</div>'
         . '<div class="drawer-cats" id="agDrawerMore185" hidden>' . $drawerRest185 . '</div>'
         . '<button class="drawer-expand" type="button" id="agDrawerExpand185" aria-expanded="false">Ver todas as categorias ▾</button></nav></aside>'
@@ -543,6 +546,104 @@ if ($p === 'home') {
         ]];
         layout('Grupos de WhatsApp: encontre, entre e divulgue o seu grupo', $body, ['description'=>'Encontre grupos de WhatsApp por categoria — figurinhas, amizade, emprego, promoções e futebol — com link verificado: entre em 1 clique ou divulgue o seu grátis.','canonical'=>site_base().'/','schema'=>$schema]);
     }
+    exit;
+}
+
+// Pedido nº 186: PAGINA DE RANKING — os grupos NO AR com MAIS CLIQUES
+// no botao Entrar (coluna clicks, a mesma contagem real usada no Em
+// alta, no Meu Painel e nas Analises), em ordem decrescente. Entrada
+// pela opcao "Ranking" da gaveta lateral (nº 185). Design: posicao
+// numerada, PODIO pros 3 primeiros (ouro, prata e bronze), foto
+// redonda, nome, categoria, contador de cliques e botao Entrar em cada
+// grupo; grupo com destaque pago ativo mantem o selo Premium
+// (premium_badge()). Area adulta NAO entra (so na area 18+ com
+// confirmacao de maioridade) e grupo de teste fica fora, como no
+// carrossel Premium (nº 169). fetch_groups() ja garante: aprovado,
+// link nao quebrado, dentro do prazo de exibicao (visible_sql) e sem
+// repetir o mesmo convite.
+if ($p === 'ranking') {
+    $rank186 = fetch_groups('is_adult = 0', [], 'clicks DESC, views DESC, created_at DESC', 50);
+    $rank186 = array_values(array_filter($rank186, fn($g) => !is_test_group169($g)));
+    $rkPhoto186 = function (array $g): string {
+        return public_photo($g) ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
+    };
+    $rkJoin186 = function (array $g): string {
+        return '<a class="rk186-join" href="' . e(site_base()) . '/?p=entrar&id=' . (int)$g['id'] . '&amp;origem=ranking" rel="nofollow">Entrar</a>';
+    };
+    $rkClicks186 = function (array $g): string {
+        return '<span class="rk186-clicks">' . icon_svg('zap') . ' ' . number_format((int)$g['clicks'], 0, ',', '.') . ' cliques</span>';
+    };
+    $body186 = '<style>'
+        . '.rk186-wrap{max-width:680px;margin:0 auto}'
+        . '.rk186-head{text-align:center;margin:6px 0 18px}.rk186-head h1{font-size:1.6rem;margin:6px 0 4px;letter-spacing:-.01em;color:#12211a}.rk186-head p{margin:0;color:#5b6b62;line-height:1.5}'
+        . '.rk186-trophy{display:inline-grid;place-items:center;width:58px;height:58px;border-radius:50%;background:#fff7db;border:1.5px solid #f7c948;color:#d9a400}.rk186-trophy .ic{width:30px;height:30px}'
+        . '.rk186-podium{display:grid;grid-template-columns:1fr 1.25fr 1fr;gap:10px;align-items:end;margin:0 0 20px}'
+        . '.rk186-pod{background:#fff;border:1.5px solid #e7ede8;border-radius:18px;padding:14px 8px 12px;text-align:center;box-shadow:0 4px 14px rgba(6,61,36,.06);display:flex;flex-direction:column;align-items:center;gap:5px}'
+        . '.rk186-pod-1{border:2.5px solid #f7c948;background:linear-gradient(180deg,#fffbe8,#fff);padding-top:20px;box-shadow:0 10px 26px rgba(217,164,0,.20)}'
+        . '.rk186-medal{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;font-weight:900;font-size:1rem;color:#4a3200;background:linear-gradient(180deg,#ffd94d,#f5b800);border:1px solid #d9a400}'
+        . '.rk186-medal-2{background:linear-gradient(180deg,#eef1f0,#c9d1cd);border-color:#9aa5a0;color:#33413a}'
+        . '.rk186-medal-3{background:linear-gradient(180deg,#f3c79b,#d99a5b);border-color:#b5713a;color:#4d2c0d}'
+        . '.rk186-pod img{width:64px;height:64px;border-radius:50%;object-fit:cover;background:#f2f5f3;border:3px solid #e9fbf0}'
+        . '.rk186-pod-1 img{width:82px;height:82px;border-color:#f7c948}'
+        . '.rk186-pod-name{font-weight:800;color:#12211a;line-height:1.25;font-size:.95rem;overflow-wrap:anywhere;text-decoration:none}'
+        . '.rk186-pod-1 .rk186-pod-name{font-size:1.05rem}'
+        . '.rk186-cat{color:#7a857d;font-size:.82rem;font-weight:600}'
+        . '.rk186-clicks{display:inline-flex;align-items:center;gap:4px;color:#0a7a42;font-weight:800;font-size:.9rem}'
+        . '.rk186-clicks .ic{width:1.05em;height:1.05em}'
+        . '.rk186-join{display:inline-block;margin-top:4px;background:#25D366;color:#04331b;font-weight:800;font-size:.92rem;padding:10px 18px;border-radius:999px;text-decoration:none;box-shadow:0 4px 12px rgba(37,211,102,.35)}'
+        . '.rk186-join:active{transform:scale(.98)}'
+        . '.rk186-list{display:flex;flex-direction:column;gap:10px}'
+        . '.rk186-row{display:flex;align-items:center;gap:12px;background:#fff;border:1.5px solid #e7ede8;border-radius:16px;padding:11px 13px;box-shadow:0 2px 8px rgba(6,61,36,.04)}'
+        . '.rk186-pos{flex:none;width:34px;text-align:center;font-weight:900;font-size:1.12rem;color:#0a7a42}'
+        . '.rk186-row img{width:54px;height:54px;border-radius:50%;object-fit:cover;flex:none;background:#f2f5f3;border:2px solid #e9fbf0}'
+        . '.rk186-row-main{flex:1;min-width:0}'
+        . '.rk186-row-name{font-weight:800;color:#12211a;line-height:1.25;overflow-wrap:anywhere;text-decoration:none;display:block}'
+        . '.rk186-row-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:3px}'
+        . '.rk186-row .rk186-join{flex:none;margin-top:0}'
+        . '@media(max-width:380px){.rk186-podium{gap:7px}.rk186-pod img{width:54px;height:54px}.rk186-pod-1 img{width:68px;height:68px}.rk186-join{padding:9px 13px;font-size:.88rem}}'
+        . '</style>'
+        . '<section class="rk186-wrap"><div class="rk186-head"><span class="rk186-trophy">' . icon_svg('trophy') . '</span>'
+        . '<h1>Ranking dos grupos</h1><p>Os grupos com mais cliques no botão Entrar, em ordem — do mais clicado pro menos. Atualiza sozinho a cada clique novo.</p></div>';
+    if (!$rank186) {
+        $body186 .= '<section class="box empty-state">' . icon_svg('trophy', 'ic ic-empty') . '<p>Nenhum grupo no ar ainda. Seja o primeiro a divulgar!</p><p><a class="btn" href="?p=cadastrar-grupo">Cadastre seu grupo grátis</a></p></section>';
+    } else {
+        // Podio: 2º a esquerda, 1º no centro maior, 3º a direita.
+        $pod186 = [1 => $rank186[0] ?? null, 2 => $rank186[1] ?? null, 3 => $rank186[2] ?? null];
+        $podOrder186 = [2, 1, 3];
+        $body186 .= '<div class="rk186-podium">';
+        foreach ($podOrder186 as $pos186) {
+            $g = $pod186[$pos186];
+            if (!$g) continue;
+            $body186 .= '<div class="rk186-pod rk186-pod-' . $pos186 . '">'
+                . '<span class="rk186-medal rk186-medal-' . $pos186 . '">' . $pos186 . 'º</span>'
+                . '<a href="' . e(group_url($g)) . '"><img width="96" height="96" loading="lazy" decoding="async" src="' . e($rkPhoto186($g)) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '"></a>'
+                . '<a class="rk186-pod-name" href="' . e(group_url($g)) . '">' . e($g['name']) . '</a>'
+                . (is_highlight($g) ? premium_badge() : '')
+                . '<span class="rk186-cat">' . e($g['category']) . '</span>'
+                . $rkClicks186($g)
+                . $rkJoin186($g)
+                . '</div>';
+        }
+        $body186 .= '</div>';
+        $rest186 = array_slice($rank186, 3);
+        if ($rest186) {
+            $body186 .= '<div class="rk186-list">';
+            foreach ($rest186 as $i186 => $g) {
+                $body186 .= '<div class="rk186-row"><span class="rk186-pos">' . ($i186 + 4) . 'º</span>'
+                    . '<a href="' . e(group_url($g)) . '"><img width="54" height="54" loading="lazy" decoding="async" src="' . e($rkPhoto186($g)) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '"></a>'
+                    . '<div class="rk186-row-main"><a class="rk186-row-name" href="' . e(group_url($g)) . '">' . e($g['name']) . '</a>'
+                    . '<div class="rk186-row-meta"><span class="rk186-cat">' . e($g['category']) . '</span>'
+                    . (is_highlight($g) ? premium_badge() : '')
+                    . $rkClicks186($g) . '</div></div>'
+                    . $rkJoin186($g)
+                    . '</div>';
+            }
+            $body186 .= '</div>';
+        }
+        $body186 .= '<p class="meta" style="text-align:center;margin-top:16px">Quer ver seu grupo aqui em cima? <a href="?p=cadastrar-grupo">Divulgue grátis</a> ou <a href="?p=planos">destaque seu grupo</a> pra receber mais cliques.</p>';
+    }
+    $body186 .= '</section>';
+    layout('Ranking dos grupos de WhatsApp mais clicados', $body186, ['description' => 'Ranking dos grupos de WhatsApp com mais cliques no botão Entrar no AcheLinks Grupos WhatsApp: veja os grupos mais procurados e entre em 1 clique.', 'canonical' => site_base() . '/?p=ranking']);
     exit;
 }
 
