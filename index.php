@@ -336,6 +336,13 @@ if ($p === 'home') {
         // destaque ativo sempre primeiro, no topo da categoria, por cima
         // de qualquer ordem de recomendacao (category_paid_first_171).
         if ($cat !== '') $allRows146 = category_paid_first_171($allRows146);
+        // Pedido nº 200: na BUSCA a garantia e DURA tambem —
+        // todo grupo Premium (destaque ativo) que combina com o termo
+        // pesquisado vem PRIMEIRO, no topo dos resultados, por cima de
+        // qualquer ordem de recomendacao, e depois vem os gratis
+        // (search_paid_first_200). Aplicado antes da paginacao, pra o
+        // pago abrir a pagina 1 dos resultados.
+        if ($q !== '') $allRows146 = search_paid_first_200($allRows146);
         $total146 = count($allRows146);
         $per146 = 20;
         $pages146 = max(1, (int)ceil($total146 / $per146));

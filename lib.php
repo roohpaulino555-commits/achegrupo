@@ -4232,6 +4232,26 @@ function related_paid_first_184(array $rows): array {
     return array_merge($paid, $free);
 }
 
+// Pedido nº 200 (2026-12-24): beneficio 'TOPO DA BUSCA' funcionando de
+// verdade nos RESULTADOS DA BUSCA. Garantia DURA e explicita, aplicada
+// DEPOIS de qualquer ordenacao por recomendacao (reco159_order): quando
+// a pessoa pesquisa um termo, todo grupo que casa com a busca E tem
+// destaque ATIVO (Premium, is_highlight) vem ANTES de todos os gratis,
+// no TOPO dos resultados — o primeiro resultado e Premium quando existe
+// pago combinando com a busca (ex.: pesquisou 'amizade' e ha grupo de
+// amizade pago, ele abre a lista). Todos os pagos daquela busca ficam
+// no topo, com o selo PREMIUM do group_card() (moldura dourada, selo e
+// botao dourado), e depois vem os gratis. A ordem relativa dentro de
+// cada bloco (pagos / gratis) e preservada: entre os pagos vale a
+// ordem recebida e entre os gratis vale a ordem normal da busca.
+// E a mesma vantagem ja valendo no carrossel Premium, no topo da
+// categoria (nº 171) e nos relacionados (nº 184), agora na busca.
+function search_paid_first_200(array $rows): array {
+    $paid = []; $free = [];
+    foreach ($rows as $g) { if (is_highlight($g)) $paid[] = $g; else $free[] = $g; }
+    return array_merge($paid, $free);
+}
+
 // ---------- Pedido nº 172 (2026-12-24): beneficio 'SEU GRUPO DIVULGADO
 // NO FACEBOOK' — listar E cumprir. Como os destacados entram na fila:
 // 1) Quando um plano de destaque e ATIVADO (activate_paid_period, caminho
