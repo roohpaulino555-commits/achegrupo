@@ -3061,6 +3061,138 @@ function seed_garimpados3(): array {
     return [$inserted, $skipped];
 }
 
+// ---------- Pedido nº 156: quarta leva de grupos garimpados ----------
+// Mais 61 grupos reais garimpados em 2026-12-24 em diretorios publicos
+// (GruposBrasil, GruposdoWPP, OnGrupos e paginas oficiais dos grupos),
+// mirando ~50 entradas novas e priorizando as categorias com poucos
+// grupos e as categorias novas do pedido nº 135 (Esportes, Desenhos,
+// Memes e Zoeira, Carros e Motos, Concursos, Receitas, Pets e Animais,
+// Moda e Beleza, Noticias, Viagem e Turismo, Religiao, Frases e
+// Mensagens, Negocios, Profissoes, Redes Sociais, Videos), alem de
+// reforcar Vagas de Emprego, Amizade e Promocoes e Cupons. Entram igual
+// as levas anteriores: source='garimpado' (so interno, pedido nº 21),
+// aprovados e FIXOS sem prazo de 24h (pedido nº 37), marcados pra
+// futura remocao quando o dono disser 'apagar garimpados'. Sem
+// aposta/sinais, rifas, dinheiro facil ou qualquer insinuacao
+// envolvendo menores; nenhum adulto nesta leva. Na insercao, cada
+// convite e REVALIDADO com probe_invite: revogado/quebrado fica de
+// fora; duplicado de link ja existente no banco nunca entra.
+function garimpados4_data(): array {
+    return [
+        ['Vagas de Emprego Cursos Treinamentos', 'Vagas de Emprego', 'https://chat.whatsapp.com/GNkxedYaOs7CPNhyB9ft55', 'https://img.gruposbrasil.com.br/groups/tfu7kf.webp', 'Grupo com vagas de emprego diárias, cursos online gratuitos e treinamentos para desenvolvimento profissional.'],
+        ['Helppers na Ativa', 'Vagas de Emprego', 'https://chat.whatsapp.com/E9XVBZKe31iKzQWEuY6q94', 'https://img.gruposbrasil.com.br/groups/uu3ksl.webp', 'Comunidade da Helppi com alertas de vagas, dicas de carreira e networking profissional.'],
+        ['Empregos Rio de Janeiro', 'Vagas de Emprego', 'https://chat.whatsapp.com/ISO7KrTB4rZCD3T0DM9YM9', '', 'Grupo do portal A Gazeta Empregos para receber vagas do Rio de Janeiro em tempo real, sem cobrança de taxas.'],
+        ['Vagas Diárias - Vaga de Emprego Hoje', 'Vagas de Emprego', 'https://chat.whatsapp.com/I7ncH3zjmPtAOyITz8hnWA', '', 'Grupo do site Vaga de Emprego Hoje para receber vagas diárias do Rio de Janeiro, com acesso gratuito e sem taxas.'],
+        ['PAT Pindamonhangaba - Vagas de Emprego', 'Vagas de Emprego', 'https://chat.whatsapp.com/LWsS13aRm0GHE5j6wKVPke', '', 'Grupo oficial do PAT de Pindamonhangaba onde as vagas de emprego da cidade são disponibilizadas diariamente.'],
+        ['PAT Iracemápolis - Vagas de Emprego', 'Vagas de Emprego', 'https://chat.whatsapp.com/DGk3e6TICKx4Z3OAQpnQ9l', '', 'Grupo oficial do PAT de Iracemápolis para atualizar os interessados sobre as vagas de emprego disponíveis.'],
+        ['Zona 85 - Fortaleza', 'Amizade', 'https://chat.whatsapp.com/ICdxHWBY7IaJ5JjXOpZg0N', 'https://gruposdowpp.com.br/foto/zona-85-fortaleza-mxykwxpz.jpg', 'Grupo de Fortaleza (DDD 085) para amizade, resenha e bate-papo, com proibição de conteúdo adulto, golpes e apostas.'],
+        ['Somente DDD 11', 'Amizade', 'https://chat.whatsapp.com/Kfv1UOdSY4q5TXphBdJlUS', 'https://gruposdowpp.com.br/foto/somente-ddd-11-mx6mb2jx.jpg', 'Grupo de bate-papo de São Paulo (DDD 11) para fazer novas amizades, com proibição de nudez e conteúdo impróprio.'],
+        ['Grupo Oficial da Comunidade AD Shalom', 'Amizade', 'https://chat.whatsapp.com/EcThDbu6IZqFc5uAJWYfZN', '', 'Grupo oficial da Comunidade AD Shalom para acolhimento, comunhão e fazer novas amizades na fé cristã.'],
+        ['Mulheres Pod', 'Amizade', 'https://chat.whatsapp.com/BOMiqECDQ3t0kCvvdcgdHe', '', 'Grupo do podcast Mulheres Pod para ouvintes receberem novidades e conversarem com a comunidade.'],
+        ['Achadinhos do Vamos Trilhando', 'Promoções e Cupons', 'https://chat.whatsapp.com/FBmLIcYwIgm2rX9YTw8brl', '', 'Grupo gratuito de achadinhos de viagem e trilha com ofertas e cupons de lojas como Mercado Livre, Shopee e Decathlon.'],
+        ['Cupom Expresso', 'Promoções e Cupons', 'https://chat.whatsapp.com/C10k7zADR1zDI8wzZ7JkNx', '', 'Grupo gratuito com cupons, descontos e promoções da Amazon e da Shopee.'],
+        ['Grupo de Promoções Shopee', 'Promoções e Cupons', 'https://chat.whatsapp.com/LuxF1dHZ1yb9JTnirO0BDa', '', 'Grupo de promoções da Shopee com descontos, cupons e promoções relâmpago verificados pelos administradores.'],
+        ['Samurai Ofertas - Promoções Mercado Livre', 'Promoções e Cupons', 'https://chat.whatsapp.com/FKf4WkjrCRm2ylxhrHh2cd', '', 'Grupo gratuito que envia links filtrados de promoções relâmpago e cupons do Mercado Livre.'],
+        ['Achadinhos do Mercado Livre', 'Promoções e Cupons', 'https://chat.whatsapp.com/B7BR52NTvEWDI8l45oMHUb', '', 'Grupo que garimpa diariamente promoções e cupons de desconto do Mercado Livre.'],
+        ['Até o último km', 'Esportes', 'https://chat.whatsapp.com/GeulesnZVKdAEEiaxgbAEn', '', 'Grupo de corrida de rua para reunir a galera, combinar corridas e trocar resenhas sobre o esporte.'],
+        ['Vôlei Elite | Oficial', 'Esportes', 'https://chat.whatsapp.com/L3EH6HJeWF65PZUCN6XhmG', '', 'Comunidade de voleibol com dicas, conteúdos e conexões para quem joga e acompanha vôlei.'],
+        ['Cafofo dos Memeiros', 'Memes e Zoeira', 'https://chat.whatsapp.com/LRXFN858hNI0Me6yUejHy5', '', 'Grupo de memes criado para zoeira e diversão entre amigos.'],
+        ['SHITPOST LB', 'Memes e Zoeira', 'https://chat.whatsapp.com/ISWDziApWo5DLQGt9lrFOj', '', 'Grupo para trocar memes e fazer novas amizades, com conteúdo adulto e spam proibidos nas regras.'],
+        ['SEGURO AUTOMÓVEL – Cotações – dúvidas', 'Carros e Motos', 'https://chat.whatsapp.com/K5xciUpMnHSFHvTPDAX5eW', '', 'Grupo voltado a cotações de seguro automóvel e esclarecimento de dúvidas sobre seguros automotivos.'],
+        ['Grupo rádio motok no zap', 'Carros e Motos', 'https://chat.whatsapp.com/Fo5SK089RMVDIKIFWzHArj', '', 'Grupo no WhatsApp da Rádio Motok, voltado a motociclistas e ao universo das motos.'],
+        ['Concurso: Perícia Criminal', 'Concursos', 'https://chat.whatsapp.com/Eh15rOECjfw7mW5x10uRQl', '', 'Grupo de estudos para concurso de perícia criminal com materiais, questões comentadas, dicas e troca entre concurseiros.'],
+        ['Grupo de estudos para o concurso da PMSC', 'Concursos', 'https://chat.whatsapp.com/CaUk1Vo4I0e4kWT2SPX7YM', '', 'Grupo de estudos do portal Concursos SC para o concurso da Polícia Militar de Santa Catarina, com novidades, editais e preparação.'],
+        ['Demanda Concursos', 'Concursos', 'https://chat.whatsapp.com/C5nxDyS1ov98MmkKeRA7N3', '', 'Grupo gratuito do Demanda Concursos com dicas, alertas de concursos e materiais de estudo para concurseiros.'],
+        ['Divinas Receitas', 'Receitas', 'https://chat.whatsapp.com/FJOnGqPezNm9QjfCVaFWA8', '', 'Grupo da culinarista Divina Faria com receitas caseiras simples enviadas diariamente aos membros.'],
+        ['Show de Bolos', 'Receitas', 'https://chat.whatsapp.com/IWju9hhelEDLVgUbyZFA9L', '', 'Grupo de aulas online de bolos e bolachas caseiras, com receitas e novidades dos cursos.'],
+        ['Proteção Animais', 'Pets e Animais', 'https://chat.whatsapp.com/Jmfwo0KfXh6AAZWDLXTkVP', '', 'Grupo de proteção animal com ajuda em ração, medicamentos, apadrinhamento e lar solidário para cães e gatos.'],
+        ['Curadoria de Moda Plus Size', 'Moda e Beleza', 'https://chat.whatsapp.com/L2VpGQiyVIQ5hN8LFkqa6Z', '', 'Curadoria de moda plus size com tendências, peças garimpadas, descontos e promoções para o público plus.'],
+        ['Suzana Modas (grupo de atacado)', 'Moda e Beleza', 'https://chat.whatsapp.com/BXKtKf15ahxFylM6Q22Ao9', '', 'Grupo de atacado da Suzana Modas, de Caruaru/PE, com lançamentos de vestidos e moda feminina para revenda.'],
+        ['Empresário da Beleza', 'Moda e Beleza', 'https://chat.whatsapp.com/Lg1b0puoMTm2QdhESTDHh5', '', 'Grupo do workshop Empresário da Beleza, com conteúdo de cortes, mechas, tratamentos e gestão para profissionais da beleza.'],
+        ['Notícias Do Brasil', 'Notícias', 'https://chat.whatsapp.com/DENyB3nz4mLFhptjz8mZsv', 'https://img.gruposbrasil.com.br/groups/fagkd6.webp', 'Grupo com notícias atualizadas do Brasil, manchetes, resumos diários e debates sobre política e economia.'],
+        ['MH Trend Scoop News | Global Breaking News', 'Notícias', 'https://chat.whatsapp.com/G0DyJuzpTpbEq5X6y8Hn4m', '', 'Grupo de notícias de última hora do Brasil e do mundo, com regra expressa contra spam, fake news e discurso de ódio.'],
+        ['Grupo de avisos oficial do turismo de Cunha', 'Viagem e Turismo', 'https://chat.whatsapp.com/GfR5bsMKcfL9lWoikv8LXO', '', 'Grupo oficial de avisos do turismo de Cunha com novidades, eventos e oportunidades do destino.'],
+        ['Grupo oficial do turismo de Presidente Epitácio', 'Viagem e Turismo', 'https://chat.whatsapp.com/Edc0lS3HQjo4pBcuagKgMz', '', 'Grupo oficial do turismo de Presidente Epitácio com novidades e materiais do destino.'],
+        ['Grupo de WhatsApp sobre Gramado e Canela', 'Viagem e Turismo', 'https://chat.whatsapp.com/H5yaurolGPVDsRVLjMXBOF', '', 'Grupo do Falando de Viagem para trocar informações, dicas e fotos sobre Gramado e Canela, na Serra Gaúcha.'],
+        ['Cosme Velho - Turismo Histórico e Cultural', 'Viagem e Turismo', 'https://chat.whatsapp.com/IeParRJxP3NGBjMGUcF7nx', '', 'Grupo ligado a passeio guiado de turismo histórico e cultural pelo Cosme Velho e Laranjeiras, no Rio de Janeiro.'],
+        ['Igreja Amor e Cuidado - Pedir uma oração', 'Religião', 'https://chat.whatsapp.com/BB27sYwwdatDtDGMpfOGEZ', '', 'Grupo da Igreja Amor e Cuidado para pedidos de oração e mensagens baseadas na Bíblia.'],
+        ['Jornada de oração - Igreja Adventista 706 Sul', 'Religião', 'https://chat.whatsapp.com/GSsj2SXG6tnKIG7AIS8X7U', '', 'Grupo de jornada de oração da Igreja Adventista do Sétimo Dia da 706 Sul, em Palmas, para estudo da Bíblia e pedidos de oração.'],
+        ['Grupo gratuito de estudo bíblico', 'Religião', 'https://chat.whatsapp.com/BD4La1CIOHp7DdellmHgHp', '', 'Grupo gratuito de estudo bíblico, espaço para aprender a Palavra com outras pessoas.'],
+        ['Mensagens de Sabedoria', 'Frases e Mensagens', 'https://chat.whatsapp.com/HsJjbyBZaiI9DFfxup6r5b', '', 'Comunidade Mensagens de Sabedoria com uma mensagem por dia sobre desenvolvimento pessoal, crescimento e aprendizado.'],
+        ['OTAKUS PARA SEMPRE', 'Desenhos', 'https://chat.whatsapp.com/EJGW3aU7T6sDq0OaUNvMAm', '', 'Grupo de animes e desenhos para otakus conversarem sobre seus animes favoritos.'],
+        ['Animes x Amizades', 'Desenhos', 'https://chat.whatsapp.com/G2s5FcK7E4K9BQrVHaG16H', '', 'Grupo de animes e amizades para discutir animes, interagir com outros fãs e fazer novas amizades, sem conteúdo +18 pelas regras.'],
+        ['Bar Geek - Anime e Mangá', 'Desenhos', 'https://chat.whatsapp.com/CXSnU8dECpKBKPGHoGgdBX', '', 'Grupo de anime e mangá dedicado a leitores de manhwa, mangá e webtoon, com indicações, debates de capítulos e figurinhas.'],
+        ['Plus Marketing', 'Negócios', 'https://chat.whatsapp.com/INDJpXeWlaVColAtnoGWUO', '', 'Grupo para conectar profissionais de marketing, trocar ideias, estratégias e experiências e formar parcerias.'],
+        ['Mães empreendedoras', 'Negócios', 'https://chat.whatsapp.com/E7rh2dQpFJvDtfghAaFEBl', '', 'Rede de mães empreendedoras para divulgar o próprio trabalho, fazer networking e crescer juntas, com apostas proibidas nas regras.'],
+        ['Networking Executivo #1', 'Negócios', 'https://chat.whatsapp.com/BsvE7IpmsbJ7UBsqrKGhjr', '', 'Grupo de networking para trabalhar junto, trocar conhecimentos e discutir marketing digital.'],
+        ['Negócios', 'Negócios', 'https://chat.whatsapp.com/LsCDNVAHYMgJtWKOdo68UQ', '', 'Grupo para estudar negócios, ficar por dentro das novidades, ajudar outros membros e tirar dúvidas.'],
+        ['Inglês para Profissionais de TI', 'Profissões', 'https://chat.whatsapp.com/LvlZd3HWirfAkLpWpYDvqJ', '', 'Grupo para profissionais de TI aprimorarem o inglês técnico com dicas, webinars, prática de conversação e networking.'],
+        ['Survivor Designer', 'Profissões', 'https://chat.whatsapp.com/H9c0XDmk37u65fosVeWm3s', '', 'Grupo para expandir os conhecimentos de designers gráficos, com moderação e respeito entre os participantes.'],
+        ['Vagas para TEC e Cuidador', 'Profissões', 'https://chat.whatsapp.com/EjjVJ3Tk3OwCEKh52s86iw', '', 'Grupo de vagas para técnicos e auxiliares de enfermagem, enfermeiros, cuidadores de idosos e outros profissionais da saúde.'],
+        ['Qual profissão seguir?', 'Profissões', 'https://chat.whatsapp.com/HbI668QYi281tbBwjCJWdn', '', 'Grupo para conversar e tirar dúvidas sobre cada profissão e sobre qual faculdade escolher.'],
+        ['Social mídia', 'Redes Sociais', 'https://chat.whatsapp.com/FAQ5638KeCB68j8CmMlJh6', '', 'Grupo para ajudar uns aos outros no engajamento das redes sociais e em ideias e criação de conteúdo para crescer as contas.'],
+        ['ENGAJA INSTA', 'Redes Sociais', 'https://chat.whatsapp.com/IxCZczGMnJZ85z30wMe02i', '', 'Grupo de engajamento no Instagram que compartilha dicas, estratégias e feedbacks para aumentar a visibilidade e atrair seguidores genuínos.'],
+        ['Divulgação de Redes Sociais', 'Redes Sociais', 'https://chat.whatsapp.com/ClnNhIyNe2WD6Z3Ssun74I', '', 'Grupo para divulgar contas de Instagram, TikTok, Twitter e YouTube e crescer nas redes sociais.'],
+        ['Vídeos & figurinhas', 'Vídeos', 'https://chat.whatsapp.com/GXF8ukOyuH0JZnlM92bUL2', '', 'Grupo de vídeos e figurinhas engraçados, gifs, frases e clipes musicais, com brincadeiras saudáveis e ambiente familiar.'],
+        ['ZAP ENGRAÇADOS', 'Vídeos', 'https://chat.whatsapp.com/BTIfp44YqWZHZzTqwLFgTv', '', 'Grupo de humor e amizades com figurinhas animadas, piadas e fotos engraçadas para descontração saudável.'],
+        ['Divulgação no YouTube', 'Vídeos', 'https://chat.whatsapp.com/B4hiI9fQiWK5Xjh0ID6wTk', '', 'Grupo para criadores divulgarem seus canais do YouTube e compartilharem os vídeos mais recentes, com crescimento mútuo.'],
+        ['Acervo dos Stickers', 'Figurinhas', 'https://chat.whatsapp.com/G3gAy4SXcR2DaNzoJAAAlE', '', 'Grupo focado em figurinhas, áudios engraçados, frases, imagens e memes.'],
+        ['Figurinhas', 'Figurinhas', 'https://chat.whatsapp.com/KQdkAKDamTjIs60j7oxqnu', '', 'Grupo destinado à troca de figurinhas e vídeos, amizade e conversas sem qualquer tipo de agressão.'],
+        ['X-TREINO BUNKER 777', 'Jogos', 'https://chat.whatsapp.com/D4GuLaJdAngJLoaOD8zvFz', '', 'Grupo de treinos (XTreino) de Free Fire com quedas organizadas e pontuação no estilo LBFF.'],
+        ['M.P.L VII', 'Jogos', 'https://chat.whatsapp.com/BSDE13KSIcc1LRxwpkdHLw', '', 'Grupo de eFootball Mobile com campeonatos X1 e avisos da administração.'],
+    ];
+}
+
+// Igual ao seed_garimpados2/3, com is_adult=0. Retorna [inseridos, pulados].
+function seed_garimpados4(): array {
+    $pdo = db();
+    $st = $pdo->prepare("SELECT id FROM users WHERE email = ?");
+    $st->execute(['garimpados@achegrupo.store']);
+    $uid = $st->fetchColumn();
+    if (!$uid) {
+        $pdo->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,0)")
+            ->execute(['AcheGrupo — grupos garimpados', 'garimpados@achegrupo.store', password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT)]);
+        $uid = (int)$pdo->lastInsertId();
+    } else {
+        $uid = (int)$uid;
+    }
+    $inserted = 0; $skipped = 0;
+    $now = date('Y-m-d H:i:s');
+    $freeUntil = garimpado_fixed_until(); // pedido nº 37: garimpado FIXO, sem as 24h do gratis normal
+    foreach (garimpados4_data() as [$name, $cat, $url, $photo, $desc]) {
+        $dup = $pdo->prepare("SELECT id, source FROM groups_whats WHERE invite_url = ? LIMIT 1");
+        $dup->execute([$url]);
+        $row = $dup->fetch(PDO::FETCH_ASSOC);
+        if ($row) {
+            if (($row['source'] ?? '') !== 'garimpado') {
+                $pdo->prepare("UPDATE groups_whats SET source='garimpado' WHERE id=?")->execute([(int)$row['id']]);
+            }
+            $skipped++;
+            continue;
+        }
+        $probe = probe_invite($url);
+        if ($probe['verdict'] === 'broken') { $skipped++; continue; } // revalidacao falhou: fica de fora
+        $linkStatus = $probe['verdict'] === 'ok' ? 'ok' : 'unknown';
+        $pdo->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, clicks, highlight_until, link_status, link_checked_at, free_expires_at, source, created_at) VALUES (?,?,?,?,?,?, '', '', '', '', 0, 'approved', '', 0, NULL, ?, ?, ?, 'garimpado', ?)")
+            ->execute([$uid, $name, $cat, $desc, $url, $photo, $linkStatus, $now, $freeUntil, $now]);
+        register_free_use(['invite_url' => $url, 'name' => $name, 'photo_url' => $photo], $uid, 'garimpados@achegrupo.store', (int)$pdo->lastInsertId());
+        $inserted++;
+    }
+    return [$inserted, $skipped];
+}
+
+// Gatilho unico da quarta leva: chamado na home, roda o seed UMA vez
+// (marcador data/garimpados4-seeded.txt, o mesmo do seed-garimpados4.php)
+// e nunca repete. Falha de rede na revalidacao nao quebra a visita.
+function maybe_seed_garimpados4(): void {
+    $marker = __DIR__ . '/data/garimpados4-seeded.txt';
+    if (file_exists($marker)) return;
+    try {
+        [$n, $pulados] = seed_garimpados4();
+        if (!is_dir(__DIR__ . '/data')) mkdir(__DIR__ . '/data', 0775, true);
+        file_put_contents($marker, date('c') . " inseridos=$n pulados=$pulados\n");
+    } catch (Throwable $e) { /* tenta de novo numa proxima visita */ }
+}
 // Gatilho unico da terceira leva: chamado na home, roda o seed UMA vez
 // (marcador data/garimpados3-seeded.txt, o mesmo do seed-garimpados3.php)
 // e nunca repete. Falha de rede na revalidacao nao quebra a visita.

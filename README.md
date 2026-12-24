@@ -1,4 +1,9 @@
 # AcheGrupo — Diretório de grupos de WhatsApp
+## Pedido nº 156 — Quarta leva de garimpados: 61 grupos novos em 21 categorias
+- **Nova leva de garimpagem (ordem do dono em 2026-12-24 01:55):** 61 grupos reais garimpados em diretórios públicos (GruposBrasil, GruposdoWPP, OnGrupos e páginas oficiais dos grupos), mirando ~50 entradas novas e priorizando as categorias com poucos grupos e as categorias novas do nº 135. Distribuição: Vagas de Emprego 6, Promoções e Cupons 5, Amizade 4, Viagem e Turismo 4, Negócios 4, Profissões 4, Concursos 3, Moda e Beleza 3, Religião 3, Desenhos 3, Redes Sociais 3, Vídeos 3, Esportes 2, Memes e Zoeira 2, Carros e Motos 2, Receitas 2, Notícias 2, Figurinhas 2, Jogos 2, Pets e Animais 1, Frases e Mensagens 1.
+- **Regras das levas anteriores mantidas:** links de convite oficiais `chat.whatsapp.com` copiados de páginas reais (nunca montados), zero duplicados contra os 81 convites já cadastrados (conferido por código de convite), NADA de aposta/sinais, rifas ou dinheiro fácil, nada com qualquer insinuação envolvendo menores e nenhum grupo adulto nesta leva.
+- **Cadastro:** dados em `garimpados4_data()`/`seed_garimpados4()` (`lib.php`), uma única vez pelo `seed-garimpados4.php` ou pelo gatilho `maybe_seed_garimpados4()` na home (marcador `data/garimpados4-seeded.txt`). Entram com `source='garimpado'` (só interno, nº 21) e FIXOS sem prazo de 24h (nº 37), marcados pra futura remoção quando o dono disser "apagar garimpados". Na inserção cada convite é revalidado (`probe_invite`): revogado/quebrado não entra; duplicado nunca entra.
+
 ## Pedido n. 148 - Correcao do endereco oficial para gruposwhatsapp.achelinks.com.br
 - Endereco oficial novo: https://gruposwhatsapp.achelinks.com.br (corrige o endereco do Pedido n. 142).
 - - Servidor: dominio estacionado no site whatsapp.achelinks.com.br, mesma pasta public_html e mesmo deploy Git; DNS conferido, SSL vitalicio solicitado.
