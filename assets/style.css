@@ -591,16 +591,22 @@ img[width][height]{height:auto}
 .home-premium .pcard-join{margin-top:0;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;background:#1fb457;color:#fff;font-weight:800;font-size:.98rem;padding:12px 17px;border-radius:13px;text-decoration:none;box-shadow:0 5px 14px rgba(31,180,87,.32)}
 @media(max-width:380px){.home-premium .pcard{padding:17px 14px 14px}.home-premium .pcard-photo img{width:84px;height:84px}.home-premium .pcard-name{font-size:1.18rem}.home-premium .pcard-join{font-size:.9rem;padding:11px 13px}.home-premium .pcard-clicks{font-size:.82rem}.premium-head h2{font-size:1.45rem!important}}
 
-/* Pedido 163: CORRECAO do 162 — mockup v8. Selo PREMIUM no TOPO DO CARTAO,
-   encaixado na borda de cima (metade pra fora, metade pra dentro), a cerca
-   de 1/3 da largura do cartao (como no v8), e NAO mais sobre a foto.
-   A foto fica limpa, na posicao normal, alinhada ao topo do nome. */
-.home-premium .pcard{overflow:visible;margin-top:14px}
-.home-premium .pcard-badge-top{position:absolute;top:0;left:33%;transform:translate(-50%,-50%);z-index:4;line-height:1;pointer-events:none}
+/* Pedido 164: CORRECAO FINAL do 163 — mockup v9 (substitui a posicao do
+   selo dos pedidos 162 e 163). Selo PREMIUM DENTRO do cartao, EM CIMA da
+   foto do grupo, alinhado a esquerda (sobre a foto), com UM POUCO DE
+   DISTANCIA: nao encosta na foto (12px abaixo do selo) nem na borda do
+   cartao (o respiro vem do padding do cartao, 20px no topo e 18px na
+   esquerda). O selo volta ao fluxo normal do cartao (sem absoluto e sem
+   vazar pra fora da borda). Todo o resto igual ao v9: sem subtitulo,
+   titulo Premium mais pra cima, cartao creme de borda dourada, foto mais
+   embaixo, nome em letra limpa, descricao em 2 linhas, impressoes a
+   esquerda e botao Entrar a direita. */
+.home-premium .pcard{overflow:hidden;margin-top:0}
+.home-premium .pcard-badge-top{position:static;transform:none;align-self:flex-start;display:inline-flex;margin:0 0 12px 2px;z-index:2;line-height:1;pointer-events:none}
 .home-premium .pcard-badge-top .badge-premium{font-size:.72rem;padding:5px 14px;letter-spacing:.1em;box-shadow:0 4px 12px rgba(217,164,0,.38);white-space:nowrap}
 .home-premium .pcard-badge-onphoto{display:none!important}
 .home-premium .pcard-photo-wrap{margin-top:0}
 .home-premium .pcard-top{align-items:flex-start;margin-bottom:14px}
 .home-premium .pcard-head{padding-top:2px}
-.home-premium .premium-track{padding-top:16px}
-@media(max-width:380px){.home-premium .pcard-badge-top{left:36%}.home-premium .pcard-badge-top .badge-premium{font-size:.68rem;padding:4px 11px}}
+.home-premium .premium-track{padding-top:8px}
+@media(max-width:380px){.home-premium .pcard-badge-top{margin-bottom:10px}.home-premium .pcard-badge-top .badge-premium{font-size:.68rem;padding:4px 11px}}
