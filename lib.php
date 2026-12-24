@@ -483,7 +483,12 @@ function db(): PDO {
     try { $pdo->exec("CREATE UNIQUE INDEX idx_ref125_referred ON referrals125(referred_user_id)"); } catch (Throwable $e) {}
     ensure_column($pdo, 'users', 'affiliate_code', "TEXT DEFAULT ''");
     ensure_column($pdo, 'users', 'affiliate_balance_minutes', "INTEGER NOT NULL DEFAULT 0");
+    
     ensure_column($pdo, 'users', 'referred_by', "INTEGER NOT NULL DEFAULT 0");
+    // Pedido nº 224: CPF do pagador GUARDADO na conta (so digitos, so no
+    // servidor, ligado ao usuario). Nunca exibido por inteiro: a tela do
+    // checkout mostra so a versao mascarada (cpf_mask_224()).
+    ensure_column($pdo, 'users', 'payer_cpf', "TEXT DEFAULT ''");
     $pdo->exec("CREATE TABLE IF NOT EXISTS groups_whats (
         id $ai, user_id INTEGER NOT NULL, name TEXT NOT NULL,
         category TEXT NOT NULL, description TEXT NOT NULL, invite_url TEXT NOT NULL,
@@ -3128,7 +3133,8 @@ function mp_api(string $method, string $path, ?array $body = null, array $extraH
     if (!$token) return null;
     $ch = curl_init('https://api.mercadopago.com' . $path);
     curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true, CURLOPT_CUSTOMREQUEST => $method,
+
+                      CURLOPT_RETURNTRANSFER => true, CURLOPT_CUSTOMREQUEST => $method,
         CURLOPT_HTTPHEADER => array_merge(['Authorization: Bearer ' . $token, 'Content-Type: application/json'], $extraHeaders),
         CURLOPT_POSTFIELDS => $body ? json_encode($body) : null, CURLOPT_TIMEOUT => 20,
     ]);
@@ -3147,6 +3153,36 @@ function mp_api(string $method, string $path, ?array $body = null, array $extraH
 // Pedido nº 109: a API de Pix exige o documento do pagador (CPF) — sem ele
 // a criacao e recusada. Validacao por digitos verificadores (modulo 11);
 // o CPF NAO fica gravado no banco: vai so na chamada que gera o Pix.
+function cpf_digits_224(string $cpf): string { return preg_replace('/\D/', '', $cpf) ?? ''; }
+function cpf_mask_224(string $cpf): string {
+        $d = cpf_digits_224($cpf);
+        if (strlen($d) !== 11) return '';
+        return '***.***.' . substr($d, 6, 3) . '-**';
+}
+function user_saved_cpf_224(int $userId): string {
+        if ($userId <= 0) return '';
+        try {
+                    $st = db()->prepare("SELECT payer_cpf FROM users WHERE id=?");
+                    $st->execute([$userId]);
+                    $v = cpf_digits_224((string)($st->fetchColumn() ?: ''));
+                    return cpf_valid_109($v) ? $v : '';
+        } catch (Throwable $e) { return ''; }
+}
+function user_save_cpf_224(int $userId, string $cpf): void {
+        $d = cpf_digits_224($cpf);
+        if ($userId <= 0 || !cpf_valid_109($d)) return;
+        try { db()->prepare("UPDATE users SET payer_cpf=? WHERE id=?")->execute([$d, $userId]); } catch (Throwable $e) {}
+}
+function checkout_effective_cpf_224(int $userId, string $posted): string {
+        $saved = user_saved_cpf_224($userId);
+        if ($saved !== '') {
+                    if (str_contains($posted, '*')) return $saved;
+                    $d = cpf_digits_224($posted);
+                    if ($d === '' || $d === $saved) return $saved;
+                    return $d;
+        }
+        return cpf_digits_224($posted);
+}
 function cpf_valid_109(string $cpf): bool {
     $d = preg_replace('/\D/', '', $cpf) ?? '';
     if (strlen($d) !== 11 || preg_match('/^(\d)\1{10}$/', $d)) return false;
