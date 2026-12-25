@@ -726,3 +726,9 @@ img[width][height]{height:auto}
 .footer231-col a:active{color:#25D366}
 .footer231-legal{margin:24px 0 0;padding-top:16px;border-top:1px solid #22362b;color:#8fa79a;font-size:.85rem;text-align:center}
 @media(max-width:560px){.footer231-cols{grid-template-columns:1fr 1fr}.footer231-inner{padding:24px 16px 22px}}
+
+/* Pedido nº 231 (ajuste): as colunas do rodape sao blocos verticais —
+   o nav generico do site (flex) nao pode deixar titulo e links na
+   mesma linha; cada link fica um embaixo do outro. */
+.footer231 .footer231-col{display:block!important;margin:0!important}
+.footer231 .footer231-col a{display:block!important}
