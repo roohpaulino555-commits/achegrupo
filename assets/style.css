@@ -732,3 +732,13 @@ img[width][height]{height:auto}
    mesma linha; cada link fica um embaixo do outro. */
 .footer231 .footer231-col{display:block!important;margin:0!important}
 .footer231 .footer231-col a{display:block!important}
+
+/* Pedido 247 - menu lateral mockup v3 */
+.drawer-top247{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0 18px}
+.drawer-btn247{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:9px 6px;border-radius:12px;text-decoration:none;font-weight:800;font-size:.82rem;letter-spacing:.02em;text-align:center}
+.drawer-rank247{background:linear-gradient(135deg,#f6c945,#ffd700);color:#1a1a1a;border:1px solid #d4af37}
+.drawer-adult247{background:#fff;color:#24352b;border:1px solid #d9e0db}
+.drawer-badge18{display:inline-grid;place-items:center;background:#e53935;color:#fff;font-size:.62rem;font-weight:900;border-radius:50%;width:26px;height:26px;flex:none;line-height:1}
+.drawer-trophy247{font-size:1rem;line-height:1}
+.drawer-cats-title247{color:#0a7a42!important;font-size:.95rem;letter-spacing:.04em;margin:0 0 6px;text-transform:uppercase}
+.side-drawer .drawer-close{border-radius:50%}
