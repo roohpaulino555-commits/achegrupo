@@ -2329,20 +2329,28 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     // Pedido nº 109: a geracao do Pix exige o CPF de quem vai pagar
     // (documento do pagador na API) — campo no formulario, validado por
     // cpf_valid_109(); CPF invalido volta pra esta pagina com o aviso.
+    $savedCpf224 = user_saved_cpf_224((int)$u['id']);
+    $effectiveCpf224 = checkout_effective_cpf_224((int)$u['id'], (string)($_POST['payer_cpf'] ?? ''));
     $cpfErr109 = '';
-    if (($_POST['confirm'] ?? '') === '1' && !cpf_valid_109((string)($_POST['payer_cpf'] ?? ''))) {
+    if (($_POST['confirm'] ?? '') === '1' && !cpf_valid_109($effectiveCpf224)) {
         $cpfErr109 = '<p class="err">Confira o CPF, por favor: ele é necessário para gerar o Pix e o número digitado não é válido.</p>';
     }
+    
     if (($_POST['confirm'] ?? '') !== '1' || $cpfErr109 !== '') {
         $planLabel = is_express_days($days)
             ? 'Impulso ' . $hours . 'h — Premium por ' . $hours . ' horas'
             : 'Destaque de ' . $days . ' dias';
+        $cpfShow224 = $savedCpf224 !== '' ? cpf_mask_224($savedCpf224) : (string)($_POST['payer_cpf'] ?? '');
+        if ($cpfErr109 !== '' && isset($_POST['payer_cpf']) && !str_contains((string)$_POST['payer_cpf'], '*') && cpf_digits_224((string)$_POST['payer_cpf']) !== $savedCpf224) $cpfShow224 = (string)$_POST['payer_cpf'];
+        $cpfNote224 = $savedCpf224 !== ''
+                ? 'Seu CPF já está salvo na sua conta e vem preenchido assim, mascarado, por segurança. Se precisar trocar, apague o campo e digite o outro CPF completo — o novo fica salvo no lugar.'
+                : 'O CPF é exigido para gerar o Pix. Ele fica guardado com segurança na sua conta (só no servidor) e, nas próximas compras, já vem preenchido mascarado — você não precisa digitar de novo.';
         $chk = '<section class="box"><h1>Checkout do destaque</h1>' . plan_benefits_collapsed_html_199() . $cpfErr109
             . '<p><strong>Grupo:</strong> ' . e((string)$g['name']) . '<br><strong>Plano:</strong> ' . e($planLabel) . '<br><strong>Total:</strong> R$ ' . number_format($price, 2, ',', '.') . '</p>'
             . '<p class="meta">Pagamento com <strong>Pix aqui mesmo, nesta página</strong>: você gera o código, paga no aplicativo do seu banco e o destaque é ativado automaticamente assim que o pagamento é confirmado — sem sair do site, sem atendimento e sem comprovante.</p>'
             . '<form method="post" action="?p=destacar" onsubmit="var b=this.querySelector(\'button[type=submit],button\');if(b){b.disabled=true;b.textContent=\'Gerando seu Pix…\';}return true;"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . $days . '"><input type="hidden" name="confirm" value="1">'
-            . '<label style="display:block;text-align:left;margin:14px 0 4px"><strong>CPF de quem vai pagar</strong><br><input type="text" name="payer_cpf" required inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" value="' . e((string)($_POST['payer_cpf'] ?? '')) . '" style="width:100%;padding:13px;border:1px solid #ccc;border-radius:10px;font-size:1rem;margin-top:6px"></label>'
-            . '<p class="meta" style="text-align:left;margin:4px 0 12px">O CPF é exigido para gerar o Pix e não fica salvo no site.</p>'
+            . '<label style="display:block;text-align:left;margin:14px 0 4px"><strong>CPF de quem vai pagar</strong><br><input type="text" name="payer_cpf" required inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" value="' . e($cpfShow224) . '" style="width:100%;padding:13px;border:1px solid #ccc;border-radius:10px;font-size:1rem;margin-top:6px"></label>'
+            . '<p class="meta" style="text-align:left;margin:4px 0 12px">' . e($cpfNote224) . '</p>'
             . '<button class="btn" style="width:100%;padding:16px 18px;font-size:1.08rem">Gerar Pix de R$ ' . number_format($price, 2, ',', '.') . '</button></form>'
             . '<p class="meta" style="text-align:center;margin-top:10px"><a href="?p=painel">Voltar ao meu painel</a></p>'
             . checkout_social_html_94()
@@ -2357,6 +2365,7 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     // arquivo por compra segura ate dois POSTs simultaneos (clique duplo
     // de verdade): o segundo so anda depois do primeiro terminar e ai
     // encontra o Pix pronto pra reusar.
+    user_save_cpf_224((int)$u['id'], $effectiveCpf224);
     $lock223 = checkout_lock223(checkout_key223((int)$u['id'], $gid, $days, (int)$hours, (float)$price));
     $reuse223 = find_reusable_pending223((int)$u['id'], $gid, $days, (int)$hours, (float)$price);
     if ($reuse223 && !empty($reuse223['pix_copy_paste'])) {
@@ -2382,10 +2391,10 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     // (ex.: chave Pix ainda nao cadastrada — erro real gravado em
     // pix_last_error_111 pro admin), o fluxo do nº 109 (POST /v1/payments)
     // entra como reserva pra nenhum checkout travar por causa da troca.
-    $pix = mp_create_pix_order_111($payId, (float)$price, $itemTitle, (string)$u['email'], (string)$u['name'], (string)($_POST['payer_cpf'] ?? ''));
+    $pix = mp_create_pix_order_111($payId, (float)$price, $itemTitle, (string)$u['email'], (string)$u['name'], $effectiveCpf224);
     $orderId111 = '';
     if ($pix) { $orderId111 = (string)($pix['order_id'] ?? ''); }
-    else { $pix = mp_create_pix_payment($payId, (float)$price, $itemTitle, (string)$u['email'], (string)$u['name'], (string)($_POST['payer_cpf'] ?? '')); }
+    else { $pix = mp_create_pix_payment($payId, (float)$price, $itemTitle, (string)$u['email'], (string)$u['name'], $effectiveCpf224); }
     if (!$pix) {
         checkout_unlock223($lock223 ?? null);
         layout('Erro', '<section class="box">' . plan_benefits_html() . '<p>Não foi possível gerar o Pix agora. Tente de novo em instantes.</p></section>'); exit;
