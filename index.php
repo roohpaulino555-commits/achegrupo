@@ -296,6 +296,7 @@ if ($p === 'guia') {
 if ($p === 'home') {
     maybe_seed_garimpados3(); // pedido nº 59: terceira leva (Adulto +18), uma unica vez, com marcador
     maybe_seed_garimpados4(); // pedido nº 156: quarta leva de garimpados, uma unica vez, com marcador
+    maybe_seed_garimpados5(); // pedido nº 250: quinta leva de garimpados (fechar 200 no ar), uma unica vez, com marcador
     maybe_backfill_photos_160(); // pedido nº 160: varredura da foto real dos grupos sem foto, em lotes, com marcador
     process_free_expiry(20); // pedido nº 5: avisos de dia gratis acabando / grupo saiu do ar
     process_expiry_offers(20); // pedido nº 7: oferta automatica pro plano pago acabando (2 dias)

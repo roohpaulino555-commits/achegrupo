@@ -4764,6 +4764,136 @@ function seed_garimpados4(): array {
     return [$inserted, $skipped];
 }
 
+// ---------- Pedido nº 250: quinta leva de grupos garimpados ----------
+// Mais 67 grupos reais garimpados em 2026-12-25 no diretorio publico
+// GruposdoWPP (paginas de grupo com link verificado), para FECHAR 200
+// grupos no ar (eram 141 no ar na contagem do pedido: 124 no sitemap
+// publico + 17 na area Adulto 18+). Priorizadas as categorias com
+// menos grupos e as categorias novas do pedido nº 135 que estavam
+// vazias ou quase (Politica, Shitpost, Frases e Mensagens, Links,
+// Eventos, Fas, Imobiliaria, TV, Emagrecimento, Noticias, Cidades),
+// alem de reforcar as demais. Entram igual as levas anteriores:
+// source='garimpado' (so interno, pedido nº 21), aprovados e FIXOS
+// sem prazo de 24h (pedido nº 37), marcados pra futura remocao
+// quando o dono disser 'apagar garimpados'. Sem aposta/sinais,
+// rifas, dinheiro facil, IPTV/pirataria, qualquer insinuacao
+// envolvendo menores, vazado sem consentimento ou conteudo ilegal;
+// nenhum adulto nesta leva. Foto de cada grupo e a foto real do
+// anuncio no diretorio (foto/<slug> do GruposdoWPP); quando o dado
+// vier sem foto, a sonda do convite preenche com a foto real do
+// WhatsApp (pedido nº 160). Na insercao, cada convite e REVALIDADO
+// com probe_invite: revogado/quebrado fica de fora; duplicado de
+// link ja existente no banco nunca entra.
+function garimpados5_data(): array {
+    return [
+        ['Treino e Superação', 'Emagrecimento', 'https://chat.whatsapp.com/DIGV8AC85VHDelItoQUPoU', 'https://gruposdowpp.com.br/foto/treino-e-superacao-mxddgaem.jpg', 'Grupo de emagrecimento e vida saudável: treino, alimentação e superação diária com apoio dos membros.'],
+        ['Emagrecer rápido prático e barato', 'Emagrecimento', 'https://chat.whatsapp.com/I4ZfYAmX9ErDEPRzOL4jcf', 'https://gruposdowpp.com.br/foto/emagrecer-rapido-pratico-e-barato-mxg78cgh.jpg', 'Emagrecer rápido, prático e barato: dicas de alimentação e rotina para perder peso sem gastar muito.'],
+        ['Politica sem filtro', 'Política', 'https://chat.whatsapp.com/Dg2OfTxzUP8L0kyME6w93v', 'https://gruposdowpp.com.br/foto/politica-sem-filtro-mxot23ef.jpg', 'Grupo de debates políticos sem filtro, com regras de respeito entre os membros.'],
+        ['So politicagem', 'Política', 'https://chat.whatsapp.com/KZwCHBAqqCGEBlT4XmuiDr', 'https://gruposdowpp.com.br/foto/so-politicagem-msifhurs.jpg', 'Política e atualidades: debate aberto para quem é de esquerda ou de direita, com respeito.'],
+        ['Política - Direita Patriota 🇧🇷', 'Política', 'https://chat.whatsapp.com/Kb4R43OzsCSLIk1weqdrsb', 'https://gruposdowpp.com.br/foto/politica-direita-patriota-mxtmr2t1.jpg', 'Grupo de notícias e debate da direita patriota, com regulamento oficial e regras de convivência.'],
+        ['HOUSE SHIT 🇧🇷', 'Shitpost', 'https://chat.whatsapp.com/IJzAg6jdfTC1czJc7JRrav', 'https://gruposdowpp.com.br/foto/-mxv4k3x4.jpg', 'Grupo de shitpost e humor aleatório: memes sem sentido, zoeira e resenha liberada.'],
+        ['Garota das Frases', 'Frases e Mensagens', 'https://chat.whatsapp.com/FdnIRt36ua037ynvXi8ilY', 'https://gruposdowpp.com.br/foto/frases-entre-sentimentos-mxfpqrdd.jpg', 'Frases e mensagens para compartilhar: sentimentos, reflexão e inspiração todos os dias.'],
+        ['MENINA DAS FRASES', 'Frases e Mensagens', 'https://chat.whatsapp.com/GcWBj5AusbX8jjOc8ILHt8', 'https://gruposdowpp.com.br/foto/menina-das-frases-mwc6om5k.jpg', 'Grupo de frases e mensagens bonitas para status, legendas e compartilhamento diário.'],
+        ['🔗 Central dos Links', 'Links', 'https://chat.whatsapp.com/HEAVSOVcikt09LRlMiI05p', 'https://gruposdowpp.com.br/foto/central-dos-links-mpebvcqz.jpg', 'Grupo só para enviar e receber links de outros grupos de WhatsApp, com regras contra spam e golpes.'],
+        ['Hub capture links', 'Links', 'https://chat.whatsapp.com/DTXdofX6Y0OKh9r1T7q3OO', 'https://gruposdowpp.com.br/foto/hub-capture-links-mxsc7yi5.jpg', 'Comunidade de aprendizado e dicas sobre links, captura e divulgação online.'],
+        ['ARMYS NA FESTA DO TAE 💜🎂', 'Eventos', 'https://chat.whatsapp.com/GfaNqkHJ2X45qIv0MVi9s5', 'https://gruposdowpp.com.br/foto/armys-na-festa-do-tae-mxdj5ppu.jpg', 'Festa de aniversário do Tae (BTS) organizada por fãs ARMY: encontro, comemoração e amizade.'],
+        ['LGBT ROLE FORTALEZA 085🤍🏳️‍🌈', 'Eventos', 'https://chat.whatsapp.com/JyfWOs6N3nS8feYHVqEJKK', 'https://gruposdowpp.com.br/foto/lgbt-role-fortaleza-085-mxndgbxq.jpg', 'Rolê LGBT em Fortaleza (DDD 085): festas, encontros e agenda da cena na cidade.'],
+        ['Hoosegow — Animes', 'Fãs', 'https://chat.whatsapp.com/DriE0UOONxkG4nshr81Sz8', 'https://gruposdowpp.com.br/foto/hoosegow-seu-universo-de-animes-comeca-aqui-mxiuxz5z.jpg', 'Universo de animes do Hoosegow: notícias, lançamentos, temporadas e análises para fãs.'],
+        ['Forsaken Fãs', 'Fãs', 'https://chat.whatsapp.com/J8vCkPiAx0mIfMoxG0Ojy0', 'https://gruposdowpp.com.br/foto/forsaken-fas-mxusln6m.jpg', 'Fã-clube do jogo Forsaken: novidades, conversa e comunidade de fãs.'],
+        ['Tênis · Fisgou Reserva', 'Fãs', 'https://chat.whatsapp.com/Ldb5JFHP8dL3skAtahrPVY', 'https://gruposdowpp.com.br/foto/fisgou-tenis-2-mweuypfu.jpg', 'Tênis de corrida, casual e de marca com preço caçado, para colecionadores e fãs de sneakers.'],
+        ['Aluguel de Casas Anápolis 🏠', 'Imobiliária', 'https://chat.whatsapp.com/DkOKNsJeKooJYttLXeLukw', 'https://gruposdowpp.com.br/foto/aluguel-de-casas-anapolis-my2yrev8.jpg', 'Aluguel de casas em Anápolis: anúncios e oportunidades de locação na cidade.'],
+        ['Amor Sem Fronteiras', 'Namoro', 'https://chat.whatsapp.com/LRGilZRcPIp2lpJW8kW3TJ', 'https://gruposdowpp.com.br/foto/amor-sem-fronteiras-lingua-portuguesa-mx93qqnw.jpg', 'Grupo de namoro e relacionamentos para falantes de português, com regras de respeito.'],
+        ['❤️NAMORO ou AMIZADE 🤝', 'Namoro', 'https://chat.whatsapp.com/EBLjFTJUulNIvpTrivNHw4', 'https://gruposdowpp.com.br/foto/namoro-ou-amizade-mxuhbr4y.jpg', 'Namoro ou amizade: grupo para conhecer gente nova, conversar e quem sabe engatar um relacionamento.'],
+        ['PROMOS DO GERENTE - FIT #7', 'Academia e Fitness', 'https://chat.whatsapp.com/KS5OJBNBlYaCkaAYTUT8xp', 'https://gruposdowpp.com.br/foto/promos-do-gerente-7-mqmuaf7w.jpg', 'Promoções fitness garimpadas: suplementos, acessórios e tudo para treinar gastando menos.'],
+        ['Sou Fitness 💪🏼', 'Academia e Fitness', 'https://chat.whatsapp.com/IVHutLrEuUgCMEqius6uAD', 'https://gruposdowpp.com.br/foto/sou-fitness-so-oferta-boa-2-mq5g8f90.jpg', 'Sou Fitness: só oferta boa de suplementos e produtos fitness, promoções todos os dias.'],
+        ['Ofertas GyM', 'Academia e Fitness', 'https://chat.whatsapp.com/EB2O03VSCbS3K3A6Lua9is', 'https://gruposdowpp.com.br/foto/ofertas-gym-mwcv4rgo.jpg', 'Ofertas de academia: tênis, roupas e acessórios fitness com desconto.'],
+        ['TREINO ,E SUPLEMENTAÇÃO', 'Academia e Fitness', 'https://chat.whatsapp.com/BopWrYmoWgtAK4cDKhjFOq', 'https://gruposdowpp.com.br/foto/treino-e-suplementacao-mxxbobi1.jpg', 'Treino e suplementação: dicas de musculação, dieta e suplementos entre praticantes.'],
+        ['Ache Fácil Bebedouro 📳', 'Cidades', 'https://chat.whatsapp.com/CvoPZF6pkso9okgmbbTrUC', 'https://gruposdowpp.com.br/foto/ache-facil-bebedouro-mq6lmew0.jpg', 'Ache Fácil Bebedouro: achadinhos, serviços e novidades da cidade de Bebedouro e região.'],
+        ['Ofertas 041CWB', 'Cidades', 'https://chat.whatsapp.com/E9m3uk7vVLABvkpeqWyeWu', 'https://gruposdowpp.com.br/foto/shopee-mercado-livre-mppg1yjr.jpg', 'Ofertas 041 CWB: promoções e achadinhos de Curitiba (DDD 041) e região metropolitana.'],
+        ['Portal Voxnet - Guaíra', 'Cidades', 'https://chat.whatsapp.com/B5N6fwQBeVQ8nivedFKfTR', 'https://gruposdowpp.com.br/foto/portal-voxnet-guaira-ms1ajxov.jpg', 'Portal Voxnet de Guaíra: mídia e informação local, notícias e novidades da cidade.'],
+        ['BH ao Vivo (bhaovivo.com.br)', 'Notícias', 'https://chat.whatsapp.com/GbRKOZuhFpt4tgUthAB7Q1', 'https://gruposdowpp.com.br/foto/bh-ao-vivo-bhaovivo-com-br-mx7up36i.jpg', 'BH ao Vivo: notícias de Belo Horizonte e de Minas Gerais atualizadas ao longo do dia.'],
+        ['🍀Clube do Pet 🐶', 'Pets e Animais', 'https://chat.whatsapp.com/KErb9hz9fgy34a9Kx94FUa', 'https://gruposdowpp.com.br/foto/clube-do-pet-racoes-acessorios-muzvcavx.jpg', 'Clube do Pet: ofertas e dicas para cães e gatos, ração, acessórios e cuidados.'],
+        ['País de pets🐶🐰🐭🐹🐱', 'Pets e Animais', 'https://chat.whatsapp.com/DADQWXmg5oQ9kKrWgXqryy', 'https://gruposdowpp.com.br/foto/pais-de-pets-mqy1ythe.jpg', 'País de Pets: comunidade de tutores de cães, gatos e outros pets para trocar dicas e experiências.'],
+        ['Promo Pet', 'Pets e Animais', 'https://chat.whatsapp.com/J7bxWHCx6PABxNdp4RktPr', 'https://gruposdowpp.com.br/foto/promo-pet-mx663mwy.jpg', 'Ofertas para cães e gatos: ração, petiscos, areia sanitária, tapetes higiênicos e bebedouros.'],
+        ['Cupons e Promos para Ciclismo', 'Esportes', 'https://chat.whatsapp.com/LIaCdgbeHeR8N4w7oY0yFs', 'https://gruposdowpp.com.br/foto/cupons-e-promos-para-ciclismo-4-mr7nrces.jpg', 'Cupons e promoções para quem pedala: bikes, peças, acessórios e vestuário de ciclismo.'],
+        ['🌴Traia de Pesca🐟🔥', 'Esportes', 'https://chat.whatsapp.com/GENtpSmggEuHEnGalzX11g', 'https://gruposdowpp.com.br/foto/traia-de-pesca-liquidacao-muzv7q1e.jpg', 'Traia de Pesca & Camping: grupo oficial de pescadores, com dicas, equipamentos e aventuras.'],
+        ['SURF RJ 🌊 qual a boa de hoje?🏄🏝', 'Esportes', 'https://chat.whatsapp.com/KwuPftEngkk9bMUjFXczvq', 'https://gruposdowpp.com.br/foto/surf-rj-qual-a-boa-de-hoje-mvsuxsgl.jpg', 'Surf RJ: qual a boa de hoje nas praias do Rio, condições do mar e resenha da galera do surf.'],
+        ['Filmes e Séries 🍿🎬🎥', 'Filmes e Séries', 'https://chat.whatsapp.com/H2tLHuvIK3h1mxaS7510vH', 'https://gruposdowpp.com.br/foto/filmes-e-series-mxhoh295.jpg', 'Filmes e Séries: fique por dentro de lançamentos, dicas do que assistir e conversa sobre cinema.'],
+        ['Cine Black', 'Filmes e Séries', 'https://chat.whatsapp.com/HI85pbmy1AEE6fRk9algXu', 'https://gruposdowpp.com.br/foto/cine-black-mqmgfzlq.jpg', 'Cine Black: dicas de filmes e séries para assistir, novidades e conversa entre cinéfilos.'],
+        ['Grupo dos memes', 'Memes e Zoeira', 'https://chat.whatsapp.com/LH7UGVgRNzj4URV3Lipey3', 'https://gruposdowpp.com.br/foto/grupo-dos-memes-mwu1rjh4.jpg', 'Grupo dos memes: memes novos, humor e zoeira entre amigos todos os dias.'],
+        ['Resenha ou Morte', 'Memes e Zoeira', 'https://chat.whatsapp.com/DxS941Q0XfK2iK0hUjkpTU', 'https://gruposdowpp.com.br/foto/resenha-ou-morte-mu1ucozo.jpg', 'Resenha ou morte: grupo de amizade, memes e zoeira sem hora para acabar.'],
+        ['👑😂🎄AMIGOS DA ZOEIRA 🎅😂👑', 'Memes e Zoeira', 'https://chat.whatsapp.com/JYf4GTdlkDT728E8yfAIDc', 'https://gruposdowpp.com.br/foto/zona-da-resenha-mx3ozoqp.jpg', 'Zona da Resenha: humor, memes e bate-papo descontraído o dia todo.'],
+        ['Rota Certa', 'Carros e Motos', 'https://chat.whatsapp.com/IvHEKzDSc0U1hHfNItRosa', 'https://gruposdowpp.com.br/foto/rota-certa-mxdlocga.jpg', 'Rota Certa: grupo de automóveis com ofertas, dicas e conversa para quem vive sobre rodas.'],
+        ['🍁Auto Peças On-line 🚘', 'Carros e Motos', 'https://chat.whatsapp.com/KyuPF8r3mdO0KB3VWHo7KP', 'https://gruposdowpp.com.br/foto/auto-pecas-on-line-muzuz1z5.jpg', 'Auto Peças On-line: promoções e ofertas de autopeças e acessórios para carros e motos.'],
+        ['Garagem de Ofertas 🚨🛠️🔥', 'Carros e Motos', 'https://chat.whatsapp.com/BjC5kbqFoSuILQetRyQvwh', 'https://gruposdowpp.com.br/foto/garagem-de-ofertas-autopecas-mx0e5l4t.jpg', 'Garagem de Ofertas: promoções de produtos automotivos, ferramentas e acessórios.'],
+        ['RECEITAS FÁCEIS E PRATICAS', 'Receitas', 'https://chat.whatsapp.com/KblvYuFWaNWDnKE8LQhwq4', 'https://gruposdowpp.com.br/foto/receitas-faceis-e-praticas-mukfuavh.jpg', 'Receitas fáceis e práticas para o dia a dia: pratos rápidos, econômicos e saborosos.'],
+        ['Clube do Café e Afins', 'Receitas', 'https://chat.whatsapp.com/BAsXmoRF9rfF4mvIiOJgGC', 'https://gruposdowpp.com.br/foto/clube-do-cafe-e-afins-mx3qatqe.jpg', 'Clube do Café e Afins: para quem ama café, métodos, grãos, receitas e tudo do universo cafeeiro.'],
+        ['Garimpo Gourmet', 'Receitas', 'https://chat.whatsapp.com/FmgmU65bPx13rAgDdy2U3J', 'https://gruposdowpp.com.br/foto/garimpo-gourmet-mx3qgqgj.jpg', 'Garimpo Gourmet: comer bem gastando pouco, com achadinhos e dicas de culinária.'],
+        ['Mundo Geek', 'Desenhos', 'https://chat.whatsapp.com/EFuMzs48bf6LscyU7K59pp', 'https://gruposdowpp.com.br/foto/aberto-mxw74fsd.jpg', 'Mundo Geek: animes, mangás, games e cultura geek, com conversa e novidades entre fãs.'],
+        ['Desenhos e Fan Arts', 'Desenhos', 'https://chat.whatsapp.com/IXqiqnv1FMH94TYID0jyLE', 'https://gruposdowpp.com.br/foto/desenhos-magnesio-mxi9xjt7.jpg', 'Desenhos e fan arts: artes legais e desenhos aleatórios compartilhados pelos membros.'],
+        ['Black Clover - OFF-TOPIC Geral', 'Desenhos', 'https://chat.whatsapp.com/BucGk4iddVWA0rek5AB4hF', 'https://gruposdowpp.com.br/foto/black-clover-off-topic-geral-mxwhmznk.jpg', 'Black Clover OFF-TOPIC: fãs do anime conversam sobre episódios, personagens e teorias.'],
+        ['NUVEM DE GLORIA', 'Religião', 'https://chat.whatsapp.com/HzpLIadrKhZ6dXJxVAcvGz', 'https://gruposdowpp.com.br/foto/nuvem-de-gloria-mxem43eg.jpg', 'Nuvem de Glória: edificação através da Palavra, oração e comunhão entre irmãos.'],
+        ['SERVOS DE DEUS', 'Religião', 'https://chat.whatsapp.com/F8RbSjpr6uz9qNvQjvh9AC', 'https://gruposdowpp.com.br/foto/servos-de-deus-mxh0l0h7.jpg', 'Servos de Deus: fortalecer a fé, orar uns pelos outros e crescer espiritualmente.'],
+        ['ESTUDOS BÍBLICOS 🙏', 'Religião', 'https://chat.whatsapp.com/Gn68pDoWRUv47CbvF5LXcT', 'https://gruposdowpp.com.br/foto/estudos-biblicos-mxoyvu1j.jpg', 'Estudos Bíblicos: versículo diário e espaço dedicado à Palavra de Deus.'],
+        ['aurora beauty® | curadoria #2', 'Moda e Beleza', 'https://chat.whatsapp.com/LNkZIqKpRgs1l53m994csz', 'https://gruposdowpp.com.br/foto/aurora-beauty-curadoria-2-msdlu98v.jpg', 'Aurora Beauty: curadoria de skincare, cabelo e beleza para quem ama se cuidar.'],
+        ['🍀Clube da Beleza👗', 'Moda e Beleza', 'https://chat.whatsapp.com/K7ZsG20lHt20HdZ9mVRPjP', 'https://gruposdowpp.com.br/foto/clube-da-beleza-muzurzbb.jpg', 'Clube da Beleza: moda, roupas, calçados e acessórios com promoções e dicas.'],
+        ['Achei Barato: Tech', 'Tecnologia', 'https://chat.whatsapp.com/KBWGMdjEeP3B5mRX8lGbiZ', 'https://gruposdowpp.com.br/foto/achei-barato-tech-mu0691dc.jpg', 'Achei Barato Tech: ofertas e novidades de tecnologia, gadgets e eletrônicos.'],
+        ['SkyCode Comunidade ☕', 'Tecnologia', 'https://chat.whatsapp.com/INjup6unO4eKuyGtbKtSf7', 'https://gruposdowpp.com.br/foto/skycode-comunidade-mvpv7usc.jpg', 'SkyCode Comunidade: programação, tecnologia e conversa entre desenvolvedores.'],
+        ['Enem e Vestibular 2026', 'Educação e Cursos', 'https://chat.whatsapp.com/JAFypSFx3J2GvS2NPM8nsL', 'https://gruposdowpp.com.br/foto/enem-e-vestibular-2026-mx549caz.jpg', 'ENEM e Vestibular 2026: regras, materiais, dicas e estudos entre vestibulandos.'],
+        ['Clube da Leitura Sem Pressa 📖', 'Educação e Cursos', 'https://chat.whatsapp.com/EFqTDuPIdO7Ch7MeQw0uk9', 'https://gruposdowpp.com.br/foto/clube-da-leitura-sem-pressa-my0poww9.jpg', 'Clube da Leitura Sem Pressa: livros e leitura sem pressa, uma página por vez, com conversa boa.'],
+        ['BBB27', 'TV', 'https://chat.whatsapp.com/EFnfnKg0ZOn4Ln9Cxh8GS3', 'https://gruposdowpp.com.br/foto/central-reality-mxrmnx50.jpg', 'BBB27 e reality shows: participantes, provas, paredões e tretas comentados ao vivo.'],
+        ['Cúpula do Marketing', 'Negócios', 'https://chat.whatsapp.com/B99bvEr9VEi91XtS71Tsz7', 'https://gruposdowpp.com.br/foto/cupula-do-marketing-mxy1v2by.jpg', 'Cúpula do Marketing: networking e troca de ideias entre profissionais de marketing.'],
+        ['PROJETO EMPREENDER', 'Negócios', 'https://chat.whatsapp.com/Gj99uuJlnTp695q8IRyU3I', 'https://gruposdowpp.com.br/foto/projeto-empreender-mq0ztkf2.jpg', 'Projeto Empreender: novidades, aulas gratuitas e conteúdo para quem empreende.'],
+        ['🔷 CONECTA TRAMPO PR.', 'Vagas de Emprego', 'https://chat.whatsapp.com/GpsOuwLlpGeECbQnypQSwC', 'https://gruposdowpp.com.br/foto/conecta-trampo-pr-mxtnetkn.jpg', 'Conecta Trampo PR: vagas e oportunidades de trabalho no Paraná.'],
+        ['Emprega Campinas e Região 🎅🏻', 'Vagas de Emprego', 'https://chat.whatsapp.com/I8QGiOUAmHgH6ngB1UKMdO', 'https://gruposdowpp.com.br/foto/emprega-campinas-e-regiao-mx895qk1.jpg', 'Emprega Campinas e Região: vagas de emprego atualizadas para Campinas e cidades vizinhas.'],
+        ['Barretos SP / Vagas De Emprego. ⚓', 'Vagas de Emprego', 'https://chat.whatsapp.com/HGSKY7diRkWHspeGQe6d5F', 'https://gruposdowpp.com.br/foto/barretos-sp-vagas-de-emprego-mx8yttyn.jpg', 'Vagas de Emprego em Barretos/SP: oportunidades de trabalho divulgadas na cidade.'],
+        ['Garagem do Homem Raiz', 'Viagem e Turismo', 'https://chat.whatsapp.com/HMG10fN0XtKLilISjcJBr6', 'https://gruposdowpp.com.br/foto/garagem-do-homem-raiz-mu066z2w.jpg', 'Garagem do Homem Raiz: camping, aventura e vida ao ar livre para quem gosta de estrada e natureza.'],
+        ['Dose Reserva', 'Outros', 'https://chat.whatsapp.com/BfpAspE1ewB3SJveVImWMd', 'https://gruposdowpp.com.br/foto/dose-reserva-ofertas-mtgnu5qo.jpg', 'Dose Reserva: grupo de cerveja artesanal e bebidas, com curadoria e conversa entre apreciadores.'],
+        ['Casa, Lar e Decoração', 'Outros', 'https://chat.whatsapp.com/CyAyvM7shAd8uwQhAFsgyZ', 'https://gruposdowpp.com.br/foto/casa-lar-e-decoracao-mxdloukx.jpg', 'Casa, Lar e Decoração: ideias, produtos e inspirações para deixar a casa mais bonita.'],
+        ['Figurinhas com som 2!', 'Figurinhas', 'https://chat.whatsapp.com/JLmjn8knS7WIFVh2aQiXaq', 'https://gruposdowpp.com.br/foto/figurinhas-com-som-2-mxwmppde.jpg', 'Figurinhas com som: figurinhas animadas e com áudio para animar qualquer conversa.'],
+        ['💸BRASIL DIVULGAÇÃO 💸', 'Divulgação', 'https://chat.whatsapp.com/KYuicNlCbfyH9fnF3qYjaJ', 'https://gruposdowpp.com.br/foto/brasil-divulgacao-mv38atr0.jpg', 'Brasil Divulgação: divulgue seu grupo, canal e redes e conheça grupos novos.'],
+        ['Viral Empire', 'Redes Sociais', 'https://chat.whatsapp.com/HaznAtlJe0D2zMrB9XJFyz', 'https://gruposdowpp.com.br/foto/quero-conquistar-mas-seguidores-mphbgwnb.jpg', 'Viral Empire: estratégias de crescimento no Instagram, TikTok e Kwai.'],
+    ];
+}
+
+function seed_garimpados5(): array {
+    $pdo = db();
+    $st = $pdo->prepare("SELECT id FROM users WHERE email = ?");
+    $st->execute(['garimpados@achegrupo.store']);
+    $uid = $st->fetchColumn();
+    if (!$uid) {
+        $pdo->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,0)")
+            ->execute(['AcheLinks Grupos WhatsApp — grupos garimpados', 'garimpados@achegrupo.store', password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT)]);
+        $uid = (int)$pdo->lastInsertId();
+    } else {
+        $uid = (int)$uid;
+    }
+    $inserted = 0; $skipped = 0;
+    $now = date('Y-m-d H:i:s');
+    $freeUntil = garimpado_fixed_until(); // pedido nº 37: garimpado FIXO, sem as 24h do gratis normal
+    foreach (garimpados5_data() as [$name, $cat, $url, $photo, $desc]) {
+        $dup = $pdo->prepare("SELECT id, source FROM groups_whats WHERE invite_url = ? LIMIT 1");
+        $dup->execute([$url]);
+        $row = $dup->fetch(PDO::FETCH_ASSOC);
+        if ($row) {
+            if (($row['source'] ?? '') !== 'garimpado' && !is_owner_replaced_code_157($url)) { // nº 157: anuncio do dono que substituiu garimpado nunca volta a ser garimpado
+                $pdo->prepare("UPDATE groups_whats SET source='garimpado' WHERE id=?")->execute([(int)$row['id']]);
+            }
+            $skipped++;
+            continue;
+        }
+        $probe = probe_invite($url);
+        if ($probe['verdict'] === 'broken') { $skipped++; continue; } // revalidacao falhou: fica de fora
+        if ($photo === '' && is_real_invite_photo((string)($probe['photo_url'] ?? ''))) $photo = $probe['photo_url']; // nº 160: dado garimpado sem foto usa a foto real da sonda
+        $linkStatus = $probe['verdict'] === 'ok' ? 'ok' : 'unknown';
+        $pdo->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, clicks, highlight_until, link_status, link_checked_at, free_expires_at, source, created_at) VALUES (?,?,?,?,?,?, '', '', '', '', 0, 'approved', '', 0, NULL, ?, ?, ?, 'garimpado', ?)")
+            ->execute([$uid, $name, $cat, $desc, $url, $photo, $linkStatus, $now, $freeUntil, $now]);
+        register_free_use(['invite_url' => $url, 'name' => $name, 'photo_url' => $photo], $uid, 'garimpados@achegrupo.store', (int)$pdo->lastInsertId());
+        $inserted++;
+    }
+    return [$inserted, $skipped];
+}
+
 // Gatilho unico da quarta leva: chamado na home, roda o seed UMA vez
 // (marcador data/garimpados4-seeded.txt, o mesmo do seed-garimpados4.php)
 // e nunca repete. Falha de rede na revalidacao nao quebra a visita.
@@ -4772,6 +4902,18 @@ function maybe_seed_garimpados4(): void {
     if (file_exists($marker)) return;
     try {
         [$n, $pulados] = seed_garimpados4();
+        if (!is_dir(__DIR__ . '/data')) mkdir(__DIR__ . '/data', 0775, true);
+        file_put_contents($marker, date('c') . " inseridos=$n pulados=$pulados\n");
+    } catch (Throwable $e) { /* tenta de novo numa proxima visita */ }
+}
+// Gatilho unico da quinta leva: chamado na home, roda o seed UMA vez
+// (marcador data/garimpados5-seeded.txt, o mesmo do seed-garimpados5.php)
+// e nunca repete. Falha de rede na revalidacao nao quebra a visita.
+function maybe_seed_garimpados5(): void {
+    $marker = __DIR__ . '/data/garimpados5-seeded.txt';
+    if (file_exists($marker)) return;
+    try {
+        [$n, $pulados] = seed_garimpados5();
         if (!is_dir(__DIR__ . '/data')) mkdir(__DIR__ . '/data', 0775, true);
         file_put_contents($marker, date('c') . " inseridos=$n pulados=$pulados\n");
     } catch (Throwable $e) { /* tenta de novo numa proxima visita */ }
