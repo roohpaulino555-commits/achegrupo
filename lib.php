@@ -2362,7 +2362,13 @@ function home_activity_events_213(int $excludeUserId = 0): array {
         }
     } catch (Throwable $e) {}
     usort($events, fn($a, $b) => $b['ts'] <=> $a['ts']);
-    return array_slice($events, 0, 10);
+    $events = array_slice($events, 0, 10);
+    /* Pedido nº 236 (dono, 2026-12-24 19:28): a lista entregue ao balaozinho
+       ja nasce EMBARALHADA — nenhuma ordem fixa ou previsivel (nem a
+       cronologica) chega a pagina; o sorteio a cada aparicao fica no JS
+       de home_activity_html_213, sem repetir o mesmo grupo em seguida. */
+    shuffle($events);
+    return $events;
 }
 function home_activity_html_213(): string {
     $excludeUserId = 0;
@@ -2382,7 +2388,7 @@ function home_activity_html_213(): string {
         . '@media(prefers-reduced-motion:reduce){.home213-toast{transition:none}}'
         . '</style>'
         . '<div class="home213-toast" id="home213Toast" role="status" aria-live="polite"></div>'
-        . '<script>(function(){var events=' . $json . ';var toast=document.getElementById("home213Toast");if(!toast||!events.length)return;var gi=0;function show(){if(document.hidden)return;var g=events[gi%events.length];gi++;toast.innerHTML="";var media;if(g.photo){media=document.createElement("img");media.src=g.photo;media.alt="";media.loading="lazy";media.onerror=function(){var s=document.createElement("span");s.className="home213-init";s.textContent=(g.name||"G").charAt(0).toUpperCase();if(media.parentNode)media.parentNode.replaceChild(s,media);};}else{media=document.createElement("span");media.className="home213-init";media.textContent=(g.name||"G").charAt(0).toUpperCase();}var txt=document.createElement("div");var st=document.createElement("strong");if(g.kind==="premium")st.className="prem";st.textContent=g.label;var nm=document.createElement("span");nm.textContent=g.name;txt.appendChild(st);txt.appendChild(nm);if(g.category){var sm=document.createElement("small");sm.textContent=g.category;txt.appendChild(sm);}toast.appendChild(media);toast.appendChild(txt);toast.classList.add("show");setTimeout(function(){toast.classList.remove("show");},4200);}setTimeout(function(){show();setInterval(show,9000);},2600);})();</script>';
+        . '<script>(function(){var events=' . $json . ';var toast=document.getElementById("home213Toast");if(!toast||!events.length)return;var lastIdx=-1,lastName="";function pick213(){if(events.length===1)return 0;var idx=0,tries=0;do{idx=Math.floor(Math.random()*events.length);tries++;}while(tries<12&&(idx===lastIdx||(lastName&&events[idx].name===lastName)));return idx;}function show(){if(document.hidden)return;var idx=pick213();lastIdx=idx;var g=events[idx];lastName=g.name||"";toast.innerHTML="";var media;if(g.photo){media=document.createElement("img");media.src=g.photo;media.alt="";media.loading="lazy";media.onerror=function(){var s=document.createElement("span");s.className="home213-init";s.textContent=(g.name||"G").charAt(0).toUpperCase();if(media.parentNode)media.parentNode.replaceChild(s,media);};}else{media=document.createElement("span");media.className="home213-init";media.textContent=(g.name||"G").charAt(0).toUpperCase();}var txt=document.createElement("div");var st=document.createElement("strong");if(g.kind==="premium")st.className="prem";st.textContent=g.label;var nm=document.createElement("span");nm.textContent=g.name;txt.appendChild(st);txt.appendChild(nm);if(g.category){var sm=document.createElement("small");sm.textContent=g.category;txt.appendChild(sm);}toast.appendChild(media);toast.appendChild(txt);toast.classList.add("show");setTimeout(function(){toast.classList.remove("show");},4200);}setTimeout(function(){show();setInterval(show,9000);},2600);})();</script>';
 }
 /* Pedido nº 124: pagina de planos aprovada (mockup v4). Avaliacoes = as
    MESMAS frases do nº 94 (nada inventado aqui); publicados = grupos REAIS
