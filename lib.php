@@ -716,6 +716,7 @@ function db(): PDO {
     try { benefits222_snapshot_all('backfill_db'); } catch (Throwable $e) { /* tenta na proxima */ }
     ensure_column($pdo, 'groups_whats', 'released_by_owner_230', "INTEGER DEFAULT 0"); // pedido nº 230
     dedupe_figurin_infinita_146($pdo); // pedido nº 146: tira o duplicado de Figurinhas do ar
+    cleanup_test_data_246($pdo); // pedido nº 246: limpeza unica dos dados de TESTE (grupos e contas), preservando garimpados e reais
     return $pdo;
 }
 
@@ -2946,6 +2947,125 @@ function dedupe_figurin_infinita_146(PDO $pdo): void {
             $up->execute(['Duplicado removido pelo pedido nº 146 (FIGURINHAS INFINITA aparecia 2x em Figurinhas)', (int)$r['id']]);
         }
     } catch (Throwable $e) { /* tenta de novo na proxima carga */ }
+}
+// Pedido nº 246 (2026-12-25, ordem do dono 01:53): LIMPEZA UNICA dos dados
+// de TESTE criados nas rodadas de teste da Central. Roda UMA vez (marcador
+// cleanup246_done_v1 em site_settings) dentro de db(). TRAVAS DURAS:
+// - grupo com source='garimpado' NUNCA e apagado (garimpado so sai com o
+//   comando 'apagar garimpados'); a conta dona dos garimpados tambem fica;
+// - conta admin (is_admin=1) e o e-mail admin do config NUNCA sao apagados;
+// - grupo/conta com PAGAMENTO REAL (status pago/aprovado, valor > 0 e id de
+//   pagamento do provedor preenchido e nao-teste) NAO e apagado: fica
+//   registrado como 'skipped_duvida' na auditoria pra o dono decidir;
+// - na duvida, nao apaga: so entra quem bate o criterio ESTRITO de teste.
+// Criterio de teste (grupo): o mesmo do nº 169 (nome com 127A/127B/127C ou
+// palavra teste/testes/test/testing), descricao assumida de teste
+// ('grupo de teste' / 'teste do dono') ou dono comprovadamente de teste.
+// Criterio de teste (conta): nome com o padrao acima, e-mail com token de
+// teste (teste/test/qa/exemplo/example/fake) no usuario do e-mail, ou
+// dominio sabidamente ficticio (example.*, *.test, *.invalid, *.example).
+// Tudo que apaga ou pula fica gravado em cleanup246_audit (kind, item_id,
+// label, detail, action) e os totais em site_settings (cleanup246_*).
+function cleanup_test_data_246(PDO $pdo): void {
+    try {
+        $done = $pdo->prepare("SELECT svalue FROM site_settings WHERE skey = 'cleanup246_done_v1'");
+        $done->execute();
+        if ($done->fetchColumn() !== false) return;
+        $ai = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+            ? 'INT PRIMARY KEY AUTO_INCREMENT' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+        $pdo->exec("CREATE TABLE IF NOT EXISTS cleanup246_audit (
+            id $ai, kind TEXT NOT NULL DEFAULT '', item_id INTEGER NOT NULL DEFAULT 0,
+            label TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '',
+            action TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+        $audit = $pdo->prepare("INSERT INTO cleanup246_audit (kind, item_id, label, detail, action) VALUES (?,?,?,?,?)");
+        $adminEmail = '';
+        try { $adminEmail = mb_strtolower(trim((string)(cfg()['admin_email'] ?? ''))); } catch (Throwable $e) {}
+        $hasPaidReal = function (string $where, int $id) use ($pdo): bool {
+            try {
+                $st = $pdo->prepare("SELECT COUNT(*) FROM payments WHERE $where AND status IN ('paid','approved','completed','pago') AND COALESCE(amount,0) > 0 AND COALESCE(mp_payment_id,'') <> '' AND UPPER(COALESCE(mp_payment_id,'')) NOT LIKE 'TEST%' AND UPPER(COALESCE(mp_payment_id,'')) NOT LIKE '%TESTE%'");
+                $st->execute([$id]);
+                return (int)$st->fetchColumn() > 0;
+            } catch (Throwable $e) { return true; }
+        };
+        $isTestUser = function (array $u): bool {
+            $name = mb_strtolower(trim((string)($u['name'] ?? '')));
+            $email = mb_strtolower(trim((string)($u['email'] ?? '')));
+            $local = strstr($email, '@', true);
+            $local = $local === false ? $email : $local;
+            $domain = str_contains($email, '@') ? substr(strrchr($email, '@'), 1) : '';
+            if (preg_match('/\b127\s?[abc]\b/u', $name . ' ' . $local)) return true;
+            if (preg_match('/\b(teste|testes|test|testing|qa)\b/u', $name)) return true;
+            if (preg_match('/(^|[._\-])(teste|testes|test|testing|qa|exemplo|example|fake|demo)([._\-0-9]|$)/u', $local)) return true;
+            if (in_array($domain, ['example.com','example.org','example.net','test.com','teste.com','invalid','localhost'], true)) return true;
+            if (str_ends_with($domain, '.test') || str_ends_with($domain, '.invalid') || str_ends_with($domain, '.example')) return true;
+            return false;
+        };
+        // 1) Contas de teste comprovadas.
+        $testUsers = [];
+        $skipped = [];
+        $users = $pdo->query("SELECT id, name, email, is_admin FROM users")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($users as $u) {
+            $uid = (int)$u['id'];
+            $email = mb_strtolower(trim((string)($u['email'] ?? '')));
+            if (!empty($u['is_admin'])) continue;
+            if ($email === 'garimpados@achegrupo.store') continue;
+            if ($adminEmail !== '' && $email === $adminEmail) continue;
+            if (!$isTestUser($u)) continue;
+            try {
+                $stG = $pdo->prepare("SELECT COUNT(*) FROM groups_whats WHERE user_id = ? AND source = 'garimpado'");
+                $stG->execute([$uid]);
+                if ((int)$stG->fetchColumn() > 0) { $skipped[] = ['user', $uid, (string)$u['name'], $email . ' | dono de grupo garimpado']; continue; }
+            } catch (Throwable $e) { $skipped[] = ['user', $uid, (string)$u['name'], $email . ' | nao deu pra conferir garimpados']; continue; }
+            if ($hasPaidReal('user_id = ?', $uid)) { $skipped[] = ['user', $uid, (string)$u['name'], $email . ' | tem pagamento real']; continue; }
+            $testUsers[$uid] = $u;
+        }
+        // 2) Grupos de teste comprovados (qualquer status; garimpado fora).
+        $testGroups = [];
+        $groups = $pdo->query("SELECT id, user_id, name, description, source, status FROM groups_whats")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($groups as $g) {
+            if ((string)($g['source'] ?? '') === 'garimpado') continue;
+            $desc = mb_strtolower(trim((string)($g['description'] ?? '')));
+            $byName = is_test_group169($g);
+            $byDesc = str_contains($desc, 'grupo de teste') || str_contains($desc, 'teste do dono');
+            $byOwner = isset($testUsers[(int)($g['user_id'] ?? 0)]);
+            if (!$byName && !$byDesc && !$byOwner) continue;
+            if ($hasPaidReal('group_id = ?', (int)$g['id'])) { $skipped[] = ['group', (int)$g['id'], (string)$g['name'], 'tem pagamento real']; continue; }
+            $testGroups[(int)$g['id']] = $g;
+        }
+        // 3) Apaga os grupos de teste e os registros ligados a eles.
+        $delGroups = 0;
+        foreach ($testGroups as $gid => $g) {
+            foreach (['notifications','group_daily_stats','link_reports','reports','group_likes209','group_saves209','click_events'] as $t) {
+                try { $pdo->prepare("DELETE FROM $t WHERE group_id = ?")->execute([$gid]); } catch (Throwable $e) {}
+            }
+            try { $pdo->prepare("DELETE FROM payments WHERE group_id = ? AND status NOT IN ('paid','approved','completed','pago')")->execute([$gid]); } catch (Throwable $e) {}
+            try { $pdo->prepare("DELETE FROM free_trial_registry WHERE group_id = ?")->execute([$gid]); } catch (Throwable $e) {}
+            $pdo->prepare("DELETE FROM groups_whats WHERE id = ?")->execute([$gid]);
+            $audit->execute(['group', $gid, (string)$g['name'], 'status=' . (string)($g['status'] ?? '') . ' user_id=' . (int)($g['user_id'] ?? 0), 'deleted']);
+            $delGroups++;
+        }
+        // 4) Apaga as contas de teste e os registros ligados a elas.
+        $delUsers = 0;
+        foreach ($testUsers as $uid => $u) {
+            foreach (['user_remember_tokens','user_reset_tokens'] as $t) {
+                try { $pdo->prepare("DELETE FROM $t WHERE user_id = ?")->execute([$uid]); } catch (Throwable $e) {}
+            }
+            try { $pdo->prepare("DELETE FROM referrals125 WHERE referrer_user_id = ? OR referred_user_id = ?")->execute([$uid, $uid]); } catch (Throwable $e) {}
+            try { $pdo->prepare("DELETE FROM notifications WHERE user_id = ?")->execute([$uid]); } catch (Throwable $e) {}
+            try { $pdo->prepare("DELETE FROM group_saves209 WHERE user_id = ?")->execute([$uid]); } catch (Throwable $e) {}
+            try { $pdo->prepare("DELETE FROM payments WHERE user_id = ? AND status NOT IN ('paid','approved','completed','pago')")->execute([$uid]); } catch (Throwable $e) {}
+            $pdo->prepare("DELETE FROM users WHERE id = ? AND COALESCE(is_admin,0) = 0")->execute([$uid]);
+            $audit->execute(['user', $uid, (string)$u['name'], (string)($u['email'] ?? ''), 'deleted']);
+            $delUsers++;
+        }
+        foreach ($skipped as $s) { $audit->execute([$s[0], $s[1], $s[2], $s[3], 'skipped_duvida']); }
+        // 5) Marcador unico + totais (nunca roda de novo).
+        $set = $pdo->prepare("REPLACE INTO site_settings (skey, svalue) VALUES (?,?)");
+        $set->execute(['cleanup246_groups_deleted', (string)$delGroups]);
+        $set->execute(['cleanup246_users_deleted', (string)$delUsers]);
+        $set->execute(['cleanup246_skipped', (string)count($skipped)]);
+        $set->execute(['cleanup246_done_v1', date('c')]);
+    } catch (Throwable $e) { /* sem marcador: tenta de novo na proxima carga */ }
 }
 // Pedido nº 230: grupo IGUAL ja publicado (no ar) que impede liberar
 // outro? Igual = mesmo codigo de convite OU mesmo nome normalizado.
