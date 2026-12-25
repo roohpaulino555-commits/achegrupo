@@ -1807,6 +1807,19 @@ if ($p === 'editar-grupo' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 // Icones grandes, blocos uniformes: saldo, Como funciona (valor SEMPRE
 // configurado, nunca fixo), Seu link (copiar/compartilhar), Seus resultados
 // e o aviso do bonus do convidado (+6h) e do teto (48h/mes).
+// ---------- Pedido nº 240: USAR IMPULSO do saldo no Meu Painel ----------
+// 1 impulso = 12h de Premium no grupo escolhido (do proprio cliente),
+// somando ao destaque ja ativo. Saldo sem validade.
+if ($p === 'usar-impulso240' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $u = current_user(); if (!$u) { header('Location: ?p=entrar-conta'); exit; }
+    $gid240 = (int)($_POST['group_id'] ?? 0); $qty240 = (int)($_POST['qty'] ?? 1); if ($qty240 < 1) $qty240 = 1;
+    $bal240 = impulse_balance240((int)$u['id']);
+    if ($qty240 > $bal240) $qty240 = $bal240;
+    if ($gid240 > 0 && $qty240 > 0 && impulse_use240((int)$u['id'], $gid240, $qty240)) {
+        $_SESSION['painel_flash'] = 'Impulso usado: ' . $qty240 . ($qty240 === 1 ? ' impulso' : ' impulsos') . ' = ' . ($qty240 * 12) . 'h de Premium aplicados no seu grupo. Novo saldo: ' . impulse_balance240((int)$u['id']) . ' impulso(s).';
+    } else { $_SESSION['painel_err'] = 'Não foi possível usar o impulso: confira o grupo e se você tem saldo suficiente.'; }
+    header('Location: ?p=painel'); exit;
+}
 if ($p === 'usar-saldo-afiliado' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $u = current_user(); if (!$u) { header('Location: ?p=entrar-conta'); exit; }
     $gid125 = (int)($_POST['group_id'] ?? 0); $mins125 = (int)($_POST['minutes'] ?? 0);
@@ -1904,6 +1917,8 @@ if ($p === 'painel') {
     if (!$rows) {
         $h .= $tabs209;
         if ($aba209 === 'salvos') { $h .= $savedHtml209; layout('Meu painel', $h . '</section>'); exit; }
+        $balEmpty240 = impulse_balance240((int)$u['id']);
+        if ($balEmpty240 > 0) $h .= '<div class="mp-imp240" style="background:linear-gradient(135deg,#fff6da,#fdeec0);border:1.5px solid #f0d48a;border-radius:16px;padding:16px 18px;margin:0 0 16px;line-height:1.55;color:#3d2f00"><strong>Seu saldo de impulsos: ' . $balEmpty240 . ' impulso(s)</strong> — sem validade, guardado(s) pra você usar em qualquer grupo seu (1 impulso = 12h de Premium). Cadastre um grupo pra usar.</div>';
         $h .= '<div class="mp-empty">' . icon_svg('users', 'ic ic-empty') . '<h2>Você ainda não divulgou nenhum grupo</h2><p>Quando você cadastrar o link do seu grupo de WhatsApp, ele aparece aqui neste painel, com os cliques e o tempo restante.</p><p><a class="btn big" href="?p=cadastrar-grupo">Divulgar meu primeiro grupo</a></p></div>';
         layout('Meu painel', $h . '</section>'); exit;
     }
@@ -1921,6 +1936,23 @@ if ($p === 'painel') {
     // aprovado so tem UM cartao de resumo); o saldo e os resultados do
     // Compartilhe e ganhe seguem na pagina ?p=compartilhar, aberta pelo
     // botao de contorno da fileira 1 de cada grupo no ar.
+    // Pedido nº 240: CARTAO DO SALDO DE IMPULSOS no Meu Painel — saldo
+    // sem validade, com o formulario pra usar em qualquer grupo dele.
+    $impBal240 = impulse_balance240((int)$u['id']);
+    $impGroups240 = array_values(array_filter($rows, fn($g240) => ($g240['status'] ?? '') === 'approved'));
+    $h .= '<style>.mp-imp240-card{background:linear-gradient(135deg,#fff6da,#fdeec0);border:1.5px solid #f0d48a;border-radius:16px;padding:16px 18px;margin:0 0 16px;box-shadow:0 4px 14px rgba(217,164,0,.14);color:#3d2f00}.mp-imp240-top{display:flex;align-items:center;gap:12px}.mp-imp240-ic{flex:none;width:48px;height:48px;border-radius:50%;background:#fff;display:grid;place-items:center;color:#d9a400}.mp-imp240-ic .ic{width:25px;height:25px}.mp-imp240-num{font-size:1.55rem;font-weight:900;color:#12211a;line-height:1.1}.mp-imp240-sub{color:#6b5d1e;font-weight:600}.mp-imp240-form{display:flex;flex-wrap:wrap;gap:9px;margin-top:13px}.mp-imp240-form select,.mp-imp240-form input{padding:12px;border:1.5px solid #e3cf8d;border-radius:11px;font:inherit;background:#fff;min-width:0}.mp-imp240-form select{flex:1}.mp-imp240-form input{width:92px}.mp-imp240-form button{background:#1db954;color:#fff;font-weight:800;padding:12px 18px;border:none;border-radius:11px;cursor:pointer}.mp-imp240-buy{display:inline-flex;margin-top:12px;background:#1db954;color:#fff;font-weight:800;padding:12px 18px;border-radius:11px;text-decoration:none}</style>';
+    $h .= '<div class="mp-imp240-card"><div class="mp-imp240-top"><span class="mp-imp240-ic">' . icon_svg('zap') . '</span><div><div class="mp-imp240-num">' . $impBal240 . ($impBal240 === 1 ? ' impulso' : ' impulsos') . '</div><div class="mp-imp240-sub">Seu saldo de impulsos · sem validade · 1 impulso = 12h de Premium em qualquer grupo seu</div></div></div>';
+    if ($impBal240 > 0 && $impGroups240) {
+        $opts240 = ''; foreach ($impGroups240 as $mg240) $opts240 .= '<option value="' . (int)$mg240['id'] . '">' . e((string)$mg240['name']) . '</option>';
+        $h .= '<form class="mp-imp240-form" method="post" action="?p=usar-impulso240"><select name="group_id" aria-label="Grupo">' . $opts240 . '</select><input type="number" name="qty" min="1" max="' . $impBal240 . '" value="1" aria-label="Quantidade de impulsos"><button type="submit">Usar impulso(s)</button></form>'
+            . '<p class="meta" style="margin:9px 0 0">O tempo soma ao destaque que já estiver ativo no grupo escolhido.</p>';
+    } elseif ($impBal240 > 0) {
+        $h .= '<p class="meta" style="margin:10px 0 0">Você tem saldo guardado. Assim que um grupo seu for aprovado, você usa os impulsos nele, aqui no painel.</p>';
+    } else {
+        $h .= '<p class="meta" style="margin:10px 0 0">Compre um pacote pronto ou monte o seu na página de planos: os impulsos caem aqui como saldo, sem validade.</p>'
+            . '<a class="mp-imp240-buy" href="?p=planos' . ($impGroups240 ? '&amp;grupo=' . (int)$impGroups240[0]['id'] : '') . '">Comprar impulsos</a>';
+    }
+    $h .= '</div>';
     $down = array_filter($rows, fn($g) => ($g['link_status'] ?? '') === 'broken');
     if ($down) {
         $h .= '<div class="alert-link-down"><strong>' . icon_svg('alert') . ' Link quebrado:</strong> ' . count($down) . ' grupo(s) seu(s) está(ão) com o link de convite não funcionando e saiu(íram) das listas: '
@@ -2139,7 +2171,9 @@ if ($p === 'painel') {
             . '<div class="mp-line mp-time-line">' . icon_svg($timeIcon) . ' ' . e($timeText) . '</div><div class="mp-bar"><i style="width:' . $barPct . '%"></i></div>'
             . '<div class="mp-meta mp-cat-line">' . e($g['category']) . '</div>'
             . '<div class="mp-actions">' . $row1Html . $row2Html . '</div>'
-            . $brokenForm . $plansHtml . '</article>';
+            . $brokenForm . $plansHtml
+            . (($impBal240 > 0 && $isOnAir) ? '<form method="post" action="?p=usar-impulso240" style="margin-top:10px"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="qty" value="1"><button class="mp-btn mp-btn-primary" type="submit" style="width:100%">Usar 1 impulso neste grupo (+12h Premium) · saldo: ' . $impBal240 . '</button></form>' : '')
+            . '</article>';
         // Pedido nº 130: a antiga linha curta do nº 129, que entrava no
         // MEIO da lista (depois do primeiro grupo no ar), saiu. A caixa
         // de beneficios entra UMA VEZ SO, depois do ultimo grupo (abaixo).
@@ -2223,16 +2257,42 @@ if ($p === 'planos' && $_SERVER['REQUEST_METHOD'] === 'GET') {
         . '<strong class="pl124-express-dur">1 impulso = 12h de Premium</strong></span>'
         . '<span class="pl124-price">R$ ' . number_format($master239, 2, ',', '.') . '</span></div>';
     if ($selGroup) {
+        // Pedido nº 240: POP-UP do Monte seu pacote (mockup
+        // popup-monte-seu-pacote v1). Barrinha de 12 em 12h (12h ate
+        // 720h), HORAS e DIAS lado a lado, resumo ao vivo (preco por
+        // 12h = valor-mestre, quantidade de impulsos e TOTAL), frase
+        // de economia com o melhor pacote pronto e o botao
+        // 'Pagar R$ X com Pix' pro checkout Pix proprio do site.
+        $best240 = impulse_best_package240();
+        $bestQty240 = $best240 ? (int)$best240['qty'] : 0;
+        $bestPer240 = $best240 ? (float)$best240['per'] : 0.0;
+        $saveInit240 = ($best240 && $bestPer240 < $master239) ? round($master239 - $bestPer240, 2) : 0.0;
+        $savePhrase240 = $best240
+            ? 'Economize: no pacote de ' . $bestQty240 . ' impulsos cada 12h sai por R$ ' . number_format($bestPer240, 2, ',', '.') . ' — pegando ele, você economizaria R$ ' . number_format($saveInit240, 2, ',', '.') . ' nesta quantidade.'
+            : 'Dica: nos pacotes prontos acima, cada impulso sai mais barato.';
         $expressHtml = '<div class="pl124-express">' . $monteInner
-            . '<button class="pl124-express-btn" type="button" id="pl239MonteBtn" aria-expanded="false" aria-controls="pl239MontePanel">Montar pacote agora <span class="pl124-chev">&rsaquo;</span></button>'
-            . '<form method="post" action="?p=destacar" id="pl239MontePanel" hidden style="margin-top:14px">'
+            . '<button class="pl124-express-btn" type="button" id="pl240MonteBtn" aria-haspopup="dialog" aria-controls="pl240MonteModal">Montar pacote agora <span class="pl124-chev">&rsaquo;</span></button></div>'
+            . '<div class="pl240-modal" id="pl240MonteModal" hidden role="dialog" aria-modal="true" aria-label="Monte seu pacote">'
+            . '<div class="pl240-backdrop" data-pl240-close></div>'
+            . '<div class="pl240-dialog">'
+            . '<div class="pl240-head"><h3>Monte seu pacote</h3><button type="button" class="pl240-x" data-pl240-close aria-label="Fechar">&times;</button></div>'
+            . '<form method="post" action="?p=destacar" id="pl240MonteForm">'
             . '<input type="hidden" name="group_id" value="' . (int)$selGroup['id'] . '">'
-            . '<label for="pl239Range" style="display:block;font-weight:700;color:#3d2f00;margin:0 0 8px">Quantidade de impulsos</label>'
-            . '<input type="range" id="pl239Range" name="custom_impulses" min="1" max="60" step="1" value="1" style="width:100%">'
-            . '<p id="pl239MonteInfo" style="margin:10px 0 12px;font-weight:700;color:#12211a">1 impulso · 12h = meio dia · Total: R$ ' . number_format($master239, 2, ',', '.') . '</p>'
-            . '<p class="meta" style="margin:0 0 12px">Dica: nos pacotes prontos acima, cada impulso sai mais barato.</p>'
-            . '<button class="pl124-express-btn" type="submit" style="margin-top:0">Continuar pro pagamento <span class="pl124-chev">&rsaquo;</span></button></form></div>'
-            . '<script>(function(){var b=document.getElementById("pl239MonteBtn"),p=document.getElementById("pl239MontePanel"),r=document.getElementById("pl239Range"),info=document.getElementById("pl239MonteInfo");var master=' . json_encode($master239) . ';function fmt(v){return v.toFixed(2).replace(".",",");}function dias(h){if(h%24===0){var d=h/24;return d+(d===1?" dia":" dias");}return (h/24).toFixed(1).replace(".",",")+" dias";}function upd(){var q=parseInt(r.value,10)||1;var h=q*12;info.textContent=q+(q===1?" impulso":" impulsos")+" \u00b7 "+h+"h = "+dias(h)+" \u00b7 Total: R$ "+fmt(master*q);}if(b&&p){b.addEventListener("click",function(){var open=p.hidden;p.hidden=!open;b.setAttribute("aria-expanded",open?"true":"false");});}if(r){r.addEventListener("input",upd);upd();}})();</script>';
+            . '<input type="hidden" name="custom_hours240" id="pl240HoursField" value="12">'
+            . '<div class="pl240-body">'
+            . '<label for="pl240Range" style="display:block;font-weight:800;color:#3d2f00;margin:0 0 8px">Tempo de Premium — arraste de 12 em 12 horas</label>'
+            . '<input type="range" id="pl240Range" min="12" max="720" step="12" value="12" style="width:100%">'
+            . '<div class="pl240-scale"><span>12h</span><span>720h</span></div>'
+            . '<div class="pl240-hd"><div class="pl240-hd-box"><span>Horas</span><strong id="pl240Hours">12h</strong></div><div class="pl240-hd-box"><span>Dias</span><strong id="pl240Days">0,5 dia</strong></div></div>'
+            . '<div class="pl240-resumo"><div><span>Preço por 12h</span><strong>R$ ' . number_format($master239, 2, ',', '.') . '</strong></div>'
+            . '<div><span>Impulsos</span><strong id="pl240Qty">1</strong></div>'
+            . '<div><span>Total</span><strong id="pl240Total">R$ ' . number_format($master239, 2, ',', '.') . '</strong></div></div>'
+            . '<p class="pl240-save" id="pl240Save">' . e($savePhrase240) . '</p>'
+            . '<p class="meta" style="margin:0">Os impulsos comprados viram <strong>saldo no seu Meu Painel, sem validade</strong>, pra usar em qualquer grupo seu: 1 impulso = 12h de Premium.</p>'
+            . '</div>'
+            . '<div class="pl240-foot"><button type="button" class="pl240-cancel" data-pl240-close>Cancelar</button><button class="pl240-pay" type="submit" id="pl240PayBtn">Pagar R$ ' . number_format($master239, 2, ',', '.') . ' com Pix</button></div>'
+            . '</form></div></div>'
+            . '<script>(function(){var btn=document.getElementById("pl240MonteBtn"),modal=document.getElementById("pl240MonteModal"),r=document.getElementById("pl240Range"),hf=document.getElementById("pl240HoursField"),elH=document.getElementById("pl240Hours"),elD=document.getElementById("pl240Days"),elQ=document.getElementById("pl240Qty"),elT=document.getElementById("pl240Total"),elS=document.getElementById("pl240Save"),pay=document.getElementById("pl240PayBtn");var master=' . json_encode($master239) . ';var bestQty=' . json_encode($bestQty240) . ';var bestPer=' . json_encode($bestPer240) . ';function fmt(v){return v.toFixed(2).replace(".",",");}function diasTxt(h){if(h%24===0){var d=h/24;return d+(d===1?" dia":" dias");}return (h/24).toFixed(1).replace(".",",")+" dias";}function upd(){var h=parseInt(r.value,10)||12;var q=h/12;var total=master*q;hf.value=h;elH.textContent=h+"h";elD.textContent=diasTxt(h);elQ.textContent=q;elT.textContent="R$ "+fmt(total);pay.textContent="Pagar R$ "+fmt(total)+" com Pix";if(bestQty>0&&bestPer<master){var save=q*(master-bestPer);elS.textContent="Economize: no pacote de "+bestQty+" impulsos cada 12h sai por R$ "+fmt(bestPer)+" \u2014 pegando ele, voc\u00ea economizaria R$ "+fmt(save)+" nesta quantidade.";}}function open240(){modal.hidden=false;document.body.style.overflow="hidden";upd();}function close240(){modal.hidden=true;document.body.style.overflow="";}if(btn)btn.addEventListener("click",open240);modal.querySelectorAll("[data-pl240-close]").forEach(function(x){x.addEventListener("click",close240);});document.addEventListener("keydown",function(ev){if(ev.key==="Escape"&&!modal.hidden)close240();});if(r){r.addEventListener("input",upd);upd();}})();</script>';
     } else {
         $expressHtml = '<div class="pl124-express">' . $monteInner
             . '<a class="pl124-express-btn" href="' . ($u ? '?p=cadastrar-grupo' : '?p=entrar-conta') . '">Montar pacote agora <span class="pl124-chev">&rsaquo;</span></a></div>';
@@ -2303,6 +2363,7 @@ if ($p === 'planos' && $_SERVER['REQUEST_METHOD'] === 'GET') {
         . '.pl239-save{display:inline-flex;background:#e2f7e9;color:#0a7a42;font-size:.78rem;font-weight:800;padding:3px 9px;border-radius:999px}'
         . '.pl239-per{color:#7a8a80;font-size:.85rem;font-weight:600}'
         . '.pl239-de{display:block;text-decoration:line-through;color:#98a69d;font-size:.85rem;font-weight:600;text-align:right;margin-top:2px}'
+        . '.pl240-modal{position:fixed;inset:0;z-index:320;display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box}.pl240-modal[hidden]{display:none}.pl240-backdrop{position:absolute;inset:0;background:rgba(6,40,24,.55)}.pl240-dialog{position:relative;background:#fff;border-radius:20px;width:100%;max-width:520px;max-height:92vh;max-height:92dvh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 50px rgba(6,61,36,.30);box-sizing:border-box}.pl240-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px 12px;border-bottom:1px solid #edf0ee}.pl240-head h3{margin:0;font-size:1.25rem;color:#12211a}.pl240-x{flex:none;width:40px;height:40px;border:none;border-radius:50%;background:#eef2ef;color:#24352b;font-size:1.5rem;line-height:1;cursor:pointer}.pl240-body{overflow-y:auto;padding:16px 18px 18px}.pl240-scale{display:flex;justify-content:space-between;color:#7a8a80;font-size:.82rem;font-weight:700;margin-top:4px}.pl240-hd{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}.pl240-hd-box{background:#fff6da;border:1.5px solid #f0d48a;border-radius:14px;padding:12px 14px;text-align:center}.pl240-hd-box span{display:block;color:#7a6a20;font-size:.82rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em}.pl240-hd-box strong{display:block;color:#12211a;font-size:1.6rem;line-height:1.15;margin-top:2px}.pl240-resumo{display:grid;gap:8px;background:#f4faf6;border:1px solid #e2efe6;border-radius:14px;padding:12px 14px}.pl240-resumo div{display:flex;justify-content:space-between;gap:10px;color:#44564c}.pl240-resumo strong{color:#12211a}.pl240-save{background:#e2f7e9;color:#0a7a42;font-weight:700;border-radius:12px;padding:11px 13px;line-height:1.45;margin:12px 0}.pl240-foot{flex:none;position:sticky;bottom:0;background:#fff;border-top:1px solid #e6ebe8;padding:12px 18px calc(12px + env(safe-area-inset-bottom));display:flex;gap:10px}.pl240-cancel{flex:0 0 auto;background:#fff;border:1.5px solid #dfe6e1;border-radius:12px;padding:14px 16px;font-weight:800;cursor:pointer;color:#24352b}.pl240-pay{flex:1;background:#1db954;color:#fff;font-weight:800;font-size:1.02rem;padding:14px 12px;border:none;border-radius:12px;cursor:pointer;box-shadow:0 5px 14px rgba(18,161,80,.30)}@media(max-width:560px){.pl240-modal{padding:0;align-items:flex-end}.pl240-dialog{max-width:none;max-height:94vh;max-height:94dvh;border-radius:20px 20px 0 0}}'
         . '@media(prefers-reduced-motion:reduce){.pl124-track{transition:none}}'
         . '</style>';
     $js124 = '<script>(function(){var cards=document.querySelectorAll(".pl124-plan");var cta=document.getElementById("pl197Cta");var info=document.getElementById("pl197Info");var note=document.getElementById("pl197Note");function show197(c){if(!cta)return;var d=c.getAttribute("data-label")||"";var pr=c.getAttribute("data-price")||"";var label=d||"pacote";if(info)info.textContent=" \u2014 "+label;if(note)note.textContent="Voc\u00ea vai pagar o plano escolhido: "+label+". O Monte seu pacote \u00e9 outra op\u00e7\u00e3o, separada, logo abaixo.";cta.classList.add("on");}cards.forEach(function(c){c.addEventListener("click",function(){cards.forEach(function(x){x.classList.remove("sel");});c.classList.add("sel");var r=c.querySelector("input[type=radio]");if(r)r.checked=true;show197(c);});});var sel=document.getElementById("pl124GroupSel");if(sel)sel.addEventListener("change",function(){window.location.href="?p=planos&grupo="+encodeURIComponent(sel.value);});})();</script>';
@@ -2312,7 +2373,7 @@ if ($p === 'planos' && $_SERVER['REQUEST_METHOD'] === 'GET') {
         // fica fixo no rodape da pagina e envia o form dos planos (form=).
         $body124 = $style124 . $head124
             . '<form method="post" action="?p=destacar" id="pl124Form">' . $groupField
-            . '<h2 class="pl124-h2">Escolha o plano</h2>' . $cards . '</form>'
+            . '<h2 class="pl124-h2">Escolha o plano</h2>' . $cards . '<p class="meta" style="margin:0 0 14px">Os impulsos dos pacotes viram <strong>saldo no seu Meu Painel, sem validade</strong>: você usa quando quiser, em qualquer grupo seu — 1 impulso = 12h de Premium, somando ao destaque que já estiver ativo.</p>' . '</form>'
             . '<div class="pl197-cta" id="pl197Cta" aria-live="polite"><button class="pl197-cta-btn" type="submit" form="pl124Form">Continuar para o pagamento<span id="pl197Info"></span> <span class="pl124-cta-arrow">&rarr;</span></button><span class="pl197-cta-note2" id="pl197Note"></span></div>'
             . '<h2 class="pl124-h2">Quer montar do seu jeito?</h2>' . $expressHtml
             . $social
@@ -2321,7 +2382,7 @@ if ($p === 'planos' && $_SERVER['REQUEST_METHOD'] === 'GET') {
     } else {
         $ctaHref = $u ? '?p=cadastrar-grupo' : '?p=entrar-conta';
         $body124 = $style124 . $head124
-            . '<h2 class="pl124-h2">Escolha o plano</h2><div>' . $cards . '</div>'
+            . '<h2 class="pl124-h2">Escolha o plano</h2><div>' . $cards . '</div>' . '<p class="meta" style="margin:0 0 14px">Os impulsos dos pacotes viram <strong>saldo no seu Meu Painel, sem validade</strong>: você usa quando quiser, em qualquer grupo seu — 1 impulso = 12h de Premium, somando ao destaque que já estiver ativo.</p>'
             . '<div class="pl197-cta" id="pl197Cta" aria-live="polite"><a class="pl197-cta-btn" href="' . $ctaHref . '">Continuar para o pagamento<span id="pl197Info"></span> <span class="pl124-cta-arrow">&rarr;</span></a><span class="pl197-cta-note2" id="pl197Note"></span></div>'
             . '<h2 class="pl124-h2">Quer montar do seu jeito?</h2>' . $expressHtml
             . $social
@@ -2354,15 +2415,20 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     // soma exatamente as horas compradas (nº 222 protege quem ja comprou).
     $packKey239 = (string)($_POST['pack'] ?? '');
     $customQty239 = (int)($_POST['custom_impulses'] ?? 0);
+    // Pedido nº 240: o pop-up envia as HORAS (12 em 12h, ate 720h); cada
+    // 12h = 1 impulso do Monte seu pacote.
+    $customHours240 = (int)($_POST['custom_hours240'] ?? 0);
+    if ($customHours240 >= 12 && $customHours240 <= 720 && $customHours240 % 12 === 0) $customQty239 = intdiv($customHours240, 12);
+    $impulseQty240 = 0;
     $planLabel239 = '';
     if ($packKey239 !== '' && isset(impulse_packages_config()[$packKey239]) && !empty(impulse_packages_config()[$packKey239]['active'])) {
         $pc239 = impulse_packages_config()[$packKey239];
         $calc239 = impulse_package_calc((int)$pc239['qty'], (float)$pc239['discount']);
-        $days = express_days(); $price = $calc239['price']; $hours = $calc239['hours'];
+        $days = express_days(); $price = $calc239['price']; $hours = $calc239['hours']; $impulseQty240 = (int)$calc239['qty'];
         $planLabel239 = 'Pacote de ' . $calc239['qty'] . ' impulsos — Premium por ' . impulse_hours_label($calc239['hours']);
     } elseif ($customQty239 >= 1 && $customQty239 <= 120) {
         $m239 = impulse_master_price();
-        $days = express_days(); $price = round($m239 * $customQty239, 2); $hours = $customQty239 * 12;
+        $days = express_days(); $price = round($m239 * $customQty239, 2); $hours = $customQty239 * 12; $impulseQty240 = $customQty239;
         $planLabel239 = 'Monte seu pacote — ' . $customQty239 . ($customQty239 === 1 ? ' impulso' : ' impulsos') . ' — Premium por ' . impulse_hours_label($hours);
     }
     $gid = (int)($_POST['group_id'] ?? 0);
@@ -2395,8 +2461,9 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 : 'O CPF é exigido para gerar o Pix. Ele fica guardado com segurança na sua conta (só no servidor) e, nas próximas compras, já vem preenchido mascarado — você não precisa digitar de novo.';
         $chk = '<section class="box"><h1>Checkout do destaque</h1>' . plan_benefits_collapsed_html_199() . $cpfErr109
             . '<p><strong>Grupo:</strong> ' . e((string)$g['name']) . '<br><strong>Plano:</strong> ' . e($planLabel) . '<br><strong>Total:</strong> R$ ' . number_format($price, 2, ',', '.') . '</p>'
+            . ($impulseQty240 > 0 ? '<p class="meta">Pedido nº 240: esta compra vira <strong>saldo de ' . $impulseQty240 . ($impulseQty240 === 1 ? ' impulso' : ' impulsos') . ' no seu Meu Painel, sem validade</strong> — depois de pagar, você usa os impulsos em qualquer grupo seu (1 impulso = 12h de Premium).</p>' : '')
             . '<p class="meta">Pagamento com <strong>Pix aqui mesmo, nesta página</strong>: você gera o código, paga no aplicativo do seu banco e o destaque é ativado automaticamente assim que o pagamento é confirmado — sem sair do site, sem atendimento e sem comprovante.</p>'
-            . '<form method="post" action="?p=destacar" onsubmit="var b=this.querySelector(\'button[type=submit],button\');if(b){b.disabled=true;b.textContent=\'Gerando seu Pix…\';}return true;"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . $days . '">' . ($packKey239 !== '' ? '<input type="hidden" name="pack" value="' . e($packKey239) . '">' : '') . ($customQty239 > 0 ? '<input type="hidden" name="custom_impulses" value="' . $customQty239 . '">' : '') . '<input type="hidden" name="confirm" value="1">'
+            . '<form method="post" action="?p=destacar" onsubmit="var b=this.querySelector(\'button[type=submit],button\');if(b){b.disabled=true;b.textContent=\'Gerando seu Pix…\';}return true;"><input type="hidden" name="group_id" value="' . (int)$g['id'] . '"><input type="hidden" name="days" value="' . $days . '">' . ($packKey239 !== '' ? '<input type="hidden" name="pack" value="' . e($packKey239) . '">' : '') . ($customQty239 > 0 ? '<input type="hidden" name="custom_impulses" value="' . $customQty239 . '">' : '') . ($customHours240 > 0 ? '<input type="hidden" name="custom_hours240" value="' . $customHours240 . '">' : '') . '<input type="hidden" name="confirm" value="1">'
             . '<label style="display:block;text-align:left;margin:14px 0 4px"><strong>CPF de quem vai pagar</strong><br><input type="text" name="payer_cpf" required inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" value="' . e($cpfShow224) . '" style="width:100%;padding:13px;border:1px solid #ccc;border-radius:10px;font-size:1rem;margin-top:6px"></label>'
             . '<p class="meta" style="text-align:left;margin:4px 0 12px">' . e($cpfNote224) . '</p>'
             . '<button class="btn" style="width:100%;padding:16px 18px;font-size:1.08rem">Gerar Pix de R$ ' . number_format($price, 2, ',', '.') . '</button></form>'
@@ -2423,7 +2490,7 @@ if ($p === 'destacar' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($reuse223) {
         $payId = (int)$reuse223['id']; // linha existe mas o Pix falhou antes: gera NA mesma linha (mesma idempotencia no provedor)
     } else {
-        db()->prepare("INSERT INTO payments (group_id, user_id, plan_days, amount, plan_hours, checkout_key) VALUES (?,?,?,?,?,?)")->execute([$gid, $u['id'], $days, $price, $hours, checkout_key223((int)$u['id'], $gid, $days, (int)$hours, (float)$price)]);
+        db()->prepare("INSERT INTO payments (group_id, user_id, plan_days, amount, plan_hours, checkout_key, impulse_qty240) VALUES (?,?,?,?,?,?,?)")->execute([$gid, $u['id'], $days, $price, $hours, checkout_key223((int)$u['id'], $gid, $days, (int)$hours, (float)$price), $impulseQty240 > 0 ? $impulseQty240 : null]);
         $payId = (int)db()->lastInsertId();
     }
     if (!cfg()['mp_access_token']) {
@@ -2464,6 +2531,10 @@ if ($p === 'pix' && $_SERVER['REQUEST_METHOD'] === 'GET') {
     $row = $st->fetch(PDO::FETCH_ASSOC);
     if (!$row) { layout('Erro', '<section class="box"><p>Pagamento não encontrado.</p></section>'); exit; }
     if ($row['status'] === 'approved') {
+        $impQtyPix240 = (int)($row['impulse_qty240'] ?? 0);
+        if ($impQtyPix240 > 0) {
+            layout('Pagamento', '<section class="box"><h1>Pagamento confirmado!</h1><p class="ok">Seu Pix foi confirmado e <strong>' . $impQtyPix240 . ($impQtyPix240 === 1 ? ' impulso entrou' : ' impulsos entraram') . ' no seu saldo do Meu Painel, sem validade</strong>. Use quando quiser, em qualquer grupo seu: 1 impulso = 12h de Premium.</p><p><a class="btn" href="?p=painel">Ir para o meu painel</a></p></section>'); exit;
+        }
         layout('Pagamento', '<section class="box"><h1>Pagamento confirmado!</h1><p class="ok">Seu Pix foi confirmado e o plano já está ativo no grupo <strong>' . e((string)$row['group_name']) . '</strong>.</p><p><a class="btn" href="?p=painel">Ir para o meu painel</a></p></section>'); exit;
     }
     if (in_array((string)$row['status'], ['duplicate', 'duplicate_refunded'], true)) {
@@ -2475,9 +2546,11 @@ if ($p === 'pix' && $_SERVER['REQUEST_METHOD'] === 'GET') {
     if ($row['status'] !== 'pending' || empty($row['pix_copy_paste'])) {
         layout('Pagamento', '<section class="box"><h1>Este Pix não vale mais</h1><p>Este código Pix venceu ou foi cancelado. Volte ao seu painel e gere um novo para ativar o plano.</p><p><a class="btn" href="?p=painel">Ir para o meu painel</a></p></section>'); exit;
     }
-    $planLabel = is_express_days((int)$row['plan_days'])
+    $planLabel = ((int)($row['impulse_qty240'] ?? 0) > 0)
+        ? (int)$row['impulse_qty240'] . ' impulsos — saldo no Meu Painel (sem validade)'
+        : (is_express_days((int)$row['plan_days'])
         ? 'Impulso ' . (int)($row['plan_hours'] ?? express_hours()) . 'h Premium'
-        : 'Destaque de ' . (int)$row['plan_days'] . ' dias';
+        : 'Destaque de ' . (int)$row['plan_days'] . ' dias');
     $expTs = !empty($row['pix_expires_at']) ? strtotime($row['pix_expires_at']) : time() + 1800;
     $qrImg = !empty($row['pix_qr_base64'])
         ? '<img src="data:image/png;base64,' . e((string)$row['pix_qr_base64']) . '" alt="QR Code do Pix" style="width:240px;height:240px;max-width:80vw;border:1px solid #e2e2e2;border-radius:12px;background:#fff;padding:8px">'

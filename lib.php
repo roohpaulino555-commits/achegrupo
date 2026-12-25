@@ -483,6 +483,9 @@ function db(): PDO {
     try { $pdo->exec("CREATE UNIQUE INDEX idx_ref125_referred ON referrals125(referred_user_id)"); } catch (Throwable $e) {}
     ensure_column($pdo, 'users', 'affiliate_code', "TEXT DEFAULT ''");
     ensure_column($pdo, 'users', 'affiliate_balance_minutes', "INTEGER NOT NULL DEFAULT 0");
+    // Pedido nº 240: SALDO DE IMPULSOS do cliente (pacote pronto ou montado
+    // vira saldo, SEM validade, usavel em qualquer grupo dele).
+    ensure_column($pdo, 'users', 'impulse_balance240', "INTEGER NOT NULL DEFAULT 0");
     
     ensure_column($pdo, 'users', 'referred_by', "INTEGER NOT NULL DEFAULT 0");
     // Pedido nº 224: CPF do pagador GUARDADO na conta (so digitos, so no
@@ -527,6 +530,9 @@ function db(): PDO {
     // mudar a configuracao depois, o pagamento ja feito vale pelo que foi
     // comprado, nao pelo valor novo.
     ensure_column($pdo, 'payments', 'plan_hours', "INTEGER DEFAULT NULL");
+    // Pedido nº 240: quantos IMPULSOS esta compra credita no saldo (NULL/
+    // 0 = compra antiga/comum, que segue aplicando direto no grupo).
+    ensure_column($pdo, 'payments', 'impulse_qty240', "INTEGER DEFAULT NULL");
     // Migracao pedido nº 109: checkout proprio com Pix — o QR Code e o
     // codigo copia e cola gerados na criacao do pagamento ficam guardados
     // na linha, pra pagina de pagamento do site poder mostrar de novo
@@ -2142,6 +2148,57 @@ function save_impulse_config(float $master, array $packs): void {
     }
     benefits222_verify_and_restore('depois:save_impulse_config239');
 }
+// ---------- Pedido nº 240: SALDO DE IMPULSOS (sem validade) ----------
+// Impulsos comprados (pacote pronto do nº 239 ou Monte seu pacote) NAO
+// aplicam mais direto num grupo: viram SALDO na conta do cliente
+// (users.impulse_balance240), SEM validade. Ele usa quando quiser, em
+// qualquer grupo dele: 1 impulso = 12h de Premium naquele grupo, e o
+// tempo SOMA se ja houver destaque ativo (mesma regra do impulso).
+function impulse_balance240(int $uid): int {
+    if ($uid <= 0) return 0;
+    try { $st = db()->prepare("SELECT impulse_balance240 FROM users WHERE id=?"); $st->execute([$uid]); return max(0, (int)($st->fetchColumn() ?: 0)); } catch (Throwable $e) { return 0; }
+}
+function impulse_credit240(int $uid, int $qty, int $paymentId = 0): bool {
+    if ($uid <= 0 || $qty <= 0) return false;
+    try {
+        db()->prepare("UPDATE users SET impulse_balance240 = COALESCE(impulse_balance240,0) + ? WHERE id=?")->execute([$qty, $uid]);
+        try { db()->prepare("INSERT INTO notifications (user_id,group_id,type,source,title,body) VALUES (?,?, 'impulse_credit240','sistema',?,?)")
+            ->execute([$uid, 0, 'Você ganhou ' . $qty . ($qty === 1 ? ' impulso' : ' impulsos') . ' de saldo!',
+                'Sua compra foi confirmada e ' . $qty . ($qty === 1 ? ' impulso entrou' : ' impulsos entraram') . ' no seu saldo do Meu Painel, sem validade. Use quando quiser: 1 impulso = 12h de Premium em qualquer grupo seu.']); } catch (Throwable $e) {}
+        return true;
+    } catch (Throwable $e) { return false; }
+}
+// Retorna a quantidade creditada (0 = compra comum, nao e de impulsos).
+function activate_impulse_credit_if_any240(array $row): int {
+    $qty = (int)($row['impulse_qty240'] ?? 0);
+    if ($qty <= 0) return 0;
+    return impulse_credit240((int)$row['user_id'], $qty, (int)$row['id']) ? $qty : 0;
+}
+function impulse_use240(int $uid, int $groupId, int $qty = 1): bool {
+    if ($uid <= 0 || $groupId <= 0 || $qty <= 0) return false;
+    if (impulse_balance240($uid) < $qty) return false;
+    $st = db()->prepare("SELECT * FROM groups_whats WHERE id=? AND user_id=? AND status='approved'");
+    $st->execute([$groupId, $uid]); $g = $st->fetch(PDO::FETCH_ASSOC); if (!$g) return false;
+    // Baixa ATOMICA do saldo: so debita se o saldo ainda cobre a qtd.
+    // $qty/$uid sao int tipados da assinatura: vao interpolados como
+    // NUMERO (bind de string no SQLite quebraria o >= da comparacao).
+    $up = db()->prepare("UPDATE users SET impulse_balance240 = impulse_balance240 - " . (int)$qty . " WHERE id=? AND COALESCE(impulse_balance240,0) >= " . (int)$qty);
+    $up->execute([$uid]); if ($up->rowCount() < 1) return false;
+    $secs = $qty * 12 * 3600;
+    $base = (!empty($g['highlight_until']) && strtotime($g['highlight_until']) > time()) ? strtotime($g['highlight_until']) : time();
+    $until = date('Y-m-d H:i:s', $base + $secs);
+    db()->prepare("UPDATE groups_whats SET highlight_until = ?, highlight_warned_at = NULL, highlight_expired_notified_at = NULL, expired_at = NULL WHERE id = ?")->execute([$until, $groupId]);
+    benefits222_snapshot_highlight($groupId, 'impulse_use240');
+    try { fb_promo_enqueue_172($groupId); } catch (Throwable $e) {}
+    return true;
+}
+// Melhor pacote pronto (menor preco por impulso) — base da frase de
+// economia do pop-up do Monte seu pacote (nº 240).
+function impulse_best_package240(): ?array {
+    $best = null;
+    foreach (impulse_active_packages() as $pl) { if ($best === null || (float)$pl['per'] < (float)$best['per']) $best = $pl; }
+    return $best;
+}
 function save_plans_config(array $cfg): void {
     // Pedido nº 222: ANTES de mexer em plano/preco, salva o cofre de todos
     // os beneficios ativos; DEPOIS, confere um por um e restaura se algo
@@ -3679,6 +3736,9 @@ function confirm_order_payment(int $paymentRowId, string $mpOrderId): void {
     if (!claim_activation223($paymentRowId, $txId, $mpOrderId)) return;
     $hours = isset($row['plan_hours']) && $row['plan_hours'] !== null && (int)$row['plan_hours'] > 0
         ? (int)$row['plan_hours'] : null;
+    // Pedido nº 240: compra de IMPULSOS vira SALDO (sem validade) no Meu
+    // Painel do cliente — nao aplica direto neste grupo.
+    if (activate_impulse_credit_if_any240($row) > 0) return;
     activate_paid_period((int)$row['group_id'], (int)$row['plan_days'], $hours);
 }
 
@@ -3757,6 +3817,9 @@ function confirm_payment(int $paymentRowId, string $mpPaymentId): void {
     // mesmo se o dono tiver mudado a configuracao depois da compra.
     $hours = isset($row['plan_hours']) && $row['plan_hours'] !== null && (int)$row['plan_hours'] > 0
         ? (int)$row['plan_hours'] : null;
+    // Pedido nº 240: compra de IMPULSOS vira SALDO (sem validade) no Meu
+    // Painel do cliente — nao aplica direto neste grupo.
+    if (activate_impulse_credit_if_any240($row) > 0) return;
     activate_paid_period((int)$row['group_id'], (int)$row['plan_days'], $hours);
 }
 
