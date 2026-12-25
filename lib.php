@@ -4831,10 +4831,102 @@ function paid_first_order(string $then): string {
 // selo PREMIUM e botao dourado), igual ao restante do site.
 // NAO muda a regra do nº 143: na INICIAL o pago segue SO no carrossel
 // Premium (fora de Em Alta/Recentes) — categoria e outra superficie.
-function category_paid_first_171(array $rows): array {
-    $paid = []; $free = [];
-    foreach ($rows as $g) { if (is_highlight($g)) $paid[] = $g; else $free[] = $g; }
-    return array_merge($paid, $free);
+function category_paid_first_171(array $rows, string $cat = ''): array {
+    // Pedido nº 226 (2026-12-24, CORRECAO do nº 171): o topo da categoria
+    // e SO dos Premium DAQUELA categoria. Pago de outra categoria (campo
+    // category diferente) NAO entra no bloco do topo de jeito nenhum; e
+    // pago cujo nome/descricao e claramente de OUTRO tema (ex.: grupo de
+    // achadinhos/ofertas cadastrado em Figurinhas) tambem nao ocupa o
+    // topo: ele cai pro FIM da lista da categoria (segue alcancavel,
+    // regra do nº 146), depois de todos os gratis da categoria. A
+    // vantagem do pago vale DENTRO da categoria/tema dele.
+    $paid = []; $free = []; $fora226 = [];
+    foreach ($rows as $g) {
+        if (!is_highlight($g)) { $free[] = $g; continue; }
+        if ($cat !== '' && $cat !== 'Adulto 18+' && (string)($g['category'] ?? '') !== $cat) { $fora226[] = $g; continue; }
+        if ($cat !== '' && !paid_theme_match_226($g, $cat)) { $fora226[] = $g; continue; }
+        $paid[] = $g;
+    }
+    return array_merge($paid, $free, $fora226);
+}
+
+// Pedido nº 226: o tema REAL do grupo (nome + descricao) combina com a
+// categoria? Devolve true quando: (a) o texto menciona a propria
+// categoria/tema; ou (b) nao ha sinal claro de outro tema (beneficio da
+// duvida — grupo legitimo de nome generico NAO perde o topo). Devolve
+// false SO no desencontro CLARO: texto sem nenhum sinal do tema da
+// categoria E com sinal forte de um tema especifico diferente.
+function paid_theme_match_226(array $g, string $cat): bool {
+    // Categorias genericas nao tem tema proprio verificavel no texto.
+    if (in_array($cat, ['Outros', 'Cidades', 'Divulgação', 'Links', 'Redes Sociais', 'Adulto 18+'], true)) return true;
+    $norm = function (string $s): string {
+        $s = mb_strtolower($s);
+        $s = strtr($s, ['á'=>'a','à'=>'a','â'=>'a','ã'=>'a','ä'=>'a','é'=>'e','è'=>'e','ê'=>'e','ë'=>'e','í'=>'i','ì'=>'i','î'=>'i','ï'=>'i','ó'=>'o','ò'=>'o','ô'=>'o','õ'=>'o','ö'=>'o','ú'=>'u','ù'=>'u','û'=>'u','ü'=>'u','ç'=>'c','ñ'=>'n']);
+        return $s;
+    };
+    $text = $norm((string)($g['name'] ?? '') . ' ' . (string)($g['description'] ?? ''));
+    if (trim($text) === '') return true;
+    // Sinais do PROPRIO tema (radicais, sem acento).
+    $ownMap226 = [
+        'Figurinhas' => ['figurinha', 'sticker'],
+        'Amizade' => ['amizade', 'amigos', 'amizades'],
+        'Namoro' => ['namoro', 'namorar', 'relacionamento', 'solteiro'],
+        'Vagas de Emprego' => ['vaga', 'emprego', 'trabalho', 'curriculo'],
+        'Promoções e Cupons' => ['promoc', 'cupom', 'cupons', 'desconto', 'oferta'],
+        'Achadinhos' => ['achad', 'oferta', 'promoc', 'desconto', 'cupom', 'garimp'],
+        'Vendas' => ['venda', 'vendendo', 'compre', 'loja', 'catalogo'],
+        'Esportes' => ['esporte', 'esport'],
+        'Futebol' => ['futebol', 'fut ', 'campeonato', 'torcida'],
+        'Jogos' => ['jogo', 'jogos', 'game', 'gamer', 'jogando'],
+        'Tecnologia' => ['tecnologia', 'tech', 'informatica', 'celular', 'computador'],
+        'Música' => ['musica', 'music', 'sertanejo', 'funk', 'rock', 'mpb'],
+        'Filmes e Séries' => ['filme', 'serie', 'cinema', 'netflix', 'anime'],
+        'Educação e Cursos' => ['curso', 'educacao', 'estudo', 'aula', 'concurso'],
+        'Academia e Fitness' => ['academia', 'fitness', 'treino', 'musculacao', 'crossfit'],
+        'Desenhos' => ['desenho', 'anime', 'cartoon'],
+        'Memes e Zoeira' => ['meme', 'zoeira', 'humor', 'engraçad', 'engracad'],
+        'Carros e Motos' => ['carro', 'moto', 'veiculo'],
+        'Concursos' => ['concurso', 'aprovacao', 'estudo'],
+        'Emagrecimento' => ['emagrec', 'dieta', 'perder peso', 'fitness'],
+        'Eventos' => ['evento', 'festa', 'show'],
+        'Frases e Mensagens' => ['frase', 'mensagen', 'bom dia', 'boa noite'],
+        'Imobiliária' => ['imovel', 'imobili', 'aluguel', 'apartamento', 'casa para'],
+        'Investimentos' => ['investiment', 'cripto', 'bolsa de valores', 'trader', 'renda'],
+        'Moda e Beleza' => ['moda', 'beleza', 'maquiagem', 'roupa', 'cabelo'],
+        'Negócios' => ['negocio', 'empreend', 'empresa', 'marketing'],
+        'Notícias' => ['noticia', 'jornal', 'informacao'],
+        'Pets e Animais' => ['pet', 'cachorro', 'gato', 'animal', 'animais'],
+        'Política' => ['politica', 'eleicao', 'governo'],
+        'Receitas' => ['receita', 'culinaria', 'cozinha', 'bolo'],
+        'Religião' => ['deus', 'igreja', 'biblia', 'evangel', 'fe '],
+        'TV' => ['tv', 'televisao', 'novela'],
+        'Viagem e Turismo' => ['viagem', 'turismo', 'viajar', 'passagem'],
+        'Vídeos' => ['video'],
+        'Ganhar Dinheiro' => ['ganhar dinheiro', 'renda extra', 'dinheiro', 'renda'],
+    ];
+    $own226 = $ownMap226[$cat] ?? [rtrim($norm($cat), 's')];
+    foreach ($own226 as $kw226) { if (str_contains($text, $kw226)) return true; }
+    // Sinais FORTES de outro tema especifico (so contam se o tema da
+    // propria categoria nao apareceu em lugar nenhum, checado acima).
+    $otherMap226 = [
+        'achad' => 'Achadinhos', 'garimp' => 'Achadinhos',
+        'figurinha' => 'Figurinhas', 'sticker' => 'Figurinhas',
+        'cupom' => 'Promoções e Cupons',
+        'namoro' => 'Namoro', 'namorar' => 'Namoro',
+        'futebol' => 'Futebol',
+        'academia' => 'Academia e Fitness', 'musculacao' => 'Academia e Fitness',
+        'receita de' => 'Receitas', 'culinaria' => 'Receitas',
+        'imobili' => 'Imobiliária', 'apartamento' => 'Imobiliária',
+        'cripto' => 'Investimentos', 'renda extra' => 'Ganhar Dinheiro',
+        'emprego' => 'Vagas de Emprego', 'vagas de' => 'Vagas de Emprego',
+        'anime' => 'Filmes e Séries', 'netflix' => 'Filmes e Séries',
+        'sertanejo' => 'Música',
+        'concurso publico' => 'Concursos',
+    ];
+    foreach ($otherMap226 as $kw226 => $dono226) {
+        if ($dono226 !== $cat && str_contains($text, $kw226)) return false;
+    }
+    return true;
 }
 
 // Pedido nº 184 (2026-12-24): beneficio do destaque nos 'GRUPOS
@@ -4871,10 +4963,23 @@ function related_paid_first_184(array $rows): array {
 // ordem recebida e entre os gratis vale a ordem normal da busca.
 // E a mesma vantagem ja valendo no carrossel Premium, no topo da
 // categoria (nº 171) e nos relacionados (nº 184), agora na busca.
-function search_paid_first_200(array $rows): array {
-    $paid = []; $free = [];
-    foreach ($rows as $g) { if (is_highlight($g)) $paid[] = $g; else $free[] = $g; }
-    return array_merge($paid, $free);
+function search_paid_first_200(array $rows, string $q = ''): array {
+    // Pedido nº 226 (2026-12-24, CORRECAO do nº 200): na BUSCA, pago
+    // primeiro SOMENTE entre os resultados que combinam com a busca.
+    // Pago que nao combina com o termo (nome/descricao/categoria sem o
+    // termo) NAO ocupa o topo: cai pro FIM dos resultados, depois dos
+    // gratis que combinam. Sem termo informado, vale a regra antiga.
+    $paid = []; $free = []; $fora226 = [];
+    $ql226 = mb_strtolower(trim($q));
+    foreach ($rows as $g) {
+        if (!is_highlight($g)) { $free[] = $g; continue; }
+        if ($ql226 !== '') {
+            $hay226 = mb_strtolower((string)($g['name'] ?? '') . ' ' . (string)($g['description'] ?? '') . ' ' . (string)($g['category'] ?? ''));
+            if (!str_contains($hay226, $ql226)) { $fora226[] = $g; continue; }
+        }
+        $paid[] = $g;
+    }
+    return array_merge($paid, $free, $fora226);
 }
 
 // ---------- Pedido nº 172 (2026-12-24): beneficio 'SEU GRUPO DIVULGADO
