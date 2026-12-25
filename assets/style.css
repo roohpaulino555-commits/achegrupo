@@ -706,7 +706,7 @@ img[width][height]{height:auto}
    de bolinha nas outras listas e cartoes do site. Os !important sao
    pra vencer a regra height:auto do nº 68 nessas fotos. */
 .rk186-pod img,.rk186-row img,.pcard-photo img,.home-premium .pcard-photo img,.avatar,.card-round-img,.detail-photo-lg,.pl124-recent-img,.ag138-ph,.chk94-toast img,.home213-toast img{aspect-ratio:1/1!important;object-fit:cover!important;object-position:center center!important;border-radius:50%!important}
-.rk186-pod>a,.rk186-row>a{flex:none;line-height:0}
+.rk186-pod>a:not(.rk186-pod-name),.rk186-row>a{flex:none;line-height:0}
 .rk186-pod img{width:64px!important;height:64px!important;flex:none}
 .rk186-pod-1 img{width:82px!important;height:82px!important}
 .rk186-row img{width:54px!important;height:54px!important;flex:none!important}
