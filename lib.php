@@ -2069,6 +2069,79 @@ function plans_config(): array {
     $cache = $defs;
     return $cache;
 }
+// ---------- Pedido nº 239: MOTOR DE PRECO UNICO dos IMPULSOS ----------
+// Um so valor-mestre: o preco das 12h de Premium (setting
+// impulse_master_price, comeca em R$ 2,90). Cada pacote pronto e definido
+// SO por quantidade de impulsos + desconto em % (settings impulse_packN_*);
+// o sistema calcula preco do pacote, preco por impulso, "De R$" (sem
+// desconto) e o Economize %. Mudou o valor-mestre, TODOS os precos mudam
+// juntos (pagina de planos, Monte seu pacote e checkout leem daqui).
+// 1 impulso = 12h de Premium. Compras ja feitas NAO sao tocadas (nº 222):
+// este motor so escreve site_settings impulse_*; pagamento antigo guarda
+// amount + plan_hours no checkout e vale pela duracao comprada.
+function impulse_master_price(): float {
+    $v = setting_get('impulse_master_price');
+    $f = ($v !== null && (float)$v > 0) ? (float)$v : 2.90;
+    return round($f, 2);
+}
+function impulse_packages_config(): array {
+    $defs = [
+        'pack1' => ['qty' => 10, 'discount' => 15.0, 'active' => 1],
+        'pack2' => ['qty' => 30, 'discount' => 30.0, 'active' => 1],
+        'pack3' => ['qty' => 60, 'discount' => 40.0, 'active' => 1],
+    ];
+    foreach ($defs as $k => $d) {
+        $q = setting_get("impulse_{$k}_qty");
+        if ($q !== null && (int)$q > 0) $defs[$k]['qty'] = (int)$q;
+        $dc = setting_get("impulse_{$k}_discount");
+        if ($dc !== null && is_numeric($dc)) $defs[$k]['discount'] = max(0.0, min(90.0, (float)$dc));
+        $av = setting_get("impulse_{$k}_active");
+        if ($av !== null) $defs[$k]['active'] = ((int)$av === 1) ? 1 : 0;
+    }
+    return $defs;
+}
+function impulse_package_calc(int $qty, float $discount, ?float $master = null): array {
+    $m = $master === null ? impulse_master_price() : round($master, 2);
+    $qty = max(1, $qty);
+    $discount = max(0.0, min(90.0, $discount));
+    $full = round($m * $qty, 2);
+    $price = round($full * (1 - $discount / 100), 2);
+    return [
+        'qty' => $qty, 'discount' => $discount, 'master' => $m,
+        'full' => $full, 'price' => $price,
+        'per' => round($price / $qty, 2),
+        'hours' => $qty * 12,
+        'days_label' => impulse_hours_label($qty * 12),
+        'warn' => ($price / $qty) >= $m - 0.00001,
+    ];
+}
+function impulse_hours_label(int $hours): string {
+    if ($hours % 24 === 0) { $d = intdiv($hours, 24); return $hours . 'h = ' . $d . ($d === 1 ? ' dia' : ' dias'); }
+    $d = $hours / 24;
+    return $hours . 'h = ' . number_format($d, 1, ',', '.') . ' dias';
+}
+function impulse_active_packages(): array {
+    $out = [];
+    foreach (impulse_packages_config() as $k => $p) {
+        if (empty($p['active'])) continue;
+        $c = impulse_package_calc((int)$p['qty'], (float)$p['discount']);
+        $c['key'] = $k;
+        $out[] = $c;
+    }
+    usort($out, fn($a, $b) => $a['qty'] <=> $b['qty']);
+    return $out;
+}
+function save_impulse_config(float $master, array $packs): void {
+    benefits222_snapshot_all('antes:save_impulse_config239');
+    setting_set('impulse_master_price', number_format(round($master, 2), 2, '.', ''));
+    foreach (['pack1', 'pack2', 'pack3'] as $k) {
+        if (!isset($packs[$k])) continue;
+        setting_set("impulse_{$k}_qty", (string)max(1, (int)$packs[$k]['qty']));
+        setting_set("impulse_{$k}_discount", number_format(max(0.0, min(90.0, (float)$packs[$k]['discount'])), 2, '.', ''));
+        setting_set("impulse_{$k}_active", !empty($packs[$k]['active']) ? '1' : '0');
+    }
+    benefits222_verify_and_restore('depois:save_impulse_config239');
+}
 function save_plans_config(array $cfg): void {
     // Pedido nº 222: ANTES de mexer em plano/preco, salva o cofre de todos
     // os beneficios ativos; DEPOIS, confere um por um e restaura se algo
