@@ -460,7 +460,8 @@ if ($p === 'home') {
         $empty210 = ($cat === 'Adulto 18+' && in_array($adultOri210, ['gay','hetero','lesbica','bi','trans'], true))
             ? '<section class="box empty-state">' . icon_svg('search', 'ic ic-empty') . '<p>Nenhum grupo desta orientação por aqui ainda.</p><p>Troque a orientação no seletor logo acima pra ver outros grupos.</p><p><a class="btn" href="?p=cadastrar-grupo">Cadastre o seu grátis</a></p></section>'
             : '<section class="box empty-state">' . icon_svg('search', 'ic ic-empty') . '<p>Nenhum grupo encontrado aqui ainda.</p><p><a class="btn" href="?p=cadastrar-grupo">Cadastre o seu grátis</a></p></section>';
-        $body = $search . ($rows ? $list146 . $pager146 : $empty210);
+        // Pedido nº 232 (item 2): textinho de abertura NOVO da categoria (editável no Admin > Categorias), logo depois da busca e antes dos resultados — nenhum cartão muda de lugar nem de ordem.
+        $body = $search . category_intro_html232($cat) . ($rows ? $list146 . $pager146 : $empty210);
     } else {
         // Pedido nº 4: home e primeiras posicoes sao de quem paga.
         // Pedido nº 143 (2026-12-23, SUBSTITUI a parte do nº 4/132 acima):
@@ -648,6 +649,11 @@ if ($p === 'home') {
         foreach (faq_home() as [$fq,$fa]) { $faqHtml .= '<details class="faq-box"><summary class="faq-q">' . e($fq) . '</summary><p class="faq-a">' . e($fa) . '</p></details>'; $faqSchema[] = ['@type'=>'Question','name'=>$fq,'acceptedAnswer'=>['@type'=>'Answer','text'=>$fa]]; }
         $faqHtml .= '<p class="faq-more">Leia também: <a href="' . e(site_base()) . '/guia/como-criar-grupo-de-whatsapp/">como criar um grupo de WhatsApp</a> e <a href="' . e(site_base()) . '/guia/seguranca-em-grupos-de-whatsapp/">segurança em grupos de WhatsApp</a>.</p></section>';
         $body .= $faqHtml;
+        // Pedido nº 232 (item 1): bloco NOVO no FIM da inicial, antes do rodapé, nas mesmas caixinhas expansíveis do FAQ existente (.faq-box/.faq-q/.faq-a, sem CSS novo e sem mexer no bloco acima).
+        $comoHtml232 = '<section class="box seo-text" id="como-whatsapp"><h2>Como fazer no WhatsApp: criar, entrar, sair e divulgar grupos</h2>';
+        foreach (faq_como232() as [$cq232, $ca232]) { $comoHtml232 .= '<details class="faq-box"><summary class="faq-q">' . e($cq232) . '</summary><p class="faq-a">' . e($ca232) . '</p></details>'; $faqSchema[] = ['@type'=>'Question','name'=>$cq232,'acceptedAnswer'=>['@type'=>'Answer','text'=>$ca232]]; }
+        $comoHtml232 .= '</section>';
+        $body .= $comoHtml232;
         $schema = ['@context'=>'https://schema.org','@graph'=>[
             ['@type'=>'WebSite','name'=>'AcheLinks Grupos WhatsApp','url'=>site_base().'/','inLanguage'=>'pt-BR','potentialAction'=>['@type'=>'SearchAction','target'=>['@type'=>'EntryPoint','urlTemplate'=>site_base().'/?p=home&q={busca}'],'query-input'=>'required name=busca']],
             ['@type'=>'FAQPage','mainEntity'=>$faqSchema],
@@ -687,7 +693,7 @@ if ($p === 'ranking') {
         return 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
     };
     $rkImg186 = function (array $g, int $size) use ($rkPhoto186, $rkFallback186): string {
-        return '<img width="' . $size . '" height="' . $size . '" loading="lazy" decoding="async" src="' . e($rkPhoto186($g)) . '" data-fb="' . e($rkFallback186($g)) . '" onerror="this.onerror=null;this.src=this.dataset.fb" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '">';
+        return '<img width="' . $size . '" height="' . $size . '" loading="lazy" decoding="async" src="' . e($rkPhoto186($g)) . '" data-fb="' . e($rkFallback186($g)) . '" onerror="this.onerror=null;this.src=this.dataset.fb" alt="' . e(group_photo_alt232($g)) . '">';
     };
     $rkJoin186 = function (array $g): string {
         return '<a class="rk186-join" href="' . e(site_base()) . '/?p=entrar&id=' . (int)$g['id'] . '&amp;origem=ranking" rel="nofollow">Entrar</a>';
@@ -816,7 +822,7 @@ if ($p === 'grupo') {
     // grande (substitui o selo antigo de Destaque nesta pagina).
     $gold = is_highlight($g) ? vip_badge(true) . ' <span class="badge-verified">' . icon_svg('check') . ' Verificado</span> <span class="meta">Destaque VIP até ' . e(date('d/m/Y', strtotime($g['highlight_until']))) . '</span>' : '';
     // Pedido nº 99: banner de grupo +18 tambem e exibido (antes era oculto).
-    $banner = empty($g['photo_url']) && empty($g['banner_url']) ? '' : '<img class="banner-top" width="1200" height="600" src="' . e(!empty($g['photo_url'])?$g['photo_url']:$g['banner_url']) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '" fetchpriority=\"high">';
+    $banner = empty($g['photo_url']) && empty($g['banner_url']) ? '' : '<img class="banner-top" width="1200" height="600" src="' . e(!empty($g['photo_url'])?$g['photo_url']:$g['banner_url']) . '" alt="' . e(group_photo_alt232($g)) . '" fetchpriority=\"high">';
     $place = trim(($g['city'] ?? '') . (($g['city'] ?? '') && ($g['state'] ?? '') ? '/' : '') . ($g['state'] ?? ''));
     // Pedido nº 43: a secao REGRAS aparece SEMPRE, organizada no seu bloco.
     // Com regras cadastradas, lista as do dono; sem regras cadastradas,
@@ -853,7 +859,7 @@ if ($p === 'grupo') {
     // marketing do proprio site: "Divulgue seu grupo tambem".
     $isNewD = is_new_group($g) ? ' <span class="new-ribbon" style="position:static">NOVO</span>' : '';
     $detailHead = '<div class="detail-hero">' . $banner
-        . '<img class="detail-photo-lg" width="132" height="132" src="' . e($detailPhoto) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '" fetchpriority="high">'
+        . '<img class="detail-photo-lg" width="132" height="132" src="' . e($detailPhoto) . '" alt="' . e(group_photo_alt232($g)) . '" fetchpriority="high">'
         . '<h1 class="detail-name">' . e($g['name']) . '</h1>'
         . '<a class="detail-cat" href="' . e(category_url($g['category'])) . '">' . e($g['category']) . ($place ? ' · ' . e($place) : '') . '</a>'
         . (($gold || $isNewD) ? '<p class="detail-badges">' . $gold . $isNewD . '</p>' : '')
@@ -1469,7 +1475,7 @@ if ($p === 'cadastrar-grupo') {
         if (!$reg) { header('Location: ?p=cadastrar-grupo'); exit; }
         $bannerPath = '';
         if (!empty($_FILES['banner']['name'])) {
-            $b = process_image_upload($_FILES['banner'], 'banner');
+            $b = process_image_upload($_FILES['banner'], 'banner', trim((string)($_POST['name'] ?? ($reg['name'] ?? ''))));
             if (!$b['ok']) $msg = '<p class="err">' . e($b['error']) . '</p>'; else $bannerPath = $b['path'];
         }
         if ($msg === '' && $bannerPath === '') {
@@ -1477,7 +1483,7 @@ if ($p === 'cadastrar-grupo') {
         }
         $photoPath = trim($_POST['photo_url'] ?? $reg['photo_url'] ?? '');
         if ($msg === '' && !empty($_FILES['photo']['name'])) {
-            $ph = process_image_upload($_FILES['photo'], 'photo');
+            $ph = process_image_upload($_FILES['photo'], 'photo', trim((string)($_POST['name'] ?? ($reg['name'] ?? ''))));
             if (!$ph['ok']) $msg = '<p class="err">' . e($ph['error']) . '</p>'; else $photoPath = $ph['path'];
         }
         if ($msg === '') {
@@ -1763,7 +1769,7 @@ if ($p === 'editar-grupo' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     // ser link oficial do WhatsApp e nao pode ser de outro grupo.
     $photoEdit217 = (string)($g['photo_url'] ?? '');
     if (!empty($_FILES['photo']['name'])) {
-        $ph217 = process_image_upload($_FILES['photo'], 'photo');
+        $ph217 = process_image_upload($_FILES['photo'], 'photo', $name);
         if (!$ph217['ok']) { $_SESSION['painel_err'] = $ph217['error']; header('Location: ?p=painel'); exit; }
         $photoEdit217 = (string)$ph217['path'];
     }
@@ -2733,6 +2739,19 @@ if ($p === 'admin') {
         }
     }
     if (($_GET['shopee'] ?? '') === 'ok') $shopeeMsg = '<p class="ok">Estratégia Shopee salva! O botão Entrar já está usando a configuração nova.</p>';
+    // Pedido nº 232 (item 2): salvar o textinho de abertura de uma categoria (Admin > Categorias).
+    $catIntroMsg232 = '';
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_cat_intro232'])) {
+        if (!admin_csrf_ok()) { $catIntroMsg232 = '<p class="err">Sessão vencida (CSRF). Recarregue a página e tente de novo. Nada foi salvo.</p>'; }
+        else {
+            $catIn232 = (string)($_POST['cat_intro_cat232'] ?? '');
+            $txtIn232 = trim((string)($_POST['cat_intro_text232'] ?? ''));
+            if (!in_array($catIn232, categories(), true) || $catIn232 === 'Adulto 18+') { $catIntroMsg232 = '<p class="err">Categoria inválida. Nada foi salvo.</p>'; }
+            elseif (mb_strlen($txtIn232) > 600) { $catIntroMsg232 = '<p class="err">Texto muito longo (máximo 600 caracteres). Nada foi salvo.</p>'; }
+            else { setting_set('cat_intro_232_' . slugify($catIn232), $txtIn232); header('Location: ?p=admin&aba=categorias&catintro=ok'); exit; }
+        }
+    }
+    if (($_GET['catintro'] ?? '') === 'ok') $catIntroMsg232 = '<p class="ok">Texto de abertura salvo! Ele já está valendo na página da categoria.</p>';
     // Pedido nº 121: salvar o INTERVALO do dia gratis (mesmo link).
     $freeCooldownMsg = '';
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_free_cooldown'])) {
@@ -3611,6 +3630,16 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
         $catStats=[]; foreach(db()->query("SELECT category, COUNT(*) n, COALESCE(SUM(clicks),0) c, COALESCE(SUM(views),0) v FROM groups_whats WHERE status='approved' AND (link_status IS NULL OR link_status != 'broken') AND " . visible_sql() . " GROUP BY category")->fetchAll(PDO::FETCH_ASSOC) as $cs) $catStats[$cs['category']]=$cs;
         foreach(categories() as $cc){ $cs=$catStats[$cc]??['n'=>0,'c'=>0,'v'=>0]; $h .= '<tr><td><strong>' . e($cc) . '</strong></td><td>' . (int)$cs['n'] . '</td><td>' . (int)$cs['c'] . '</td><td>' . (int)$cs['v'] . '</td></tr>'; }
         $h .= '</table></div>';
+        // Pedido nº 232 (item 2): editar o textinho de abertura (SEO) de cada categoria — bloco NOVO nesta aba, a tabela acima não muda.
+        $opts232 = ''; foreach (categories() as $cc232) { if ($cc232 === 'Adulto 18+') continue; $opts232 .= '<option value="' . e($cc232) . '">' . e($cc232) . '</option>'; }
+        $custom232 = ''; foreach (categories() as $cc232) { if ($cc232 === 'Adulto 18+') continue; $cv232 = trim((string)(setting_get('cat_intro_232_' . slugify($cc232)) ?? '')); if ($cv232 !== '') $custom232 .= '<p class="meta"><strong>' . e($cc232) . ':</strong> ' . e($cv232) . '</p>'; }
+        $h .= '<h2>Textos de abertura das categorias (SEO)</h2><p class="meta">Textinho que abre a página de cada categoria, mirando a busca \'grupos de whatsapp de &lt;tema&gt;\'. Sem texto salvo, o site usa um texto padrão gerado da categoria. Pra voltar ao padrão, salve o texto vazio. Máximo de 600 caracteres.</p>' . $catIntroMsg232
+            . '<form method="post" action="?p=admin&aba=categorias">' . $csrfField
+            . '<label>Categoria<select name="cat_intro_cat232" required>' . $opts232 . '</select></label>'
+            . '<label>Texto de abertura<textarea name="cat_intro_text232" rows="3" maxlength="600" placeholder="Ex.: Procurando grupos de WhatsApp de ..."></textarea></label>'
+            . '<p><button class="btn" type="submit" name="save_cat_intro232" value="1">Salvar texto de abertura</button></p></form>'
+            . ($custom232 !== '' ? '<h3>Textos personalizados salvos</h3>' . $custom232 : '<p class="meta">Nenhum texto personalizado ainda — todas as categorias estão com o texto padrão.</p>');
+
     } elseif ($abaAdmin === 'antifraude') {
         // Pedido nº 113: TODOS os botoes com NOME CLARO da acao e texto
         // sempre visivel (classe adm-act, cor forcada no CSS inline do

@@ -1093,7 +1093,7 @@ function image_load_any(string $path, int $type) {
     if ($type === IMAGETYPE_WEBP) return function_exists('imagecreatefromwebp') ? @imagecreatefromwebp($path) : null;
     return null;
 }
-function process_image_upload(array $file, string $kind): array {
+function process_image_upload(array $file, string $kind, string $seoName232 = ''): array {
     $max = 25 * 1024 * 1024; // pedido nº 170: teto unico alto; a otimizacao deixa o arquivo leve
     $err = (int)($file['error'] ?? UPLOAD_ERR_NO_FILE);
     if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE) return ['ok' => false, 'error' => 'A imagem passou do limite maximo do servidor (32 MB). Envie uma um pouco menor.'];
@@ -1113,7 +1113,8 @@ function process_image_upload(array $file, string $kind): array {
     $dir = __DIR__ . '/uploads';
     if (!is_dir($dir)) mkdir($dir, 0775, true);
     $ext = function_exists('imagewebp') ? 'webp' : 'jpg'; // nº 170: WebP quando possivel
-    $name = $kind . '-' . bin2hex(random_bytes(8)) . '.' . $ext;
+    // Pedido nº 232 (item 3): foto de grupo NOVA ganha nome de arquivo descritivo ('grupo-de-whatsapp-<nome>-xxxx'), invisível pro visitante; sem nome informado, segue o padrão antigo.
+    $name = ($seoName232 !== '' ? 'grupo-de-whatsapp-' . slugify($seoName232) : $kind) . '-' . bin2hex(random_bytes(4)) . '.' . $ext;
     $dest = $dir . '/' . $name;
     $saved = image_reencode($src, imagesx($src), imagesy($src), $kind, $dest);
     imagedestroy($src);
@@ -1487,6 +1488,44 @@ function faq_home(): array {
   ['Como sei se o link do grupo está funcionando?','Cada grupo mostra o selo Link funcionando com a data da última verificação. O site revalida os links periodicamente e a comunidade pode avisar na página do grupo quando um link falha.'],
   ['Quais grupos não são aceitos?','Grupos de casa de aposta são bloqueados, assim como golpe e spam. Conteúdo adulto só é aceito na área separada Adulto 18+, com confirmação de maioridade.'],
  ];
+}
+
+// ---------- Pedido nº 232: Pacote SEO seguro (SÓ ACRÉSCIMOS) ----------
+// Estudo do gruposwhats.app aplicado SEM mexer no design nem na estrutura:
+// (1) bloco NOVO de perguntas "Como fazer no WhatsApp" no FIM da inicial,
+//     nas mesmas caixinhas expansíveis do FAQ que o site já tem (.faq-box);
+// (2) textinho de abertura NOVO em cada categoria, editável no admin
+//     (Admin > Categorias), sem mover nenhum cartão;
+// (3) fotos dos grupos com alt e nome de arquivo descritivos
+//     ('grupo de whatsapp <nome>'), invisível pro visitante;
+// (4) sitemap dinâmico regenerado a cada publicação (ver sitemap.php).
+function faq_como232(): array {
+ return [
+  ['Como criar um grupo de WhatsApp?','No WhatsApp, toque em Nova conversa e depois em Novo grupo, escolha pelo menos um contato, defina o nome, a foto e a descrição do grupo e confirme. Depois, em Dados do grupo > Convidar via link, gere o link de convite: é esse link oficial (chat.whatsapp.com) que você divulga pra ganhar membros.'],
+  ['Como entrar em um grupo de WhatsApp pelo link de convite?','Abra o link de convite e, na tela do WhatsApp, toque em Entrar no grupo. Aqui no AcheLinks é ainda mais fácil: encontre o grupo pela busca ou pela categoria, toque em Entrar e confirme no WhatsApp. Não precisa de cadastro pra entrar.'],
+  ['Como sair de um grupo de WhatsApp?','Abra a conversa do grupo no WhatsApp, toque no nome do grupo no topo da tela, role até o fim e toque em Sair do grupo. Você pode sair a qualquer momento; os outros membros veem apenas um aviso na conversa de que você saiu.'],
+  ['Como excluir um grupo de WhatsApp?','Um grupo só some de vez quando todos saem dele. Se você é membro: saia do grupo e, na lista de conversas, toque em Apagar grupo. Se você é admin e quer encerrar o grupo: remova todos os participantes em Dados do grupo, saia do grupo e depois toque em Apagar grupo.'],
+  ['Como adicionar alguém a um grupo de WhatsApp?','Sendo admin, abra Dados do grupo e toque em Adicionar participantes, escolhendo os contatos; ou use Convidar via link e compartilhe o link de convite com quem você quer adicionar. Quem recebe o link entra tocando nele, sem precisar do seu número salvo.'],
+  ['Como divulgar meu grupo de WhatsApp?','Cadastre o seu grupo grátis aqui no AcheLinks Grupos WhatsApp: crie a conta, cole o link oficial de convite e escolha a categoria. Aprovado, ele aparece na busca, nas categorias e nas listas pra quem procura exatamente esse tema — e, se quiser aparecer primeiro, dá pra destacar com Pix aqui no site, com ativação automática.'],
+ ];
+}
+function category_intro232(string $c): string {
+    $custom = '';
+    try { $custom = trim((string)(setting_get('cat_intro_232_' . slugify($c)) ?? '')); } catch (Throwable $e) { $custom = ''; }
+    if ($custom !== '') return $custom;
+    $cs = category_seo($c);
+    return 'Procurando grupos de WhatsApp de ' . $c . '? Aqui você encontra ' . $cs['intro'] . '. Escolha um grupo na lista abaixo e toque em Entrar pra participar pelo link oficial de convite do WhatsApp — é grátis, sem cadastro pra entrar.';
+}
+function category_intro_html232(string $c): string {
+    if ($c === '' || $c === 'Adulto 18+') return '';
+    return '<section class="box seo-text cat-intro232"><p>' . e(category_intro232($c)) . '</p></section>';
+}
+function group_photo_alt232(array $g): string {
+    return 'grupo de whatsapp ' . trim((string)($g['name'] ?? ''));
+}
+function group_photo_file232(array $g): string {
+    $s = slugify((string)($g['name'] ?? ''));
+    return 'grupo-de-whatsapp-' . ($s !== '' ? $s : 'grupo') . '.webp';
 }
 
 // ---------- Pedido nº 25: planos CONFIGURAVEIS no admin do dono ----------
@@ -5114,7 +5153,7 @@ function fb_promo_mark_posted_172(int $queueId, string $postUrl = ''): bool {
     // Pedido nº 132 (item 3): no cartao pago NAO existe mais nome VIP —
     // o unico selo do pago e o Premium amarelo (premium_badge(), na caixa
     // de informacoes logo abaixo). A fitinha "VIP" sobre a foto saiu.
-    $img = '<span class="card-round"><img class="card-round-img" width="96" height="96" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '">'
+    $img = '<span class="card-round"><img class="card-round-img" width="96" height="96" loading="lazy" decoding="async" src="' . e($photo) . '" alt="' . e(group_photo_alt232($g)) . '">'
         . ($isNew ? '<span class="new-ribbon new-ribbon-round">NOVO</span>' : '') . '</span>';
     // Pedido nº 137 (2026-12-23, CORRECAO do nº 136): o contador do CARTAO mostra SO o olhinho com o total de IMPRESSOES reais do grupo (impressions, cada exibicao do cartao nas listas, contadas por record_impressions — que ja inclui a exibicao atual). VISUALIZACOES e CLIQUES NAO aparecem no cartao: ficam DENTRO da pagina do grupo (os dois contadores la) e seguem no Meu Painel e nas Analises/admin, sem mudanca.
     // Pedido nº 168: cartao publico sem rotulo — so o olhinho + o numero.
@@ -5189,7 +5228,7 @@ function premium_card(array $g): string {
         return '<article class="pcard card-clickable">'
             . '<a class="card-link" href="' . e(group_url($g)) . '" aria-label="Ver grupo ' . e($g['name']) . '"></a>'
             . '<span class="pcard-badge-top">' . premium_badge() . '</span>'
-            . '<div class="pcard-top"><span class="pcard-photo"><img width="96" height="96" loading="lazy" decoding="async" src="' . e($photo) . '" alt="Foto do grupo de WhatsApp ' . e($g['name']) . '"></span>'
+            . '<div class="pcard-top"><span class="pcard-photo"><img width="96" height="96" loading="lazy" decoding="async" src="' . e($photo) . '" alt="' . e(group_photo_alt232($g)) . '"></span>'
         . '<div class="pcard-head">'
         . '<h3 class="pcard-name">' . e($g['name']) . '</h3>'
         . '<p class="pcard-summary">' . e($desc162) . '</p></div></div>'
