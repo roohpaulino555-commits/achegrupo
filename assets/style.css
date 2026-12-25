@@ -711,3 +711,18 @@ img[width][height]{height:auto}
 .rk186-pod-1 img{width:82px!important;height:82px!important}
 .rk186-row img{width:54px!important;height:54px!important;flex:none!important}
 @media(max-width:380px){.rk186-pod img{width:54px!important;height:54px!important}.rk186-pod-1 img{width:68px!important;height:68px!important}}
+
+/* Pedido nº 231: RODAPE NOVO completo — fundo escuro, frase de
+   apresentacao no topo, colunas de links com titulo em verde e linha
+   final de direitos. Largura total, mobile-first, acima do menu
+   inferior fixo (body ja tem padding-bottom pra ele). */
+.footer231{max-width:none!important;width:100%;margin:36px 0 0!important;padding:0!important;background:#0c1a13;color:#cfe0d6;border-top:none;font-size:.95rem;line-height:1.55}
+.footer231-inner{max-width:980px;margin:0 auto;padding:28px 16px 26px}
+.footer231-intro{margin:0 0 22px;color:#cfe0d6;max-width:720px}
+.footer231-intro strong{color:#fff}
+.footer231-cols{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 24px}
+.footer231-col h3{color:#25D366;font-size:.92rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em;margin:0 0 10px}
+.footer231-col a{display:block;color:#e6f0ea;text-decoration:none;padding:5px 0;font-weight:600}
+.footer231-col a:active{color:#25D366}
+.footer231-legal{margin:24px 0 0;padding-top:16px;border-top:1px solid #22362b;color:#8fa79a;font-size:.85rem;text-align:center}
+@media(max-width:560px){.footer231-cols{grid-template-columns:1fr 1fr}.footer231-inner{padding:24px 16px 22px}}
