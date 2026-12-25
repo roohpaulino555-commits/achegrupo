@@ -686,7 +686,11 @@ if ($p === 'home') {
 // pra foto-reserva com a inicial do grupo (onerror) e nome quebra por
 // palavra (break-word), nunca letra por letra.
 if ($p === 'ranking') {
-    $rank186 = fetch_groups('is_adult = 0', [], 'clicks DESC, views DESC, created_at DESC', 50);
+    // Pedido nº 248: Ranking le o contador REAL (groups_whats.clicks) na
+    // abertura, da mesma fonte do Meu Painel/Analises/admin, sem cache
+    // (cabecalho no-store em security_headers) e SEM contar impressao —
+    // abrir o Ranking nao pode mexer em nenhum contador.
+    $rank186 = fetch_groups('is_adult = 0', [], 'clicks DESC, views DESC, created_at DESC', 50, false);
     $rank186 = array_values(array_filter($rank186, fn($g) => !is_test_group169($g)));
     $rkPhoto186 = function (array $g): string {
         return public_photo($g) ?: 'data:image/svg+xml;utf8,' . rawurlencode('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="#25D366"/><text x="48" y="60" font-size="36" text-anchor="middle" fill="#fff" font-family="sans-serif">' . mb_strtoupper(mb_substr($g['name'], 0, 1)) . '</text></svg>');
@@ -1124,7 +1128,15 @@ if ($p === 'entrar') {
         // pro grupo, contando o clique do grupo.
         if (shopee_strategy_active() && !shopee_cookie_valid()) {
             shopee_set_cookie();
+            // Pedido nº 248: clique no Entrar e CLIQUE DO GRUPO tambem no
+            // 1º clique — antes ele so ia pro app da Shopee e NAO somava
+            // em groups_whats.clicks, entao Ranking/Meu Painel/Analises
+            // ficavam atras do clique real. Agora soma na MESMA fonte
+            // (clicks + serie diaria + total), igual ao clique direto.
+            db()->prepare("UPDATE groups_whats SET clicks = clicks + 1 WHERE id=?")->execute([(int)$row['id']]);
+            record_daily_stat((int)$row['id'], 'clicks');
             record_click_event($row, 'primeiro_shopee');
+            bump('click');
             header('Location: ' . shopee_app_link()); exit;
         }
         db()->prepare("UPDATE groups_whats SET clicks = clicks + 1 WHERE id=?")->execute([(int)$_GET['id']]);

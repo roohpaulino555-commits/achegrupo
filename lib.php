@@ -41,7 +41,10 @@ function security_headers(): void {
     // vir de cache do navegador/CDN — era isso que deixava as Analises
     // "paradas", mostrando uma leitura antiga. Sem cache, cada abertura e
     // cada atualizacao automatica leem os contadores atuais do banco.
-    if ($isAdminArea || (($_GET['p'] ?? '') === 'painel')) {
+    // Pedido nº 248: RANKING tambem entra nas areas SEM CACHE — os cliques
+    // dele tem que ser SEMPRE os reais do banco na abertura da pagina,
+    // nunca uma copia congelada do navegador/CDN.
+    if ($isAdminArea || in_array(($_GET['p'] ?? ''), ['painel', 'ranking'], true)) {
         header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
         header('Pragma: no-cache');
         header('Expires: 0');
@@ -4744,10 +4747,10 @@ function record_daily_stat(int $groupId, string $kind): void {
 // e hora. Origens validas: inicial, categoria, busca, grupo (pagina do
 // grupo), relacionados, direto (link sem origem identificada).
 function click_origin_label(string $o): string {
-    return ['inicial'=>'Página inicial','categoria'=>'Categoria','busca'=>'Busca','grupo'=>'Página do grupo','relacionados'=>'Grupos relacionados','direto'=>'Direto / sem origem','passagem_shopee'=>'Shopee (nº 74, antigo)','passagem_grupo'=>'Grupo (nº 74, antigo)','primeiro_shopee'=>'Shopee — 1º clique (abre o app)','shopee_grupo'=>'Grupo — 2º clique (pós-Shopee)'] [$o] ?? 'Direto / sem origem';
+    return ['inicial'=>'Página inicial','categoria'=>'Categoria','busca'=>'Busca','grupo'=>'Página do grupo','relacionados'=>'Grupos relacionados','ranking'=>'Ranking','direto'=>'Direto / sem origem','passagem_shopee'=>'Shopee (nº 74, antigo)','passagem_grupo'=>'Grupo (nº 74, antigo)','primeiro_shopee'=>'Shopee — 1º clique (abre o app)','shopee_grupo'=>'Grupo — 2º clique (pós-Shopee)'] [$o] ?? 'Direto / sem origem';
 }
 function record_click_event(array $g, string $origin): void {
-    if (!in_array($origin, ['inicial','categoria','busca','grupo','relacionados','direto','passagem_shopee','passagem_grupo','primeiro_shopee','shopee_grupo'], true)) $origin = 'direto';
+    if (!in_array($origin, ['inicial','categoria','busca','grupo','relacionados','ranking','direto','passagem_shopee','passagem_grupo','primeiro_shopee','shopee_grupo'], true)) $origin = 'direto';
     try {
         db()->prepare("INSERT INTO click_events (group_id, category, origin, day, hour) VALUES (?,?,?,?,?)")
             ->execute([(int)($g['id'] ?? 0), (string)($g['category'] ?? ''), $origin, date('Y-m-d'), (int)date('G')]);
@@ -4773,7 +4776,10 @@ function admin_analytics(): array {
     $out['daily30']=$daily;
     // (2)+(3) Rankings por cliques e por visualizacoes, com conversao por grupo
     $mk = function($rows){ foreach($rows as &$r){ $r['id']=(int)$r['id']; $r['clicks']=(int)$r['clicks']; $r['views']=(int)$r['views']; $r['impressions']=(int)($r['impressions']??0); $r['conversion']=$r['views']>0?round(100*$r['clicks']/$r['views'],1):0; $r['detail_url']='?p=grupo&id='.(int)$r['id']; } unset($r); return $rows; };
-    $out['ranking_clicks']=$mk(db()->query("SELECT id,name,category,status,invite_url,COALESCE(clicks,0) clicks,COALESCE(views,0) views,COALESCE(impressions,0) impressions FROM groups_whats ORDER BY clicks DESC, views DESC, name ASC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC));
+    // Pedido nº 248: MESMA ordem da pagina de Ranking e do Meu Painel
+    // (clicks DESC, views DESC, created_at DESC) — antes o desempate aqui
+    // era por nome e a posicao podia divergir entre admin e Ranking.
+    $out['ranking_clicks']=$mk(db()->query("SELECT id,name,category,status,invite_url,COALESCE(clicks,0) clicks,COALESCE(views,0) views,COALESCE(impressions,0) impressions FROM groups_whats ORDER BY clicks DESC, views DESC, created_at DESC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC));
     $out['ranking_views']=$mk(db()->query("SELECT id,name,category,status,invite_url,COALESCE(clicks,0) clicks,COALESCE(views,0) views,COALESCE(impressions,0) impressions FROM groups_whats ORDER BY views DESC, clicks DESC, name ASC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC));
     // (4) Cliques por categoria (totais reais dos grupos)
     // Pedido nº 146: grupos por categoria = SO os que estao NO AR agora
