@@ -261,6 +261,253 @@ function autonomia_maybe_trigger(): void {
     } catch (Throwable $e) { /* autonomia nunca derruba uma pagina */ }
 }
 
+// ---------- Pedido nº 249: VIGIA DE NOVOS INSCRITOS (Central de Sites) ----------
+// Ordem do dono (2026-12-25 13:19): vigiar os paineis de TODOS os sites da
+// Central e, SEMPRE que uma pessoa nova se inscrever/virar cliente em
+// qualquer site, avisar o dono com um relatoriozinho: QUAL site, o NOME
+// da pessoa e os dados basicos do cadastro. Vale pra todo site atual e
+// pros que nascerem: site novo da Central ja nasce com ESTE MESMO modulo
+// (tabela signup_watch249 + varredura + fila externa + endpoint
+// signup-watch.php protegido pela cron_key) — e o molde da familia.
+// Como funciona NESTE site (AcheLinks Grupos WhatsApp):
+// 1) DETECCAO REAL: a fonte e a tabela users (o cadastro de verdade).
+//    Nada e inventado: so entra no vigia quem criou conta de verdade.
+// 2) UM AVISO POR PESSOA, SEM REPETIR: a tabela signup_watch249 e o
+//    livro-caixa do vigia (user_id UNIQUE). Quem ja esta no livro nunca
+//    gera aviso de novo, mesmo se a varredura rodar mil vezes.
+// 3) LINHA DE BASE: na primeira execucao, o vigia marca o maior id de
+//    usuario existente como baseline (setting signup_watch249_baseline_
+//    uid) — cliente ANTIGO nao gera enxurrada de avisos; so conta quem
+//    se inscreve DEPOIS que o vigia ligou.
+// 4) AVISO IMEDIATO: o cadastro (criar-conta e entrar-conta>register)
+//    chama signup_watch249_on_register() — o aviso sai na hora, sem
+//    esperar o cron: (a) notificacao no sininho da conta do dono
+//    (tabela notifications, type='new_signup249'); (b) e-mail completo
+//    pro admin_email (notify_email, a mesma infraestrutura dos demais
+//    avisos do site); (c) a linha fica PENDENTE na fila externa
+//    (external_status='pending') ate a Central confirmar a entrega
+//    (conversa principal + WhatsApp do dono) pelo endpoint
+//    signup-watch.php?action=ack com a cron_key.
+// 5) AUTOCORRECAO (autonomia da Central): o cron roda
+//    signup_watch249_scan() a cada ciclo via autonomia_retry — quem o
+//    gatilho imediato nao pegou (falha, queda, cadastro por outro
+//    caminho) a varredura pega; canal que falhou (e-mail/sininho) e
+//    tentado de novo nas varreduras seguintes (attempts/last_error
+//    registrados); pendencia externa NUNCA some sozinha: so sai da fila
+//    com a confirmacao (ack) da Central. Nada fica sem aviso.
+// 6) FORA DO VIGIA: a conta do dono (is_admin / admin_email) e as
+//    contas-sistema (@achegrupo.store, ex.: garimpados) nao sao
+//    "inscrito novo" e nunca geram aviso.
+function signup_watch249_site_name(): string { return 'AcheLinks Grupos WhatsApp'; }
+function signup_watch249_ensure(int $excludeUid = 0): void {
+    static $done249 = false;
+    if ($done249) return;
+    $pdo = db();
+    $ai = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql'
+        ? 'INT PRIMARY KEY AUTO_INCREMENT' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+    $pdo->exec("CREATE TABLE IF NOT EXISTS signup_watch249 (
+        id $ai, user_id INTEGER NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '',
+        email TEXT NOT NULL DEFAULT '', user_created_at TEXT NOT NULL DEFAULT '',
+        groups_count INTEGER NOT NULL DEFAULT 0, report TEXT NOT NULL DEFAULT '',
+        admin_notified INTEGER NOT NULL DEFAULT 0, email_sent INTEGER NOT NULL DEFAULT 0,
+        external_status TEXT NOT NULL DEFAULT 'pending', external_acked_at TEXT DEFAULT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT NULL)");
+    if (setting_get('signup_watch249_baseline_uid') === null) {
+        $st = $pdo->prepare("SELECT COALESCE(MAX(id),0) FROM users WHERE id <> ?");
+        $st->execute([$excludeUid]);
+        setting_set('signup_watch249_baseline_uid', (string)(int)$st->fetchColumn());
+        setting_set('signup_watch249_started_at', date('Y-m-d H:i:s'));
+    }
+    $done249 = true;
+}
+function signup_watch249_baseline(): int {
+    signup_watch249_ensure();
+    return (int)(setting_get('signup_watch249_baseline_uid') ?? 0);
+}
+function signup_watch249_is_system(array $u): bool {
+    if (!empty($u['is_admin'])) return true;
+    $email = mb_strtolower(trim((string)($u['email'] ?? '')));
+    if ($email === '') return true;
+    if ($email === mb_strtolower(admin_email())) return true;
+    if (str_ends_with($email, '@achegrupo.store')) return true; // contas-sistema (garimpados etc.)
+    return false;
+}
+function signup_watch249_admin_uid(): int {
+    try {
+        $st = db()->query("SELECT id FROM users WHERE is_admin = 1 ORDER BY id ASC LIMIT 1");
+        $id = $st ? $st->fetchColumn() : false;
+        if ($id) return (int)$id;
+        $ae = admin_email();
+        if ($ae !== '') {
+            $st2 = db()->prepare("SELECT id FROM users WHERE email = ? LIMIT 1");
+            $st2->execute([$ae]);
+            $id2 = $st2->fetchColumn();
+            if ($id2) return (int)$id2;
+        }
+    } catch (Throwable $e) { /* sem conta admin ainda: o e-mail cobre o aviso */ }
+    return 0;
+}
+function signup_watch249_report(array $u, int $groupsCount, string $firstGroup = ''): array {
+    $rep = [
+        'site' => signup_watch249_site_name(),
+        'site_url' => (string)(cfg()['site_url'] ?? 'https://gruposwhatsapp.achelinks.com.br'),
+        'user_id' => (int)$u['id'],
+        'name' => (string)($u['name'] ?? ''),
+        'email' => (string)($u['email'] ?? ''),
+        'created_at' => (string)($u['created_at'] ?? ''),
+        'groups_count' => $groupsCount,
+        'first_group' => $firstGroup,
+    ];
+    $when = $rep['created_at'] !== '' ? date('d/m/Y H:i', strtotime($rep['created_at'])) : '';
+    $rep['text'] = "Novo inscrito na Central de Sites\n"
+        . "Site: {$rep['site']} ({$rep['site_url']})\n"
+        . "Nome: {$rep['name']}\n"
+        . "E-mail: {$rep['email']}\n"
+        . ($when !== '' ? "Cadastro: {$when}\n" : '')
+        . "Grupos cadastrados: {$groupsCount}"
+        . ($firstGroup !== '' ? " (primeiro: {$firstGroup})" : '')
+        . "\nConta nº: {$rep['user_id']}";
+    return $rep;
+}
+// Entrega os canais INTERNOS (sininho do dono + e-mail) de uma linha do
+// livro-caixa. Retorna [adminOk, emailOk, erro]. Idempotente por canal:
+// canal ja entregue nao e reenviado (flags na propria linha).
+function signup_watch249_deliver(int $watchId): array {
+    $st = db()->prepare("SELECT * FROM signup_watch249 WHERE id = ?");
+    $st->execute([$watchId]);
+    $row = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$row) return [false, false, 'linha inexistente'];
+    $adminOk = !empty($row['admin_notified']);
+    $emailOk = !empty($row['email_sent']);
+    $err = '';
+    $rep = json_decode((string)$row['report'], true) ?: [];
+    $text = (string)($rep['text'] ?? '');
+    if (!$adminOk) {
+        try {
+            $adminUid = signup_watch249_admin_uid();
+            if ($adminUid > 0 && $adminUid !== (int)$row['user_id']) {
+                db()->prepare("INSERT INTO notifications (user_id, group_id, type, source, title, body) VALUES (?, 0, 'new_signup249', 'vigia249', ?, ?)")
+                    ->execute([$adminUid, 'Novo inscrito: ' . (string)$row['name'], $text]);
+            }
+            $adminOk = true; // sem conta admin no banco, o e-mail abaixo e o canal do dono
+        } catch (Throwable $e) { $err = 'sininho: ' . $e->getMessage(); }
+    }
+    if (!$emailOk) {
+        try {
+            $ae = admin_email();
+            if ($ae !== '' && filter_var($ae, FILTER_VALIDATE_EMAIL)) {
+                $emailOk = notify_email($ae, 'Novo inscrito: ' . (string)$row['name'] . ' — ' . signup_watch249_site_name(), $text . "\n");
+                if (!$emailOk) $err = trim($err . ' e-mail nao enviado (ver data/mail.log)');
+            } else {
+                $emailOk = true; // sem admin_email configurado nao ha canal de e-mail a entregar
+            }
+        } catch (Throwable $e) { $err = trim($err . ' e-mail: ' . $e->getMessage()); }
+    }
+    db()->prepare("UPDATE signup_watch249 SET admin_notified = ?, email_sent = ?, attempts = attempts + 1, last_error = ?, updated_at = ? WHERE id = ?")
+        ->execute([$adminOk ? 1 : 0, $emailOk ? 1 : 0, mb_substr($err, 0, 300), date('Y-m-d H:i:s'), $watchId]);
+    return [$adminOk, $emailOk, $err];
+}
+// Varredura do vigia: cadastra no livro-caixa todo inscrito real posterior
+// a baseline que ainda nao esta la (UM aviso por pessoa) e reentrega os
+// canais internos que falharam. A pendencia EXTERNA (Central: conversa
+// principal + WhatsApp) so baixa com o ack do endpoint — nunca sozinha.
+function signup_watch249_scan(int $limit = 200): array {
+    signup_watch249_ensure();
+    $res = ['novos' => 0, 'entregues' => 0, 'pendentes_externos' => 0, 'falhas' => 0];
+    $baseline = signup_watch249_baseline();
+    $st = db()->prepare("SELECT * FROM users WHERE id > ? ORDER BY id ASC LIMIT " . (int)$limit);
+    $st->execute([$baseline]);
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $u) {
+        if (signup_watch249_is_system($u)) continue;
+        $chk = db()->prepare("SELECT id FROM signup_watch249 WHERE user_id = ? LIMIT 1");
+        $chk->execute([(int)$u['id']]);
+        if ($chk->fetch()) continue; // ja avisado: nunca repete
+        $gq = db()->prepare("SELECT COUNT(*) FROM groups_whats WHERE user_id = ?");
+        $gq->execute([(int)$u['id']]);
+        $groupsCount = (int)$gq->fetchColumn();
+        $firstGroup = '';
+        if ($groupsCount > 0) {
+            $gf = db()->prepare("SELECT name FROM groups_whats WHERE user_id = ? ORDER BY id ASC LIMIT 1");
+            $gf->execute([(int)$u['id']]);
+            $firstGroup = (string)($gf->fetchColumn() ?: '');
+        }
+        $rep = signup_watch249_report($u, $groupsCount, $firstGroup);
+        try {
+            db()->prepare("INSERT INTO signup_watch249 (user_id, name, email, user_created_at, groups_count, report) VALUES (?,?,?,?,?,?)")
+                ->execute([(int)$u['id'], $rep['name'], $rep['email'], $rep['created_at'], $groupsCount, json_encode($rep, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '']);
+        } catch (Throwable $e) { continue; } // UNIQUE estourou = outra varredura pegou primeiro
+        $wid = (int)db()->lastInsertId();
+        $res['novos']++;
+        [$aOk, $eOk] = signup_watch249_deliver($wid);
+        if ($aOk && $eOk) $res['entregues']++; else $res['falhas']++;
+    }
+    // Autocorrecao: canal interno que falhou em rodada anterior tenta de novo.
+    try {
+        $retry = db()->query("SELECT id FROM signup_watch249 WHERE (admin_notified = 0 OR email_sent = 0) AND attempts < 20 ORDER BY id ASC LIMIT 50")->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($retry as $wid) { signup_watch249_deliver((int)$wid); }
+    } catch (Throwable $e) { autonomia_log('vigia249_retry_falhou', $e->getMessage()); }
+    try {
+        $res['pendentes_externos'] = (int)db()->query("SELECT COUNT(*) FROM signup_watch249 WHERE external_status = 'pending'")->fetchColumn();
+    } catch (Throwable $e) { /* contagem e so informativa */ }
+    if ($res['novos'] > 0 || $res['falhas'] > 0) {
+        autonomia_log('vigia249_ciclo', json_encode($res) ?: '');
+    }
+    return $res;
+}
+// Gatilho imediato do cadastro: chamado pelas telas de criar conta logo
+// apos o INSERT em users. NUNCA derruba o cadastro (tudo em try/catch) —
+// e se ele falhar, a varredura do cron pega o inscrito do mesmo jeito.
+function signup_watch249_on_register(int $userId): void {
+    try {
+        signup_watch249_ensure($userId); // baseline nunca engole o inscrito que chamou
+        signup_watch249_scan(50);
+    } catch (Throwable $e) {
+        try { autonomia_log('vigia249_gatilho_falhou', 'user ' . $userId . ': ' . $e->getMessage()); } catch (Throwable $e2) {}
+    }
+}
+// Fila externa: o que a Central ainda precisa entregar (conversa principal
+// + WhatsApp do dono). Consumida por signup-watch.php (cron_key).
+function signup_watch249_pending(int $limit = 100): array {
+    signup_watch249_ensure();
+    $st = db()->prepare("SELECT * FROM signup_watch249 WHERE external_status = 'pending' ORDER BY id ASC LIMIT " . (int)$limit);
+    $st->execute();
+    $out = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $rep = json_decode((string)$r['report'], true) ?: [];
+        $out[] = [
+            'watch_id' => (int)$r['id'],
+            'user_id' => (int)$r['user_id'],
+            'site' => (string)($rep['site'] ?? signup_watch249_site_name()),
+            'site_url' => (string)($rep['site_url'] ?? ''),
+            'name' => (string)$r['name'],
+            'email' => (string)$r['email'],
+            'created_at' => (string)$r['user_created_at'],
+            'groups_count' => (int)$r['groups_count'],
+            'report' => (string)($rep['text'] ?? ''),
+        ];
+    }
+    return $out;
+}
+// Confirmacao da Central: so com o ack a pendencia externa baixa — e a
+// garantia de que nenhum inscrito fica sem o aviso externo.
+function signup_watch249_ack(array $watchIds): int {
+    signup_watch249_ensure();
+    $n = 0;
+    $st = db()->prepare("UPDATE signup_watch249 SET external_status = 'acked', external_acked_at = ?, updated_at = ? WHERE id = ? AND external_status = 'pending'");
+    foreach ($watchIds as $wid) {
+        $st->execute([date('Y-m-d H:i:s'), date('Y-m-d H:i:s'), (int)$wid]);
+        $n += $st->rowCount();
+    }
+    return $n;
+}
+function signup_watch249_recent(int $limit = 100): array {
+    signup_watch249_ensure();
+    $st = db()->prepare("SELECT * FROM signup_watch249 ORDER BY id DESC LIMIT " . (int)$limit);
+    $st->execute();
+    return $st->fetchAll(PDO::FETCH_ASSOC);
+}
+
 // ---------- Pedido nº 222: SEGURANCA DOS ASSINANTES ----------
 // Regra do dono (2026-12-24): NENHUMA alteracao no site pode cancelar
 // assinatura nem tirar beneficio ja pago. Na pratica:

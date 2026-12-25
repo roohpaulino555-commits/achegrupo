@@ -1292,6 +1292,7 @@ if ($p === 'entrar-conta') {
                 db()->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,?)")
                     ->execute([trim($_POST['name']), trim($_POST['email']), $hash, $isAdmin]);
                 $newUid125b = (int)db()->lastInsertId();
+                signup_watch249_on_register($newUid125b); // pedido nº 249: vigia avisa o dono do novo inscrito na hora (nunca derruba o cadastro)
                 $refCode125b = trim((string)($_SESSION['aff_ref'] ?? ($_COOKIE['achegrupo_ref'] ?? '')));
                 $refUser125b = $refCode125b !== '' ? affiliate_user_by_code($refCode125b) : null;
                 if ($refUser125b) affiliate_register_referral((int)$refUser125b['id'], $newUid125b, $refCode125b);
@@ -1453,7 +1454,7 @@ if ($p === 'definir-senha-codigo') {
 }
 if ($p === 'sair') { user_remember_revoke_current(); admin_remember_revoke_current(); session_destroy(); header('Location: ?p=home'); exit; } // nº 118: Sair revoga o 'manter conectado' do cliente deste aparelho na hora
 
-if($p==='criar-conta'){$err='';$refCode125=trim((string)($_SESSION['aff_ref']??($_COOKIE['achegrupo_ref']??($_GET['ref']??''))));$refUser125=$refCode125!==''?affiliate_user_by_code($refCode125):null;if($_SERVER['REQUEST_METHOD']==='POST'){$hash=password_hash($_POST['password']??'',PASSWORD_DEFAULT);$isAdmin=mb_strtolower(trim($_POST['email']??''))===mb_strtolower(admin_email())?1:0;try{db()->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,?)")->execute([trim($_POST['name']??''),trim($_POST['email']??''),$hash,$isAdmin]);$newUid125=(int)db()->lastInsertId();if($refUser125) affiliate_register_referral((int)$refUser125['id'],$newUid125,$refCode125);session_regenerate_id(true);$_SESSION['uid']=$newUid125;user_remember_issue();$pendingSave209=apply_pending_save_209();if($pendingSave209>0){$_SESSION['link_flash']='Grupo salvo! Ele está na aba Salvos do seu painel.';header('Location: ?p=grupo&id='.$pendingSave209);exit;}header('Location: ?p=painel');exit;}catch(Throwable $e){$err='Este e-mail já tem conta. Faça login.';}}layout('Criar conta — AcheLinks Grupos WhatsApp','<section class="box auth-box"><img class="auth-logo" src="' . e(site_base()) . '/assets/logo-achegrupo-empilhada.webp?v=50" alt="AcheLinks Grupos WhatsApp" width="900" height="587"><h1>Criar conta grátis</h1>'.($refUser125?'<p class="ok"><strong>Você entrou pelo convite de um afiliado!</strong> Ao publicar seu primeiro grupo, você ganha <strong>'.affiliate_reward_hours245().' impulso(s) de 1 hora</strong> de destaque no seu saldo — sem pagar nada.</p>':'').($err?'<p class="err">'.e($err).'</p>':'').'<form method="post"><label>Seu nome<input name="name" required placeholder="Seu nome" autocomplete="name"></label><label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha<input name="password" type="password" required placeholder="Senha" autocomplete="new-password"></label><button class="btn big">Criar conta</button></form><p class="meta auth-alt">Já tem conta? <a href="?p=entrar-conta">Entrar</a></p></section>');exit;}// ---------- Cadastro de grupo em 2 etapas + banner obrigatorio + antifraude ----------
+if($p==='criar-conta'){$err='';$refCode125=trim((string)($_SESSION['aff_ref']??($_COOKIE['achegrupo_ref']??($_GET['ref']??''))));$refUser125=$refCode125!==''?affiliate_user_by_code($refCode125):null;if($_SERVER['REQUEST_METHOD']==='POST'){$hash=password_hash($_POST['password']??'',PASSWORD_DEFAULT);$isAdmin=mb_strtolower(trim($_POST['email']??''))===mb_strtolower(admin_email())?1:0;try{db()->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,?)")->execute([trim($_POST['name']??''),trim($_POST['email']??''),$hash,$isAdmin]);$newUid125=(int)db()->lastInsertId();signup_watch249_on_register($newUid125); /* pedido nº 249: vigia de novos inscritos */ if($refUser125) affiliate_register_referral((int)$refUser125['id'],$newUid125,$refCode125);session_regenerate_id(true);$_SESSION['uid']=$newUid125;user_remember_issue();$pendingSave209=apply_pending_save_209();if($pendingSave209>0){$_SESSION['link_flash']='Grupo salvo! Ele está na aba Salvos do seu painel.';header('Location: ?p=grupo&id='.$pendingSave209);exit;}header('Location: ?p=painel');exit;}catch(Throwable $e){$err='Este e-mail já tem conta. Faça login.';}}layout('Criar conta — AcheLinks Grupos WhatsApp','<section class="box auth-box"><img class="auth-logo" src="' . e(site_base()) . '/assets/logo-achegrupo-empilhada.webp?v=50" alt="AcheLinks Grupos WhatsApp" width="900" height="587"><h1>Criar conta grátis</h1>'.($refUser125?'<p class="ok"><strong>Você entrou pelo convite de um afiliado!</strong> Ao publicar seu primeiro grupo, você ganha <strong>'.affiliate_reward_hours245().' impulso(s) de 1 hora</strong> de destaque no seu saldo — sem pagar nada.</p>':'').($err?'<p class="err">'.e($err).'</p>':'').'<form method="post"><label>Seu nome<input name="name" required placeholder="Seu nome" autocomplete="name"></label><label>E-mail<input name="email" type="email" required placeholder="E-mail" autocomplete="email"></label><label>Senha<input name="password" type="password" required placeholder="Senha" autocomplete="new-password"></label><button class="btn big">Criar conta</button></form><p class="meta auth-alt">Já tem conta? <a href="?p=entrar-conta">Entrar</a></p></section>');exit;}// ---------- Cadastro de grupo em 2 etapas + banner obrigatorio + antifraude ----------
 if ($p === 'cadastrar-grupo') {
     $u = current_user();
     if (!$u) { header('Location: ?p=entrar-conta'); exit; }
@@ -3174,7 +3175,7 @@ if ($p === 'admin') {
     // ===== Pedido nº 45: AREA ADMINISTRATIVA COMPLETA, em ABAS =====
     // Pedido nº 76: reorganizada nas 4 areas SaaS (mapa do nº 75, §7).
 $abaAdmin = (string)($_GET['aba'] ?? 'visao');
-    $validAbas76 = ['visao','analises','clientes','grupos','categorias','denuncias','antifraude','planos','banners','pagamentos','email','shopee','gerais','integracoes','administradores','seguranca','afiliados'];
+    $validAbas76 = ['visao','analises','clientes','inscritos','grupos','categorias','denuncias','antifraude','planos','banners','pagamentos','email','shopee','gerais','integracoes','administradores','seguranca','afiliados'];
     if (!in_array($abaAdmin, $validAbas76, true)) $abaAdmin = 'visao';
     $nowStr = date('Y-m-d H:i:s');
     // Pedido nº 76 (G7): COUNT real (sem LIMIT) e consultas SO da area aberta.
@@ -3252,7 +3253,7 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
     // Sidebar SaaS (nº 76): 4 areas do mapa §7. Rotas antigas seguem em aba=.
     $areas76 = [
         ['Visão Geral', [['visao','Visão Geral'],['analises','Análises']]],
-        ['Operação', [['grupos','Grupos'],['clientes','Clientes'],['categorias','Categorias'],['denuncias','Denúncias' . ($reportsOpenCount ? ' (' . $reportsOpenCount . ')' : '')],['antifraude','Antifraude' . (($blockedCount+$pendingCount) ? ' (' . ($blockedCount+$pendingCount) . ')' : '')]]],
+        ['Operação', [['grupos','Grupos'],['clientes','Clientes'],['inscritos','Novos inscritos'],['categorias','Categorias'],['denuncias','Denúncias' . ($reportsOpenCount ? ' (' . $reportsOpenCount . ')' : '')],['antifraude','Antifraude' . (($blockedCount+$pendingCount) ? ' (' . ($blockedCount+$pendingCount) . ')' : '')]]],
         ['Comercial', [['planos','Planos'],['banners','Banners'],['pagamentos','Pagamentos'],['shopee','Shopee'],['afiliados','Afiliados']]],
         ['Configurações', [['email','E-mail'],['gerais','Gerais'],['integracoes','Integrações'],['administradores','Administradores'],['seguranca','Segurança']]],
     ];
@@ -3543,6 +3544,35 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
         $h .= '<script>(function(){function open(id){var m=document.getElementById(id);if(m){m.classList.add("open");document.body.style.overflow="hidden";}}function close(m){if(m){m.classList.remove("open");document.body.style.overflow="";}}document.querySelectorAll("[data-cli225-open]").forEach(function(b){b.addEventListener("click",function(){open(b.getAttribute("data-cli225-open"));});});document.querySelectorAll(".cli225-overlay").forEach(function(m){m.addEventListener("click",function(ev){if(ev.target===m)close(m);});m.querySelectorAll("[data-cli225-close]").forEach(function(b){b.addEventListener("click",function(){close(m);});});});document.addEventListener("keydown",function(ev){if(ev.key==="Escape"){document.querySelectorAll(".cli225-overlay.open").forEach(close);}});})();</script>';
         if($pgC>1) $h .= '<a class="btn-ghost" href="?p=admin&aba=clientes&pg=' . ($pgC-1) . '&q=' . urlencode($qC) . '">← Anterior</a> ';
         if($pgC*$perC<$cntC) $h .= '<a class="btn-ghost" href="?p=admin&aba=clientes&pg=' . ($pgC+1) . '&q=' . urlencode($qC) . '">Próxima →</a>';
+    } elseif ($abaAdmin === 'inscritos') {
+        // Pedido nº 249: VIGIA DE NOVOS INSCRITOS — o dono acompanha aqui
+        // cada pessoa nova que se inscreveu neste site desde que o vigia
+        // ligou, com o estado de cada aviso: sininho da conta dele,
+        // e-mail e a entrega externa da Central (conversa principal +
+        // WhatsApp), que so confirma quando a Central acusa o recebimento
+        // (ack). Abrir esta aba roda a varredura na hora (autocorrecao).
+        try { signup_watch249_scan(200); } catch (Throwable $e249) {}
+        $rows249 = [];
+        try { $rows249 = signup_watch249_recent(100); } catch (Throwable $e249) { $rows249 = []; }
+        $pend249 = 0; foreach ($rows249 as $r249) { if (($r249['external_status'] ?? '') === 'pending') $pend249++; }
+        $base249 = '';
+        try { $base249 = (string)(setting_get('signup_watch249_started_at') ?? ''); } catch (Throwable $e249) {}
+        $h .= '<h2>' . $ico79('bell') . 'Novos inscritos — vigia da Central</h2>'
+            . '<p class="meta">Vigia ligado' . ($base249 !== '' ? ' desde ' . e(date('d/m/Y H:i', strtotime($base249))) : '') . ' · ' . count($rows249) . ' inscrito(s) novo(s) detectado(s) neste site · ' . $pend249 . ' aguardando a confirmação da entrega externa (Central). Cada pessoa gera UM aviso só: sininho na sua conta + e-mail na hora do cadastro, e a entrega na conversa principal e no WhatsApp fica pendente aqui até a Central confirmar — se algo falhar, o cron tenta de novo sozinho e ninguém fica sem aviso. Clientes antigos (de antes do vigia) não entram na lista. O mesmo vigia vale pros outros sites da Central; site novo já nasce com ele.</p>';
+        if (!$rows249) $h .= '<p class="meta">Nenhum inscrito novo desde que o vigia ligou. Quando alguém criar conta neste site, a pessoa aparece aqui na hora, com o aviso já disparado.</p>';
+        foreach ($rows249 as $r249) {
+            $canais249 = [];
+            $canais249[] = !empty($r249['admin_notified']) ? 'Sininho: avisado' : 'Sininho: pendente';
+            $canais249[] = !empty($r249['email_sent']) ? 'E-mail: enviado' : 'E-mail: pendente';
+            $canais249[] = (($r249['external_status'] ?? '') === 'acked')
+                ? 'Central (conversa + WhatsApp): confirmado' . (!empty($r249['external_acked_at']) ? ' em ' . e(date('d/m/Y H:i', strtotime((string)$r249['external_acked_at']))) : '')
+                : 'Central (conversa + WhatsApp): aguardando confirmação';
+            $h .= '<div class="client-card"><h3>' . e((string)$r249['name']) . '</h3>'
+                . '<p class="meta">' . e((string)$r249['email']) . ' · Cadastro: ' . e((string)($r249['user_created_at'] ?? '') !== '' ? date('d/m/Y H:i', strtotime((string)$r249['user_created_at'])) : '—') . ' · ' . (int)$r249['groups_count'] . ' grupo(s) · Conta nº ' . (int)$r249['user_id'] . '</p>'
+                . '<p class="meta">' . e(implode(' · ', $canais249)) . ((int)$r249['attempts'] > 1 ? ' · Tentativas de entrega: ' . (int)$r249['attempts'] : '') . '</p>'
+                . (!empty($r249['last_error']) ? '<p class="meta">Último erro registrado: ' . e((string)$r249['last_error']) . '</p>' : '')
+                . '</div>';
+        }
     } elseif ($abaAdmin === 'grupos') {
         // Nº 76 (G1/G2): busca/filtros/ordenacao/paginacao/detalhe + acoes.
         $qG=trim((string)($_GET['q'] ?? '')); $fStatus=(string)($_GET['status'] ?? ''); $fCat=(string)($_GET['cat'] ?? ''); $fLink=(string)($_GET['link'] ?? '');

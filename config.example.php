@@ -8,7 +8,7 @@ return [
     'db_pass' => '',
     'mp_access_token' => '',
     'admin_email' => '',
-    'cron_key' => '', // pedido nº 35: chave p/ rodar cron.php/seeds pela web (via CLI nao precisa)
+    'cron_key' => '', // pedido nº 35: chave p/ rodar cron.php/seeds pela web (via CLI nao precisa). Pedido nº 249: a MESMA chave protege signup-watch.php, a fila do vigia de novos inscritos que a Central consome (pending/ack).
     // Pedido nº 66: envio de e-mail (redefinicao de senha da conta e do admin).
     // Crie a caixa no-reply@achegrupo.store no hPanel (E-mails) — a Hostinger
     // publica MX/SPF/DKIM do dominio — ative o DKIM e preencha o SMTP abaixo
