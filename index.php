@@ -712,8 +712,8 @@ if ($p === 'ranking') {
         . '.rk186-medal-3{background:linear-gradient(180deg,#f3c79b,#d99a5b);border-color:#b5713a;color:#4d2c0d}'
         . '.rk186-pod img{width:64px;height:64px;aspect-ratio:1/1;border-radius:50%;object-fit:cover;object-position:center center;background:#f2f5f3;border:3px solid #e9fbf0}'
         . '.rk186-pod-1 img{width:82px;height:82px;border-color:#f7c948}'
-        . '.rk186-pod-name{font-weight:800;color:#12211a;line-height:1.25;font-size:.95rem;overflow-wrap:break-word;word-break:normal;min-width:0;max-width:100%;text-decoration:none}'
-        . '.rk186-pod-1 .rk186-pod-name{font-size:1.05rem}'
+        . '.rk186-pod-name{font-weight:800;color:#12211a;line-height:1.3;font-size:.82rem;overflow:hidden;overflow-wrap:break-word;word-break:normal;min-width:0;max-width:100%;width:100%;text-decoration:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-overflow:ellipsis;min-height:2.6em}'
+        . '.rk186-pod-1 .rk186-pod-name{font-size:.88rem}'
         . '.rk186-cat{color:#7a857d;font-size:.82rem;font-weight:600}'
         . '.rk186-clicks{display:inline-flex;align-items:center;gap:4px;color:#0a7a42;font-weight:800;font-size:.9rem}'
         . '.rk186-clicks .ic{width:1.05em;height:1.05em}'
@@ -727,7 +727,7 @@ if ($p === 'ranking') {
         . '.rk186-row-name{font-weight:800;color:#12211a;line-height:1.25;overflow-wrap:break-word;word-break:normal;text-decoration:none;display:block}'
         . '.rk186-row-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:3px}'
         . '.rk186-row .rk186-join{flex:none;margin-top:0}'
-        . '@media(max-width:380px){.rk186-podium{gap:7px}.rk186-pod img{width:54px;height:54px}.rk186-pod-1 img{width:68px;height:68px}.rk186-join{padding:9px 13px;font-size:.88rem}}'
+        . '@media(max-width:380px){.rk186-podium{gap:7px}.rk186-pod img{width:54px;height:54px}.rk186-pod-1 img{width:68px;height:68px}.rk186-join{padding:9px 13px;font-size:.88rem}.rk186-pod-name{font-size:.78rem}.rk186-pod-1 .rk186-pod-name{font-size:.82rem}}'
         . '</style>'
         . '<section class="rk186-wrap"><div class="rk186-head"><span class="rk186-trophy">' . icon_svg('trophy') . '</span>'
         . '<h1>Ranking dos grupos</h1><p>Os grupos com mais cliques no botão Entrar, em ordem — do mais clicado pro menos. Atualiza sozinho a cada clique novo.</p></div>';
@@ -744,9 +744,7 @@ if ($p === 'ranking') {
             $body186 .= '<div class="rk186-pod rk186-pod-' . $pos186 . '">'
                 . '<span class="rk186-medal rk186-medal-' . $pos186 . '">' . $pos186 . 'º</span>'
                 . '<a href="' . e(group_url($g)) . '">' . $rkImg186($g, 96) . '</a>'
-                . '<a class="rk186-pod-name" href="' . e(group_url($g)) . '">' . e($g['name']) . '</a>'
-                . (is_highlight($g) ? premium_badge() : '')
-                . '<span class="rk186-cat">' . e($g['category']) . '</span>'
+                . '<a class="rk186-pod-name" href="' . e(group_url($g)) . '" title="' . e($g['name']) . '">' . e($g['name']) . '</a>'
                 . $rkClicks186($g)
                 . $rkJoin186($g)
                 . '</div>';
