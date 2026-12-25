@@ -693,6 +693,7 @@ function db(): PDO {
     // Pedido nº 222: backfill do cofre — todo destaque ativo e todo saldo
     // existente na primeira carga ja nasce protegido (monotonico).
     try { benefits222_snapshot_all('backfill_db'); } catch (Throwable $e) { /* tenta na proxima */ }
+    ensure_column($pdo, 'groups_whats', 'released_by_owner_230', "INTEGER DEFAULT 0"); // pedido nº 230
     dedupe_figurin_infinita_146($pdo); // pedido nº 146: tira o duplicado de Figurinhas do ar
     return $pdo;
 }
@@ -2617,15 +2618,41 @@ function group_counts_open_text(array $c): string {
 // o dono ve e pode reverter no admin.
 function dedupe_figurin_infinita_146(PDO $pdo): void {
     try {
-        $rows = $pdo->query("SELECT id, name, clicks, impressions FROM groups_whats WHERE status='approved'")->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $pdo->query("SELECT id, name, clicks, impressions, released_by_owner_230 FROM groups_whats WHERE status='approved'")->fetchAll(PDO::FETCH_ASSOC);
         $dups = [];
         foreach ($rows as $r) { if (normalize_group_name((string)$r['name']) === 'figurinhas infinita') $dups[] = $r; }
         if (count($dups) < 2) return;
         usort($dups, fn($a, $b) => [(int)$b['clicks'], (int)($b['impressions'] ?? 0), (int)$a['id']] <=> [(int)$a['clicks'], (int)($a['impressions'] ?? 0), (int)$b['id']]);
         array_shift($dups); // a primeira fica no ar
         $up = $pdo->prepare("UPDATE groups_whats SET status='blocked', block_reason=? WHERE id=?");
-        foreach ($dups as $r) $up->execute(['Duplicado removido pelo pedido nº 146 (FIGURINHAS INFINITA aparecia 2x em Figurinhas)', (int)$r['id']]);
+        foreach ($dups as $r) {
+            // Pedido nº 230: NUNCA desfaz em silencio uma liberacao que o
+            // dono fez clicando em Liberar (released_by_owner_230=1). Era
+            // este rebloqueio automatico, rodando em toda carga do db(),
+            // que fazia o grupo liberado VOLTAR pros bloqueados na pagina
+            // seguinte — o botao Liberar parecia nao funcionar.
+            if (!empty($r['released_by_owner_230'])) continue;
+            $up->execute(['Duplicado removido pelo pedido nº 146 (FIGURINHAS INFINITA aparecia 2x em Figurinhas)', (int)$r['id']]);
+        }
     } catch (Throwable $e) { /* tenta de novo na proxima carga */ }
+}
+// Pedido nº 230: grupo IGUAL ja publicado (no ar) que impede liberar
+// outro? Igual = mesmo codigo de convite OU mesmo nome normalizado.
+// So conta quem esta aprovado e visivel (link nao quebrado). Devolve a
+// linha do grupo que ja esta no ar, ou null se nao ha duplicado no ar.
+function approved_duplicate_for_230(array $g): ?array {
+    try {
+        $rows = db()->query("SELECT * FROM groups_whats WHERE status='approved'")->fetchAll(PDO::FETCH_ASSOC);
+        $code = invite_code((string)($g['invite_url'] ?? ''));
+        $name = normalize_group_name((string)($g['name'] ?? ''));
+        foreach ($rows as $r) {
+            if ((int)$r['id'] === (int)($g['id'] ?? 0)) continue;
+            if (($r['link_status'] ?? '') === 'broken') continue;
+            if ($code !== '' && invite_code((string)($r['invite_url'] ?? '')) === $code) return $r;
+            if ($name !== '' && normalize_group_name((string)($r['name'] ?? '')) === $name) return $r;
+        }
+    } catch (Throwable $e) { /* sem duplicado confirmado: nao barra */ }
+    return null;
 }
 
 function notify_owner_free(array $g, string $type, string $title, string $body): bool {
