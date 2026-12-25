@@ -2261,7 +2261,12 @@ if ($p === 'planos' && $_SERVER['REQUEST_METHOD'] === 'GET') {
         // 12h = valor-mestre, quantidade de impulsos e TOTAL), frase
         // de economia com o melhor pacote pronto e o botao
         // 'Pagar R$ X com Pix' pro checkout Pix proprio do site.
-        $best240 = impulse_best_package240();
+        // Pedido nº 243: a linha da economia e a do MOCKUP — pacote de
+        // 30 impulsos (o mais escolhido); se ele nao estiver ativo,
+        // cai pro melhor pacote pronto.
+        $best240 = null;
+        foreach (impulse_active_packages() as $pl240q) { if ((int)$pl240q['qty'] === 30) { $best240 = $pl240q; break; } }
+        if (!$best240) $best240 = impulse_best_package240();
         $bestQty240 = $best240 ? (int)$best240['qty'] : 0;
         $bestPer240 = $best240 ? (float)$best240['per'] : 0.0;
         // Pedido nº 243: frase da economia EXATA do mockup v1.
