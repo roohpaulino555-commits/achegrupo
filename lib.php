@@ -486,6 +486,12 @@ function db(): PDO {
     // Pedido nº 240: SALDO DE IMPULSOS do cliente (pacote pronto ou montado
     // vira saldo, SEM validade, usavel em qualquer grupo dele).
     ensure_column($pdo, 'users', 'impulse_balance240', "INTEGER NOT NULL DEFAULT 0");
+    // Pedido nº 244: SALDO DE IMPULSOS POR GRUPO — cada grupo tem o seu
+    // saldo (groups_whats.impulse_balance244), sem validade. Compra feita
+    // a partir de um grupo credita NESTE grupo; o saldo geral antigo
+    // (users.impulse_balance240) segue guardado e usavel como reserva
+    // (nº 222: beneficio pago nunca se perde).
+    ensure_column($pdo, 'groups_whats', 'impulse_balance244', "INTEGER NOT NULL DEFAULT 0");
     
     ensure_column($pdo, 'users', 'referred_by', "INTEGER NOT NULL DEFAULT 0");
     // Pedido nº 224: CPF do pagador GUARDADO na conta (so digitos, so no
@@ -2168,10 +2174,60 @@ function impulse_credit240(int $uid, int $qty, int $paymentId = 0): bool {
         return true;
     } catch (Throwable $e) { return false; }
 }
+// ---------- Pedido nº 244: SALDO DE IMPULSOS POR GRUPO ----------
+function impulse_group_balance244(int $groupId): int {
+    if ($groupId <= 0) return 0;
+    try { $st = db()->prepare("SELECT impulse_balance244 FROM groups_whats WHERE id=?"); $st->execute([$groupId]); return max(0, (int)($st->fetchColumn() ?: 0)); } catch (Throwable $e) { return 0; }
+}
+function impulse_group_credit244(int $uid, int $groupId, int $qty, int $paymentId = 0): bool {
+    if ($uid <= 0 || $groupId <= 0 || $qty <= 0) return false;
+    try {
+        $st = db()->prepare("SELECT name FROM groups_whats WHERE id=? AND user_id=?");
+        $st->execute([$groupId, $uid]); $gname = (string)($st->fetchColumn() ?: '');
+        if ($gname === '') return false;
+        db()->prepare("UPDATE groups_whats SET impulse_balance244 = COALESCE(impulse_balance244,0) + ? WHERE id=?")->execute([$qty, $groupId]);
+        try { db()->prepare("INSERT INTO notifications (user_id,group_id,type,source,title,body) VALUES (?,?, 'impulse_credit244','sistema',?,?)")
+            ->execute([$uid, $groupId, 'Você ganhou ' . $qty . ($qty === 1 ? ' impulso' : ' impulsos') . ' no grupo ' . $gname . '!',
+                'Sua compra foi confirmada e ' . $qty . ($qty === 1 ? ' impulso entrou' : ' impulsos entraram') . ' no saldo do grupo "' . $gname . '", sem validade. Use quando quiser nele: 1 impulso = 12h de Premium, somando ao destaque ativo.']); } catch (Throwable $e) {}
+        return true;
+    } catch (Throwable $e) { return false; }
+}
+function impulse_group_use244(int $uid, int $groupId, int $qty = 1): bool {
+    if ($uid <= 0 || $groupId <= 0 || $qty <= 0) return false;
+    $st = db()->prepare("SELECT * FROM groups_whats WHERE id=? AND user_id=? AND status='approved'");
+    $st->execute([$groupId, $uid]); $g = $st->fetch(PDO::FETCH_ASSOC); if (!$g) return false;
+    $gBal = impulse_group_balance244($groupId);
+    $uBal = impulse_balance240($uid);
+    if ($gBal + $uBal < $qty) return false;
+    // Debita PRIMEIRO o saldo do grupo; o restante (se houver) sai do
+    // saldo geral antigo, pra nenhum beneficio pago se perder (nº 222).
+    $fromGroup = min($qty, $gBal); $fromUser = $qty - $fromGroup;
+    if ($fromGroup > 0) {
+        $up = db()->prepare("UPDATE groups_whats SET impulse_balance244 = impulse_balance244 - " . (int)$fromGroup . " WHERE id=? AND COALESCE(impulse_balance244,0) >= " . (int)$fromGroup);
+        $up->execute([$groupId]); if ($up->rowCount() < 1) return false;
+    }
+    if ($fromUser > 0) {
+        $up2 = db()->prepare("UPDATE users SET impulse_balance240 = impulse_balance240 - " . (int)$fromUser . " WHERE id=? AND COALESCE(impulse_balance240,0) >= " . (int)$fromUser);
+        $up2->execute([$uid]);
+        if ($up2->rowCount() < 1) { if ($fromGroup > 0) { try { db()->prepare("UPDATE groups_whats SET impulse_balance244 = impulse_balance244 + ? WHERE id=?")->execute([$fromGroup, $groupId]); } catch (Throwable $e) {} } return false; }
+    }
+    $secs = $qty * 12 * 3600;
+    $base = (!empty($g['highlight_until']) && strtotime($g['highlight_until']) > time()) ? strtotime($g['highlight_until']) : time();
+    $until = date('Y-m-d H:i:s', $base + $secs);
+    db()->prepare("UPDATE groups_whats SET highlight_until = ?, highlight_warned_at = NULL, highlight_expired_notified_at = NULL, expired_at = NULL WHERE id = ?")->execute([$until, $groupId]);
+    benefits222_snapshot_highlight($groupId, 'impulse_group_use244');
+    try { fb_promo_enqueue_172($groupId); } catch (Throwable $e) {}
+    return true;
+}
 // Retorna a quantidade creditada (0 = compra comum, nao e de impulsos).
 function activate_impulse_credit_if_any240(array $row): int {
     $qty = (int)($row['impulse_qty240'] ?? 0);
     if ($qty <= 0) return 0;
+    // Pedido nº 244: a compra nasce amarrada a um grupo (payments.group_id)
+    // e o saldo cai NAQUELE grupo. Sem grupo valido, cai no saldo geral
+    // antigo (reserva), pra compra paga nunca se perder.
+    $gid244 = (int)($row['group_id'] ?? 0);
+    if ($gid244 > 0 && impulse_group_credit244((int)$row['user_id'], $gid244, $qty, (int)$row['id'])) return $qty;
     return impulse_credit240((int)$row['user_id'], $qty, (int)$row['id']) ? $qty : 0;
 }
 function impulse_use240(int $uid, int $groupId, int $qty = 1): bool {
