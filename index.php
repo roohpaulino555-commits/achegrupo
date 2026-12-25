@@ -3242,19 +3242,82 @@ $abaAdmin = (string)($_GET['aba'] ?? 'visao');
         $h .= '<h2>Clientes</h2><form class="admin-filters" method="get"><input type="hidden" name="p" value="admin"><input type="hidden" name="aba" value="clientes"><label>Buscar nome ou e-mail<input name="q" value="' . e($qC) . '"></label><button class="btn" type="submit">Buscar</button></form>'
             . '<p class="meta">' . $cntC . ' conta(s) encontrada(s) · página ' . $pgC . ' de ' . max(1,(int)ceil($cntC/$perC)) . ' · banido aparece marcado.</p>';
         if (!$clients) $h .= '<p class="meta">Nenhum cliente encontrado.</p>';
-        $detC = (int)($_GET['cliente_id'] ?? 0);
+        // Pedido nº 225: 'Detalhe' vira BOTAO VERDE destacado e abre POP-UP
+        // completo do cliente, em blocos: quanto INVESTIU (pagamentos
+        // aprovados dele), entradas/cliques e visualizacoes dos grupos,
+        // em quantos sites ele esta e QUAIS sites/grupos em cada um
+        // (casando pela conta/e-mail), cadastro, cliques e destaques
+        // ativos. Este site guarda os dados no banco dele; o bloco de
+        // sites lista cada site com conta/grupos encontrados nesse
+        // casamento — hoje, o site desta instalacao.
+        $h .= '<style>'
+            . '.btn-detalhe225{display:inline-block;background:#00a859!important;color:#fff!important;border:none;border-radius:10px;padding:8px 18px;font-weight:800;font-size:.9rem;cursor:pointer;box-shadow:0 2px 8px rgba(0,168,89,.35);text-decoration:none;vertical-align:middle;margin-left:6px}'
+            . '.btn-detalhe225:hover{background:#008f4c!important}'
+            . '.cli225-overlay{position:fixed;inset:0;background:rgba(10,25,16,.62);z-index:9999;display:none;align-items:flex-start;justify-content:center;overflow-y:auto;padding:18px 12px}'
+            . '.cli225-overlay.open{display:flex}'
+            . '.cli225-modal{background:#fff;color:#101613;border-radius:18px;max-width:760px;width:100%;padding:22px;margin:auto;box-shadow:0 18px 50px rgba(0,0,0,.35);text-align:left}'
+            . '.cli225-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;border-bottom:2px solid #e7f5ec;padding-bottom:12px;margin-bottom:14px}'
+            . '.cli225-head h3{margin:0;font-size:1.25rem}.cli225-head p{margin:4px 0 0;color:#5c6f62;font-size:.9rem;word-break:break-all}'
+            . '.cli225-x{flex:none;background:#eef6f1;border:1.5px solid #cfe3d6;color:#123528;border-radius:50%;width:38px;height:38px;font-size:1.15rem;font-weight:800;cursor:pointer}'
+            . '.cli225-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}'
+            . '.cli225-stat{background:#f2fbf5;border:1.5px solid #d8ecdf;border-radius:14px;padding:12px}'
+            . '.cli225-stat strong{display:block;font-size:1.25rem;color:#007a3d}.cli225-stat span{color:#5c6f62;font-size:.8rem;font-weight:700}'
+            . '.cli225-block{background:#fff;border:1.5px solid #e7ede8;border-radius:14px;padding:14px;margin:12px 0}'
+            . '.cli225-block h4{margin:0 0 10px;font-size:1rem;color:#0a3d24}'
+            . '.cli225-group{border-top:1px solid #eef2ef;padding:9px 0}.cli225-group:first-of-type{border-top:none}'
+            . '.cli225-group p{margin:3px 0;font-size:.88rem;color:#33443a}'
+            . '.cli225-badge{display:inline-block;background:#fff7dd;border:1px solid #ecd27a;color:#7a5b00;border-radius:999px;padding:2px 9px;font-size:.75rem;font-weight:800}'
+            . '.cli225-site{font-weight:800;color:#007a3d}'
+            . '</style>';
         foreach ($clients as $c) {
             $stC = db()->prepare("SELECT * FROM groups_whats WHERE user_id=? ORDER BY created_at DESC");
             $stC->execute([(int)$c['id']]); $cGroups = $stC->fetchAll(PDO::FETCH_ASSOC);
-            $cClicks = 0; foreach ($cGroups as $cg) $cClicks += (int)$cg['clicks'];
-            $h .= '<div class="client-card"><h3>' . e((string)$c['name']) . (!empty($c['banned']) ? ' <strong>[BANIDO]</strong>' : '') . (!empty($c['is_admin']) ? ' <span class="meta">[is_admin]</span>' : '') . '</h3>'
-                . '<p class="meta">' . e((string)$c['email']) . ' · Cadastro: ' . e(date('d/m/Y H:i', strtotime((string)$c['created_at']))) . ' · ' . count($cGroups) . ' grupo(s) · ' . $cClicks . ' clique(s) · <a href="?p=admin&aba=clientes&cliente_id=' . (int)$c['id'] . '&q=' . urlencode($qC) . '">Detalhe</a></p>';
-            if ($detC === (int)$c['id']) {
-                if (!$cGroups) $h .= '<p class="meta">Nenhum grupo cadastrado.</p>';
-                foreach ($cGroups as $cg) { [$pl, $pv] = $planLabel($cg); $h .= '<p><strong>' . e($cg['name']) . '</strong> · ' . e($cg['category']) . ' · Status: ' . e($cg['status']) . ' · Plano: <strong>' . e($pl) . '</strong> · ' . e($pv) . ' · ' . (int)$cg['clicks'] . ' cliques · ' . (int)$cg['views'] . ' vistas · Link: ' . e((string)($cg['link_status'] ?? 'unknown')) . ' · <a href="?p=admin&aba=grupos&grupo_id=' . (int)$cg['id'] . '">Ver grupo</a></p>'; }
+            $cClicks = 0; $cViews = 0; $cImpressions = 0; $cHighlights = [];
+            foreach ($cGroups as $cg) { $cClicks += (int)$cg['clicks']; $cViews += (int)($cg['views'] ?? 0); $cImpressions += (int)($cg['impressions'] ?? 0); if (!empty($cg['highlight_until']) && strtotime((string)$cg['highlight_until']) > time()) $cHighlights[] = $cg; }
+            $cPays = []; $cInvested = 0.0;
+            try { $stP225 = db()->prepare("SELECT p.*, COALESCE(g.name,'(grupo excluido)') AS group_name FROM payments p LEFT JOIN groups_whats g ON g.id=p.group_id WHERE p.user_id=? AND p.status='approved' ORDER BY p.id DESC"); $stP225->execute([(int)$c['id']]); $cPays = $stP225->fetchAll(PDO::FETCH_ASSOC); foreach ($cPays as $cp) $cInvested += (float)$cp['amount']; } catch (Throwable $e225) { $cPays = []; $cInvested = 0.0; }
+            // Sites da familia onde esta conta (mesmo e-mail) tem presenca
+            // neste banco: esta instalacao = AcheLinks Grupos WhatsApp.
+            $sites225 = [['name' => 'AcheLinks Grupos WhatsApp', 'url' => 'https://gruposwhatsapp.achelinks.com.br/', 'groups' => $cGroups]];
+            $cSites = count($sites225);
+            $fmt225 = static fn(float $v): string => 'R$ ' . number_format($v, 2, ',', '.');
+            $modal225 = '<div class="cli225-overlay" id="cli225-' . (int)$c['id'] . '" role="dialog" aria-modal="true" aria-label="Detalhe do cliente">'
+                . '<div class="cli225-modal">'
+                . '<div class="cli225-head"><div><h3>' . e((string)$c['name']) . (!empty($c['banned']) ? ' <strong>[BANIDO]</strong>' : '') . (!empty($c['is_admin']) ? ' <span class="meta">[is_admin]</span>' : '') . '</h3><p>' . e((string)$c['email']) . '</p></div><button type="button" class="cli225-x" data-cli225-close aria-label="Fechar">&times;</button></div>'
+                . '<div class="cli225-grid">'
+                . '<div class="cli225-stat"><strong>' . e($fmt225($cInvested)) . '</strong><span>Total investido (pagamentos aprovados)</span></div>'
+                . '<div class="cli225-stat"><strong>' . $cClicks . '</strong><span>Entradas / cliques nos grupos</span></div>'
+                . '<div class="cli225-stat"><strong>' . $cViews . '</strong><span>Visualizações dos grupos</span></div>'
+                . '<div class="cli225-stat"><strong>' . $cImpressions . '</strong><span>Impressões dos grupos</span></div>'
+                . '<div class="cli225-stat"><strong>' . count($cGroups) . '</strong><span>Grupo(s)</span></div>'
+                . '<div class="cli225-stat"><strong>' . count($cHighlights) . '</strong><span>Destaque(s) ativo(s)</span></div>'
+                . '<div class="cli225-stat"><strong>' . $cSites . '</strong><span>Site(s) com esta conta</span></div>'
+                . '<div class="cli225-stat"><strong>' . count($cPays) . '</strong><span>Pagamento(s) aprovado(s)</span></div>'
+                . '</div>'
+                . '<div class="cli225-block"><h4>Conta</h4><p class="meta">Cadastro: ' . e(date('d/m/Y H:i', strtotime((string)$c['created_at']))) . ' · Conta nº ' . (int)$c['id'] . ' · E-mail: ' . e((string)$c['email']) . (!empty($c['banned']) ? ' · <strong>Banido</strong>' : '') . '</p></div>';
+            $modal225 .= '<div class="cli225-block"><h4>Sites e grupos dele em cada site</h4>';
+            foreach ($sites225 as $s225) {
+                $modal225 .= '<p class="cli225-site">' . e((string)$s225['name']) . ' — ' . e((string)$s225['url']) . ' · ' . count($s225['groups']) . ' grupo(s)</p>';
+                if (!$s225['groups']) $modal225 .= '<p class="meta">Conta neste site, sem grupo cadastrado.</p>';
+                foreach ($s225['groups'] as $cg) { [$pl, $pv] = $planLabel($cg); $modal225 .= '<div class="cli225-group"><p><strong>' . e((string)$cg['name']) . '</strong> · ' . e((string)$cg['category']) . '</p><p>Status: ' . e((string)$cg['status']) . ' · Plano: <strong>' . e($pl) . '</strong> · ' . e($pv) . '</p><p>' . (int)$cg['clicks'] . ' entrada(s)/clique(s) · ' . (int)($cg['views'] ?? 0) . ' visualizações · Link: ' . e((string)($cg['link_status'] ?? 'unknown')) . ' · Cadastro: ' . e(date('d/m/Y H:i', strtotime((string)$cg['created_at']))) . ' · <a href="?p=admin&aba=grupos&grupo_id=' . (int)$cg['id'] . '">Ver grupo</a></p></div>'; }
             }
-            $h .= '</div>';
+            $modal225 .= '</div>'
+                . '<div class="cli225-block"><h4>Destaques ativos</h4>';
+            if (!$cHighlights) $modal225 .= '<p class="meta">Nenhum destaque ativo no momento.</p>';
+            foreach ($cHighlights as $cg) { [$pl, $pv] = $planLabel($cg); $modal225 .= '<p><span class="cli225-badge">DESTAQUE ATIVO</span> <strong>' . e((string)$cg['name']) . '</strong> · ' . e($pl) . ' · ' . e($pv) . '</p>'; }
+            $modal225 .= '</div>'
+                . '<div class="cli225-block"><h4>Investimento — pagamentos aprovados</h4>';
+            if (!$cPays) $modal225 .= '<p class="meta">Nenhum pagamento aprovado até agora — total investido R$ 0,00.</p>';
+            foreach ($cPays as $cp) { $when225 = !empty($cp['paid_at']) ? $cp['paid_at'] : $cp['created_at']; $modal225 .= '<p><strong>' . e($fmt225((float)$cp['amount'])) . '</strong> · ' . e((string)$cp['group_name']) . ' · Plano: ' . (int)$cp['plan_days'] . ' dia(s)' . (!empty($cp['plan_hours']) ? ' / ' . (int)$cp['plan_hours'] . 'h' : '') . ' · ' . e(date('d/m/Y H:i', strtotime((string)$when225))) . '</p>'; }
+            $modal225 .= '<p class="meta">Total investido: <strong>' . e($fmt225($cInvested)) . '</strong></p></div>'
+                . '<button type="button" class="btn-detalhe225" data-cli225-close>Fechar</button>'
+                . '</div></div>';
+            $h .= '<div class="client-card"><h3>' . e((string)$c['name']) . (!empty($c['banned']) ? ' <strong>[BANIDO]</strong>' : '') . (!empty($c['is_admin']) ? ' <span class="meta">[is_admin]</span>' : '') . '</h3>'
+                . '<p class="meta">' . e((string)$c['email']) . ' · Cadastro: ' . e(date('d/m/Y H:i', strtotime((string)$c['created_at']))) . ' · ' . count($cGroups) . ' grupo(s) · ' . $cClicks . ' clique(s) · Investido: ' . e($fmt225($cInvested)) . ' <button type="button" class="btn-detalhe225" data-cli225-open="cli225-' . (int)$c['id'] . '">Detalhe</button></p>'
+                . $modal225
+                . '</div>';
         }
+        $h .= '<script>(function(){function open(id){var m=document.getElementById(id);if(m){m.classList.add("open");document.body.style.overflow="hidden";}}function close(m){if(m){m.classList.remove("open");document.body.style.overflow="";}}document.querySelectorAll("[data-cli225-open]").forEach(function(b){b.addEventListener("click",function(){open(b.getAttribute("data-cli225-open"));});});document.querySelectorAll(".cli225-overlay").forEach(function(m){m.addEventListener("click",function(ev){if(ev.target===m)close(m);});m.querySelectorAll("[data-cli225-close]").forEach(function(b){b.addEventListener("click",function(){close(m);});});});document.addEventListener("keydown",function(ev){if(ev.key==="Escape"){document.querySelectorAll(".cli225-overlay.open").forEach(close);}});})();</script>';
         if($pgC>1) $h .= '<a class="btn-ghost" href="?p=admin&aba=clientes&pg=' . ($pgC-1) . '&q=' . urlencode($qC) . '">← Anterior</a> ';
         if($pgC*$perC<$cntC) $h .= '<a class="btn-ghost" href="?p=admin&aba=clientes&pg=' . ($pgC+1) . '&q=' . urlencode($qC) . '">Próxima →</a>';
     } elseif ($abaAdmin === 'grupos') {
