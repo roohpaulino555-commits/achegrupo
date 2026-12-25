@@ -483,6 +483,15 @@ function db(): PDO {
     try { $pdo->exec("CREATE UNIQUE INDEX idx_ref125_referred ON referrals125(referred_user_id)"); } catch (Throwable $e) {}
     ensure_column($pdo, 'users', 'affiliate_code', "TEXT DEFAULT ''");
     ensure_column($pdo, 'users', 'affiliate_balance_minutes', "INTEGER NOT NULL DEFAULT 0");
+    // Pedido nº 245: afiliado novo — saldo em IMPULSOS de 1h (conta do
+    // usuario, nao por grupo), migracao do saldo antigo em minutos e
+    // antifraude de aparelho (device id + fingerprint do navegador).
+    ensure_column($pdo, 'users', 'affiliate_impulses245', "INTEGER NOT NULL DEFAULT 0");
+    ensure_column($pdo, 'users', 'affiliate_imp_migrated245', "INTEGER NOT NULL DEFAULT 0");
+    ensure_column($pdo, 'users', 'device_id245', "TEXT DEFAULT ''");
+    ensure_column($pdo, 'users', 'device_fp245', "TEXT DEFAULT ''");
+    ensure_column($pdo, 'referrals125', 'device_fraud245', "INTEGER NOT NULL DEFAULT 0");
+    ensure_column($pdo, 'referrals125', 'referred_device245', "TEXT DEFAULT ''");
     // Pedido nº 240: SALDO DE IMPULSOS do cliente (pacote pronto ou montado
     // vira saldo, SEM validade, usavel em qualquer grupo dele).
     ensure_column($pdo, 'users', 'impulse_balance240', "INTEGER NOT NULL DEFAULT 0");
@@ -2296,9 +2305,38 @@ function affiliate_month_earned(int $uid): int { try{$st=db()->prepare("SELECT C
 function affiliate_stats(int $uid): array { $out=['invited'=>0,'published'=>0,'earned_total'=>0]; try{$st=db()->prepare("SELECT COUNT(*) c, COALESCE(SUM(CASE WHEN status='rewarded' THEN 1 ELSE 0 END),0) pub, COALESCE(SUM(reward_minutes),0) earn FROM referrals125 WHERE referrer_user_id=?"); $st->execute([$uid]); $r=$st->fetch(PDO::FETCH_ASSOC); if($r){$out=['invited'=>(int)$r['c'],'published'=>(int)$r['pub'],'earned_total'=>(int)$r['earn']];}}catch(Throwable $e){} return $out; }
 function affiliate_register_referral(int $referrerId, int $referredId, string $code): void {
     if($referrerId<=0||$referredId<=0||$referrerId===$referredId) return;
-    try{ db()->prepare("INSERT INTO referrals125 (referrer_user_id,referred_user_id,ref_code,status) VALUES (?,?,?,'registered')")->execute([$referrerId,$referredId,$code]);
+    // Pedido nº 245: ANTIFRAUDE DE APARELHO — convidado no MESMO
+    // navegador/celular de quem convidou NAO gera premio. Sinais: (a) o
+    // cookie de aparelho (achegrupo_dev245) gravado no clique do convite
+    // e mantido no cadastro e igual ao aparelho conhecido de quem
+    // convidou; (b) fingerprint (navegador+idioma) igual E mesmo IP.
+    $fraud245 = 0; $dev245 = trim((string)($_COOKIE['achegrupo_dev245'] ?? ''));
+    try {
+        $ru = db()->prepare("SELECT device_id245, device_fp245 FROM users WHERE id=?"); $ru->execute([$referrerId]); $rrow = $ru->fetch(PDO::FETCH_ASSOC) ?: [];
+        $refDev = trim((string)($rrow['device_id245'] ?? '')); $refFp = trim((string)($rrow['device_fp245'] ?? ''));
+        $clickDev = trim((string)($_COOKIE['achegrupo_refdev245'] ?? ''));
+        $myFp = device_fp245();
+        if ($dev245 !== '' && (($refDev !== '' && hash_equals($refDev, $dev245)) || ($clickDev !== '' && hash_equals($clickDev, $dev245) && $refDev !== '' && hash_equals($refDev, $clickDev)))) $fraud245 = 1;
+        if (!$fraud245 && $refFp !== '' && $myFp !== '' && hash_equals($refFp, $myFp)) {
+            $ipRef = trim((string)($_SESSION['aff_ref_ip245'] ?? '')); $ipMe = trim((string)($_SERVER['REMOTE_ADDR'] ?? ''));
+            if ($ipRef !== '' && $ipMe !== '' && $ipRef === $ipMe) $fraud245 = 1;
+        }
+        // Guarda o aparelho DESTA conta (serve de referencia pros convites dela).
+        if ($dev245 !== '') db()->prepare("UPDATE users SET device_id245=?, device_fp245=? WHERE id=?")->execute([$dev245, $myFp, $referredId]);
+    } catch (Throwable $e) {}
+    try{ db()->prepare("INSERT INTO referrals125 (referrer_user_id,referred_user_id,ref_code,status,device_fraud245,referred_device245) VALUES (?,?,?, ?, ?, ?)")->execute([$referrerId,$referredId,$code, $fraud245 ? 'fraud245' : 'registered', $fraud245, $dev245]);
         db()->prepare("UPDATE users SET referred_by=? WHERE id=?")->execute([$referrerId,$referredId]);
     }catch(Throwable $e){}
+}
+// Pedido nº 245: fingerprint simples do navegador (UA + idioma) e o
+// aparelho atual do usuario logado, registrado a cada visita logada.
+function device_fp245(): string { return hash('sha256', (string)($_SERVER['HTTP_USER_AGENT'] ?? '') . '|' . (string)($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? '')); }
+function device_touch245(int $uid): void {
+    if ($uid <= 0) return;
+    $dev = trim((string)($_COOKIE['achegrupo_dev245'] ?? '')); if ($dev === '') return;
+    try { $st = db()->prepare("SELECT device_id245 FROM users WHERE id=?"); $st->execute([$uid]); $cur = trim((string)($st->fetchColumn() ?: ''));
+        if ($cur !== $dev) db()->prepare("UPDATE users SET device_id245=?, device_fp245=? WHERE id=?")->execute([$dev, device_fp245(), $uid]);
+    } catch (Throwable $e) {}
 }
 function affiliate_on_first_group(int $referredId, int $groupId): void {
     // So o PRIMEIRO grupo aprovado do convidado rende premio e bonus.
@@ -2306,22 +2344,25 @@ function affiliate_on_first_group(int $referredId, int $groupId): void {
         $cnt=db()->prepare("SELECT COUNT(*) FROM groups_whats WHERE user_id=? AND status='approved'"); $cnt->execute([$referredId]); if((int)$cnt->fetchColumn()!==1) return;
         $st=db()->prepare("SELECT * FROM referrals125 WHERE referred_user_id=?"); $st->execute([$referredId]); $ref=$st->fetch(PDO::FETCH_ASSOC); if(!$ref||($ref['status']??'')==='rewarded') return;
         $referrerId=(int)$ref['referrer_user_id']; if($referrerId<=0) return;
-        // Bonus do convidado: +6h no primeiro anuncio gratis (soma no free_expires_at).
-        $gst=db()->prepare("SELECT * FROM groups_whats WHERE id=?"); $gst->execute([$groupId]); $g=$gst->fetch(PDO::FETCH_ASSOC);
-        if($g && ($g['source']??'')!=='garimpado'){
-            // Pedido nº 201: bonus vira tempo de DESTAQUE (Premium), nao permanencia.
-            $basehl = (!empty($g['highlight_until']) && strtotime($g['highlight_until'])>time()) ? strtotime($g['highlight_until']) : time();
-            db()->prepare("UPDATE groups_whats SET highlight_until=?, expired_at=NULL WHERE id=?")->execute([date('Y-m-d H:i:s',$basehl+affiliate_bonus_hours()*3600),$groupId]);
+        // Pedido nº 245: antifraude de aparelho — mesmo navegador/celular
+        // de quem convidou: convite marcado, NENHUM dos dois ganha.
+        if ((int)($ref['device_fraud245'] ?? 0) === 1 || ($ref['status'] ?? '') === 'fraud245') return;
+        // Pedido nº 245: PREMIO NOVO (substitui os minutos do nº 125 e o
+        // bonus direto de +6h do nº 201): QUEM CONVIDOU e O CONVIDADO
+        // ganham IMPULSOS DE 1 HORA (1 impulso = 1h de destaque), na
+        // quantidade configurada pelo dono no admin (Afiliados). O premio
+        // cai no SALDO DE IMPULSOS do afiliado (users.affiliate_impulses245)
+        // dos dois e e usado pelo pop-up 'Usar meu saldo'.
+        $per245 = affiliate_reward_hours245();
+        $remainingImp245 = intdiv(affiliate_cap_minutes(), 60) - intdiv(affiliate_month_earned($referrerId), 60); if($remainingImp245<0)$remainingImp245=0;
+        $rewardImp245 = min($per245, $remainingImp245);
+        db()->prepare("UPDATE referrals125 SET status='rewarded', reward_minutes=?, bonus_hours=?, first_group_id=?, rewarded_at=? WHERE id=?")->execute([$rewardImp245*60,$per245,$groupId,date('Y-m-d H:i:s'),(int)$ref['id']]);
+        if($rewardImp245>0){ affiliate_impulses_credit245($referrerId,$rewardImp245);
+            try{ db()->prepare("INSERT INTO notifications (user_id,group_id,type,source,title,body) VALUES (?,?, 'affiliate_reward','sistema',?,?)")->execute([$referrerId,$groupId,'Você ganhou '.$rewardImp245.($rewardImp245===1?' impulso':' impulsos').' de 1 hora!','Um convidado seu publicou o primeiro grupo e você ganhou '.$rewardImp245.($rewardImp245===1?' impulso':' impulsos').' de 1 hora no Compartilhe e ganhe. Use quando quiser pelo botão Usar meu saldo.']); }catch(Throwable $e){}
         }
-        // Premio do afiliado, respeitando o teto de 48h no mes.
-        $remaining=affiliate_cap_minutes()-affiliate_month_earned($referrerId); if($remaining<0)$remaining=0;
-        $reward=min(affiliate_reward_minutes(),$remaining);
-        db()->prepare("UPDATE referrals125 SET status='rewarded', reward_minutes=?, bonus_hours=?, first_group_id=?, rewarded_at=? WHERE id=?")->execute([$reward,affiliate_bonus_hours(),$groupId,date('Y-m-d H:i:s'),(int)$ref['id']]);
-        if($reward>0){ db()->prepare("UPDATE users SET affiliate_balance_minutes=COALESCE(affiliate_balance_minutes,0)+? WHERE id=?")->execute([$reward,$referrerId]);
-            try{ db()->prepare("INSERT INTO notifications (user_id,group_id,type,source,title,body) VALUES (?,?, 'affiliate_reward','sistema',?,?)")->execute([$referrerId,$groupId,'Você ganhou '.affiliate_fmt_minutes($reward).' de destaque!','Um convidado seu publicou o primeiro grupo e você ganhou '.affiliate_fmt_minutes($reward).' de saldo no Compartilhe e ganhe. Use quando quiser no seu painel.']); }catch(Throwable $e){}
+        if($per245>0){ affiliate_impulses_credit245($referredId,$per245);
+            try{ db()->prepare("INSERT INTO notifications (user_id,group_id,type,source,title,body) VALUES (?,?, 'affiliate_reward','sistema',?,?)")->execute([$referredId,$groupId,'Você ganhou '.$per245.($per245===1?' impulso':' impulsos').' de 1 hora!','Você publicou seu primeiro grupo pelo convite de um afiliado e ganhou '.$per245.($per245===1?' impulso':' impulsos').' de 1 hora de destaque. Use quando quiser pelo botão Usar meu saldo, na página Compartilhe e ganhe.']); }catch(Throwable $e){}
         }
-        benefits222_snapshot_balance($referrerId, 'affiliate_reward222'); // nº 222: premio novo ja nasce no cofre
-        benefits222_snapshot_highlight($groupId, 'affiliate_bonus222');
     }catch(Throwable $e){}
 }
 function affiliate_use_balance(int $uid, int $groupId, int $minutes): bool {
@@ -2337,6 +2378,65 @@ function affiliate_use_balance(int $uid, int $groupId, int $minutes): bool {
     // conferencia confundiria gasto voluntario com perda por acidente.
     benefits222_snapshot_balance($uid, 'affiliate_use_balance222', true);
     benefits222_snapshot_highlight($groupId, 'affiliate_use_balance222');
+    return true;
+}
+// ---------- Pedido nº 245: SALDO DE IMPULSOS DE 1H DO AFILIADO ----------
+// Quantidade de impulsos de 1h do premio, editavel pelo dono no admin
+// (aba Afiliados): site_settings affiliate_reward_hours245, padrao 1.
+function affiliate_reward_hours245(): int { $v=(int)(setting_get('affiliate_reward_hours245') ?? 1); if($v<1)$v=1; if($v>48)$v=48; return $v; }
+// Saldo em impulsos de 1h. MIGRACAO (uma vez por usuario): o saldo
+// antigo em minutos NAO se perde — cada 60 min viram 1 impulso e o
+// resto (<60 min) continua em affiliate_balance_minutes, usavel pelo
+// caminho antigo. A baixa dos minutos convertidos e registrada no
+// cofre do nº 222 com forceExact, pra conferencia nao 'restaurar'
+// minuto ja convertido em impulso.
+function affiliate_impulses_balance245(int $uid): int {
+    if ($uid <= 0) return 0;
+    try {
+        $st = db()->prepare("SELECT affiliate_impulses245, affiliate_imp_migrated245, affiliate_balance_minutes FROM users WHERE id=?"); $st->execute([$uid]); $r = $st->fetch(PDO::FETCH_ASSOC); if (!$r) return 0;
+        if ((int)($r['affiliate_imp_migrated245'] ?? 0) !== 1) {
+            $mins = max(0, (int)($r['affiliate_balance_minutes'] ?? 0)); $conv = intdiv($mins, 60);
+            if ($conv > 0) {
+                db()->prepare("UPDATE users SET affiliate_impulses245 = COALESCE(affiliate_impulses245,0) + ?, affiliate_balance_minutes = affiliate_balance_minutes - ?, affiliate_imp_migrated245 = 1 WHERE id=?")->execute([$conv, $conv * 60, $uid]);
+                benefits222_snapshot_balance($uid, 'affiliate245_migracao_minutos', true);
+            } else {
+                db()->prepare("UPDATE users SET affiliate_imp_migrated245 = 1 WHERE id=?")->execute([$uid]);
+            }
+            $st->execute([$uid]); $r = $st->fetch(PDO::FETCH_ASSOC) ?: $r;
+        }
+        return max(0, (int)($r['affiliate_impulses245'] ?? 0));
+    } catch (Throwable $e) { return 0; }
+}
+function affiliate_impulses_credit245(int $uid, int $qty): bool {
+    if ($uid <= 0 || $qty <= 0) return false;
+    affiliate_impulses_balance245($uid); // garante a migracao antes de somar
+    try { db()->prepare("UPDATE users SET affiliate_impulses245 = COALESCE(affiliate_impulses245,0) + ? WHERE id=?")->execute([$qty, $uid]); return true; } catch (Throwable $e) { return false; }
+}
+// Usa impulsos de 1h do afiliado em VARIOS grupos de uma vez (pop-up
+// 'Usar meu saldo'): $alloc = [group_id => qtd]. Debito atomico do
+// total; cada impulso soma 1h no highlight_until do grupo (por cima do
+// destaque ativo, se houver). Tudo ou nada.
+function affiliate_impulses_use245(int $uid, array $alloc): bool {
+    if ($uid <= 0 || !$alloc) return false;
+    $total = 0; foreach ($alloc as $q) { $q = (int)$q; if ($q < 0) return false; $total += $q; }
+    if ($total <= 0) return false;
+    if (affiliate_impulses_balance245($uid) < $total) return false;
+    $groups = [];
+    foreach ($alloc as $gid => $q) {
+        $q = (int)$q; if ($q <= 0) continue;
+        $st = db()->prepare("SELECT * FROM groups_whats WHERE id=? AND user_id=? AND status='approved'"); $st->execute([(int)$gid, $uid]); $g = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$g) return false; $groups[(int)$gid] = [$g, $q];
+    }
+    if (!$groups) return false;
+    $up = db()->prepare("UPDATE users SET affiliate_impulses245 = affiliate_impulses245 - " . (int)$total . " WHERE id=? AND COALESCE(affiliate_impulses245,0) >= " . (int)$total);
+    $up->execute([$uid]); if ($up->rowCount() < 1) return false;
+    foreach ($groups as $gid => [$g, $q]) {
+        $base = (!empty($g['highlight_until']) && strtotime($g['highlight_until']) > time()) ? strtotime($g['highlight_until']) : time();
+        $until = date('Y-m-d H:i:s', $base + $q * 3600);
+        db()->prepare("UPDATE groups_whats SET highlight_until=?, highlight_warned_at=NULL, highlight_expired_notified_at=NULL, expired_at=NULL WHERE id=?")->execute([$until, $gid]);
+        benefits222_snapshot_highlight($gid, 'affiliate_impulses_use245');
+        try { fb_promo_enqueue_172($gid); } catch (Throwable $e) {}
+    }
     return true;
 }
 // ---------- Pedido nº 32: carrossel de BANNERS na inicial + gestao no admin ----------
