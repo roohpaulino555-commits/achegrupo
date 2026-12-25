@@ -712,7 +712,7 @@ if ($p === 'ranking') {
         . '.rk186-medal-3{background:linear-gradient(180deg,#f3c79b,#d99a5b);border-color:#b5713a;color:#4d2c0d}'
         . '.rk186-pod img{width:64px;height:64px;aspect-ratio:1/1;border-radius:50%;object-fit:cover;object-position:center center;background:#f2f5f3;border:3px solid #e9fbf0}'
         . '.rk186-pod-1 img{width:82px;height:82px;border-color:#f7c948}'
-        . '.rk186-pod-name{font-weight:800;color:#12211a;line-height:1.3;font-size:.82rem;overflow:hidden;overflow-wrap:break-word;word-break:normal;min-width:0;max-width:100%;width:100%;text-decoration:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-overflow:ellipsis;min-height:2.6em}'
+        . '.rk186-pod-name{font-weight:800;color:#12211a;line-height:1.3;font-size:.82rem;overflow:hidden;overflow-wrap:break-word;word-break:normal;min-width:0;max-width:100%;width:100%;text-decoration:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;text-overflow:ellipsis;flex:none;min-height:2.6em}'
         . '.rk186-pod-1 .rk186-pod-name{font-size:.88rem}'
         . '.rk186-cat{color:#7a857d;font-size:.82rem;font-weight:600}'
         . '.rk186-clicks{display:inline-flex;align-items:center;gap:4px;color:#0a7a42;font-weight:800;font-size:.9rem}'
