@@ -4896,6 +4896,112 @@ function seed_garimpados5(): array {
     return [$inserted, $skipped];
 }
 
+// ---------- Pedido nº 371: sexta leva de grupos garimpados ----------
+// Mais 50 grupos reais garimpados em 2026-12-28 no diretorio publico
+// GruposdoWPP, priorizando as categorias mais vazias do site
+// (Investimentos e TV estavam praticamente vazias). Cada convite foi
+// conferido na pagina oficial do WhatsApp (grupo existe, com nome e
+// foto reais) e cada foto foi conferida (HTTP 200) ANTES de entrar
+// nesta lista; nenhum codigo de convite repete grupo ja cadastrado
+// nas levas 1 a 5 nem anuncio de cliente. Curadoria dura do dono:
+// NADA de casa de aposta, cassino, golpe, pirataria/IPTV, venda de
+// contas ou adulto nesta leva. Entram como as levas anteriores:
+// source='garimpado' (so interno, pedido nº 21), aprovados, gratis e
+// FIXOS (garimpado_fixed_until, pedido nº 37) — so saem quando o dono
+// disser 'apagar garimpados'.
+function garimpados6_data(): array {
+    return [
+        ['COTA FLASH ⚡ GRUPO VIP | Cartas de Crédito', 'Investimentos', 'https://chat.whatsapp.com/JmKdJ5cIPaUF6hMYakGjyj', 'https://gruposdowpp.com.br/foto/cota-flash-grupo-vip-cartas-de-credito-mxpcicxj.jpg', 'Ofertas relâmpago de cartas de crédito e consórcios: oportunidades divulgadas para quem quer investir ou comprar com carta.'],
+        ['Ofertas Prime', 'Promoções e Cupons', 'https://chat.whatsapp.com/CL7kyuMDMwGAeqQkKJvoA5', 'https://gruposdowpp.com.br/foto/ofertas-prime-my6g05v6.jpg', 'Grupo secreto de bugs, cupons e promoções do Mercado Livre e da Shopee, com descontos garimpados todos os dias.'],
+        ['OfertasParfumOriginais', 'Moda e Beleza', 'https://chat.whatsapp.com/B7EDchLCDlZLnntLuWC1eb', 'https://gruposdowpp.com.br/foto/ofertasparfumoriginais-mxynhv5v.jpg', 'Perfumes originais em oferta: achadinhos de fragrâncias importadas e nacionais com preço conferido.'],
+        ['Concursos RS | Editais e Estudos', 'Concursos', 'https://chat.whatsapp.com/H59v99vkrTe7N7qAZEvOYX', 'https://gruposdowpp.com.br/foto/concursos-rs-editais-e-estudos-mxkudu8i.jpg', 'Concurseiros do RS: editais, estudos e troca de informações sobre concursos públicos no Rio Grande do Sul.'],
+        ['🇮🇱 עם ישראל חי', 'Notícias', 'https://chat.whatsapp.com/ESbbjiQa3wo7foxuI24cs3', 'https://gruposdowpp.com.br/foto/-mqgntjyp.jpg', 'Notícias e atualidades sobre Israel e a comunidade judaica, com publicações ao longo do dia.'],
+        ['Empregos Abel Figueiredo', 'Vagas de Emprego', 'https://chat.whatsapp.com/EP9agxN8mhJ5XlZ5gQk9aQ', 'https://gruposdowpp.com.br/foto/empregos-abel-figueiredo-ms8tn6fw.jpg', 'Vagas de emprego e oportunidades de trabalho em Abel Figueiredo e região, para conectar quem procura e quem oferece trabalho.'],
+        ['📚 Achadinhos Livros', 'Educação e Cursos', 'https://chat.whatsapp.com/DV3mhuJNXbf8WdfZF93S6U', 'https://gruposdowpp.com.br/foto/achadinhos-livros-mxrilnfv.jpg', 'Achadinhos de livros: ofertas e cupons de romances, thrillers, boxes e mangás para quem ama ler.'],
+        ['Biblioteca · Fisgou Reserva', 'Educação e Cursos', 'https://chat.whatsapp.com/GLvAosqIM3SENF0LTLD5TG', 'https://gruposdowpp.com.br/foto/fisgou-livros-2-mweuy34o.jpg', 'Biblioteca Fisgou: livros, boxes e e-books com desconto, uma página por dia para criar o hábito da leitura.'],
+        ['📚 Promo Livros Entrelinhas | 03', 'Educação e Cursos', 'https://chat.whatsapp.com/JMKEdFZK0R33KshPDfg7w1', 'https://gruposdowpp.com.br/foto/promo-livros-entrelinhas-03-mwzyannc.jpg', 'Promo Livros Entrelinhas: promoções de livros e cupons de leitura selecionados todos os dias.'],
+        ['Ler Barato | livros com preço real', 'Educação e Cursos', 'https://chat.whatsapp.com/DQGOJudcqJz9MvWGn67gN4', 'https://gruposdowpp.com.br/foto/pecas-em-conta-ofertas-lego-funko-hot-wheels-mx6a7jnb.jpg', 'Ler Barato: livros que baixaram de verdade, com preço conferido contra o histórico para comprar sem pagar caro.'],
+        ['Anime, Coffee & games ☕🖤', 'Desenhos', 'https://chat.whatsapp.com/CYC8VauYWniIBVfwpJ2GrV', 'https://gruposdowpp.com.br/foto/-mxfxl9gl.jpg', 'Anime, Coffee & Games: fãs de animes e games conversando sobre episódios, lançamentos e cultura otaku.'],
+        ['#08 Cantinho do Baby - Aqui só tem oferta de verdade! 🩷🩵', 'Outros', 'https://chat.whatsapp.com/L6g6U7vqX3x6MhfjreN3BT', 'https://gruposdowpp.com.br/foto/08-cantinho-do-baby-aqui-so-tem-oferta-de-verdade-mux27vgw.jpg', 'Cantinho do Baby: promoções de verdade para bebês e mamães, fraldas, enxoval e tudo para os pequenos.'],
+        ['CALANGO IMPRESSÃO 3D & MAKER', 'Tecnologia', 'https://chat.whatsapp.com/CMpmQqdjLFO4EuhsskbXMP', 'https://gruposdowpp.com.br/foto/calango-impressao-3d-maker-mxam8vgn.jpg', 'Calango Impressão 3D & Maker: ofertas verificadas de impressão 3D e mundo maker no Mercado Livre.'],
+        ['Cupons e Promoções Impressão 3D', 'Tecnologia', 'https://chat.whatsapp.com/LLKMADbb6yWBY6FnyOBVtT', 'https://gruposdowpp.com.br/foto/cupons-e-promocoes-impressao-3d-mwbgkh0b.jpg', 'Cupons e promoções de impressão 3D: filamentos, resinas e acessórios com desconto para makers.'],
+        ['Garimpo 3D', 'Tecnologia', 'https://chat.whatsapp.com/IOP0fAboIy80aB4zyntoDd', 'https://gruposdowpp.com.br/foto/garimpo-3d-mva7mba7.jpg', 'Garimpo 3D: dicas e ofertas de impressão 3D para nunca ficar sem filamento no meio de um projeto.'],
+        ['💥 BRUXO DOS DESCONTOS – Perfumes, roupas e calçados', 'Moda e Beleza', 'https://chat.whatsapp.com/LvhxHLIeRqS1wMTkaaA5vs', 'https://gruposdowpp.com.br/foto/bruxo-dos-descontos-perfumes-roupas-e-calcados-mvycdwci.jpg', 'Bruxo dos Descontos: perfumes, roupas e calçados em oferta, garimpados todos os dias.'],
+        ['Clube Ciclismo - Bike na Veia BR', 'Esportes', 'https://chat.whatsapp.com/HSovbiMih7h4xZhjTx64Ex', 'https://gruposdowpp.com.br/foto/clube-ciclismo-bike-na-veia-br-mxhwuum1.jpg', 'Clube de ciclismo Bike na Veia BR: pedal, treinos e conversa entre ciclistas de todo o Brasil.'],
+        ['#1 CUPONS E PROMOS PARA CICLISMO', 'Esportes', 'https://chat.whatsapp.com/LsJgPkN2hpnK8nw9nnEHvd', 'https://gruposdowpp.com.br/foto/cupons-e-promos-para-ciclismo-1-mr7nowy2.jpg', 'Cupons e promos para ciclismo: bikes, peças e acessórios com desconto para quem pedala.'],
+        ['Caçador de Ofertas - Pesca e Camping', 'Esportes', 'https://chat.whatsapp.com/JOzTyWL3Aj2FwSP30v9lXi', 'https://gruposdowpp.com.br/foto/cacador-de-ofertas-produtos-masculinos-mvsn1f8q.jpg', 'Caçador de Ofertas de pesca e camping: equipamentos e tralhas com preço garimpado para pescadores.'],
+        ['Bombou Promos [#12]', 'Promoções e Cupons', 'https://chat.whatsapp.com/EnxQRIcfZDB3Dd18Ob3Ztr', 'https://gruposdowpp.com.br/foto/namoro-online-mshupwpl.jpg', 'Bombou Promos: promoções que bombam na internet, ofertas relâmpago e cupons conferidos.'],
+        ['OFERTAS MIX 🛍️✨', 'Achadinhos', 'https://chat.whatsapp.com/KHuTojSKfU798dxIoXgenz', 'https://gruposdowpp.com.br/foto/amizade-noturna-mv0hh2hd.jpg', 'Ofertas Mix: achadinhos e ofertas imperdíveis de várias lojas, selecionados todos os dias.'],
+        ['ACHADINHOS DELAS 01 ✨️💛', 'Achadinhos', 'https://chat.whatsapp.com/J5AsOyjsWI26Ui7Ki6BlTi', 'https://gruposdowpp.com.br/foto/achadinhos-delas-01-mpzq4igh.jpg', 'Achadinhos Delas: produtos originais, ofertas e cupons todos os dias, selecionados para elas.'],
+        ['Renda online', 'Negócios', 'https://chat.whatsapp.com/D2LleZstIUGFktunF6MlWl', 'https://gruposdowpp.com.br/foto/vem-pro-time-msa-velmora-mpm0npwv.jpg', 'Renda Online: vender pela internet e empreender no digital, ideias e troca entre quem está construindo renda.'],
+        ['🪙MENTORIA E VENDAS | Marketing Digital', 'Negócios', 'https://chat.whatsapp.com/Fy01cpLtaJd2gcpML3blDh', 'https://gruposdowpp.com.br/foto/mentoria-e-vendas-marketing-digital-mui0cp01.jpg', 'Mentoria e Vendas em Marketing Digital: cursos, ferramentas e comunidade para quem vende online.'],
+        ['#1 Ruiva Indica | Promoções 🔥', 'Promoções e Cupons', 'https://chat.whatsapp.com/Dgdm5QxgYe8JypC3BOHsNQ', 'https://gruposdowpp.com.br/foto/4-achadinhos-da-ruiva-mq5rafz3.jpg', 'Ruiva Indica: achadinhos e promoções selecionados a dedo, com ofertas novas todos os dias.'],
+        ['Garagem & Tech 👨‍💻🔧', 'Carros e Motos', 'https://chat.whatsapp.com/EkN457sftv7FyQoAb8KWrp', 'https://gruposdowpp.com.br/foto/garagem-tech-mupfilnv.jpg', 'Garagem & Tech: ofertas e achados para quem cuida do carro, acessórios e produtos automotivos.'],
+        ['Promo Car', 'Carros e Motos', 'https://chat.whatsapp.com/JJpF7O5SYsqGHP9DiDWcgo', 'https://gruposdowpp.com.br/foto/promo-car-mwydbgvt.jpg', 'Promo Car: promoções para cuidar do carro, limpeza automotiva, som, câmeras e acessórios.'],
+        ['GERAÇÃO FORTE', 'Religião', 'https://chat.whatsapp.com/KopqDtznS3rIRGN1m6N4H7', 'https://gruposdowpp.com.br/foto/ca-mv8ruq2m.jpg', 'Geração Forte: fé, Palavra e regras de convivência para fortalecer a vida espiritual em comunidade.'],
+        ['Comunidade Internacional de Oração Fogo no Altar', 'Religião', 'https://chat.whatsapp.com/GqfGYMwFR67AK1WQ0H7Dp4', 'https://gruposdowpp.com.br/foto/comunidade-internacional-de-oracao-fogo-no-altar-mpo0la1j.jpg', 'Comunidade Internacional de Oração Fogo no Altar: oração, intercessão e comunhão entre cristãos.'],
+        ['#05 SUPLEMENTOS LMC - Promoções e Ofertas 💪🏻', 'Academia e Fitness', 'https://chat.whatsapp.com/FGETFuoEfKK5TsvE6BwbBK', 'https://gruposdowpp.com.br/foto/05-suplementos-lmc-promocoes-e-ofertas-mv03mimd.jpg', 'Suplementos LMC: promoções de suplementos para ficar fitness gastando pouco, creatina, whey e mais.'],
+        ['💪 Achadinhos Fitness & Esporte', 'Academia e Fitness', 'https://chat.whatsapp.com/DqTkhV6z7FcFe0BJzStutM', 'https://gruposdowpp.com.br/foto/achadinhos-fitness-esporte-mxrikxeu.jpg', 'Achadinhos Fitness & Esporte: ofertas e cupons de academia, roupa fitness e tênis de treino.'],
+        ['Promo Fit', 'Academia e Fitness', 'https://chat.whatsapp.com/EVYGopTw3JLIT0POsb9Xyn', 'https://gruposdowpp.com.br/foto/promo-fit-mx663bjq.jpg', 'Promo Fit: suplementos e fitness em promoção, creatina, whey protein, pré-treino e colágeno.'],
+        ['Ellen Stickers', 'Figurinhas', 'https://chat.whatsapp.com/Lk5mienOHqJA5bnIlGgkxK', 'https://gruposdowpp.com.br/foto/-mx84zs8e.jpg', 'Ellen Stickers: clube de figurinhas para WhatsApp, pacotes novos e troca entre membros.'],
+        ['FIGURINHAS | Com Som 😻🔊', 'Figurinhas', 'https://chat.whatsapp.com/CAHHKYsJwgY0Df55umAeL6', 'https://gruposdowpp.com.br/foto/-mxzd192t.jpg', 'Figurinhas com som: figurinhas animadas e com áudio para animar qualquer conversa.'],
+        ['Automobilista 2 Brasil', 'Jogos', 'https://chat.whatsapp.com/KmiOiDcKFEhCvEzHzYXQ9J', 'https://gruposdowpp.com.br/foto/automobilista-2-convocacao-muyi9o7g.jpg', 'Automobilista 2 Brasil: comunidade brasileira do simulador Automobilista 2, corridas e conversa entre pilotos virtuais.'],
+        ['Achadinhos Gamer 🎮🕹 - BitLine #1', 'Jogos', 'https://chat.whatsapp.com/Cex5wSOC1ZF9iFObEz1diT', 'https://gruposdowpp.com.br/foto/achadinhos-gamer-bitline-1-mvn1v3es.jpg', 'Achadinhos Gamer BitLine: promoções de eletrônicos, gadgets e ofertas gamer com bom custo-benefício.'],
+        ['Tech · Fisgou Reserva', 'Tecnologia', 'https://chat.whatsapp.com/IRYWwwDjJto0qEz4uNsMDC', 'https://gruposdowpp.com.br/foto/fisgou-tech-2-mweuvsym.jpg', 'Tech Fisgou: celular, PC, games, fones e gadgets com preço caçado todos os dias.'],
+        ['Baixou o Preço #Gamer', 'Jogos', 'https://chat.whatsapp.com/HuanHr1x8AMCoNoOl6K786', 'https://gruposdowpp.com.br/foto/ofertasgamers-mpzmb0ke.jpg', 'Baixou o Preço Gamer: promoções de games, consoles, controles e acessórios para jogadores.'],
+        ['LinkPromo25', 'Promoções e Cupons', 'https://chat.whatsapp.com/JcxHMQrcrHS4RgnwaeZAPP', 'https://gruposdowpp.com.br/foto/linkpromo25-mp1jqt21.jpg', 'LinkPromo25: os melhores achadinhos e promoções da internet reunidos e atualizados diariamente.'],
+        ['🎮 Achadinhos do Click', 'Jogos', 'https://chat.whatsapp.com/Eru38UYnTL42t0rjROHVhS', 'https://gruposdowpp.com.br/foto/achadinhos-do-click-mxpp9ur0.jpg', 'Achadinhos do Click: ofertas e achadinhos gamer todos os dias, mousepad, mouse e periféricos.'],
+        ['Fortnite – Infinity', 'Jogos', 'https://chat.whatsapp.com/HaPdqa10oVx1KQs5Tenrza', 'https://gruposdowpp.com.br/foto/fortnite-infinity-mxqf03jx.jpg', 'Fortnite Infinity: regras, conversa e jogo entre fãs de Fortnite, com respeito entre os membros.'],
+        ['Radar de Promoções — Corretoras, Bancos e Bônus', 'Investimentos', 'https://chat.whatsapp.com/BLw8wYhCZfO2sPjNdwmBy0', 'https://gruposdowpp.com.br/foto/radar-de-promocoes-corretoras-bancos-e-bonus-mxxit6ix.jpg', 'Radar de Promoções de corretoras e bancos digitais: bônus de cadastro, apps e oportunidades do mercado financeiro.'],
+        ['👁️🔥 TÔ SABENDO — BBB 27 🔥👁️', 'TV', 'https://chat.whatsapp.com/Kbge7kIGMlMDg5n8Enkyng', 'https://gruposdowpp.com.br/foto/to-sabendo-bbb-27-my67pkvf.jpg', 'Tô Sabendo BBB 27: tudo sobre o BBB, provas, paredões, participantes e tretas comentados ao vivo.'],
+        ['Central de Ofertas | Pets', 'Pets e Animais', 'https://chat.whatsapp.com/I41CnZZwTRi3hvl41hhoTa', 'https://gruposdowpp.com.br/foto/central-de-ofertas-pets-mvyqvby5.jpg', 'Central de Ofertas Pets: ração, petiscos, caminhas e brinquedos com ofertas conferidas todo dia.'],
+        ['Achadinhos para Pets #1', 'Pets e Animais', 'https://chat.whatsapp.com/JYDFNE1rpseF35BSBmSloT', 'https://gruposdowpp.com.br/foto/achadinhos-para-pets-1-mwz47v74.jpg', 'Achadinhos para Pets: ofertas de produtos para cães e gatos na Amazon e no Mercado Livre.'],
+        ['Utilidades para o Lar - Casa e Cozinha', 'Receitas', 'https://chat.whatsapp.com/DQ9nZoXqQXz53ELmBwOlBL', 'https://gruposdowpp.com.br/foto/utilidades-para-o-lar-casa-e-cozinha-mv1c8siv.jpg', 'Utilidades para o Lar, Casa e Cozinha: ofertas para equipar a cozinha e deixar a casa prática.'],
+        ['🏠 Achadinhos Casa & Cozinha', 'Receitas', 'https://chat.whatsapp.com/E4pvuvcQY956tIo6nMWHGu', 'https://gruposdowpp.com.br/foto/achadinhos-casa-cozinha-mxrihcjg.jpg', 'Achadinhos Casa & Cozinha: ofertas e cupons de cozinha, limpeza e organização para o lar.'],
+        ['Grupo oficial de pedidos,da música personalizada 🎶🎁', 'Música', 'https://chat.whatsapp.com/KfqAZcbFrNNKvhD3IBVxSG', 'https://gruposdowpp.com.br/foto/musicas-personalizadas-da-alini-mpo4b5az.jpg', 'Pedidos de música personalizada: músicas feitas do seu jeito para aniversários, casamentos e homenagens.'],
+        ['MidiaRockStore🏪👩🏽‍🎤🤘🏾🏴‍☠️', 'Música', 'https://chat.whatsapp.com/FbnmtAYKURL7cJpMz3NJCv', 'https://gruposdowpp.com.br/foto/midiarockstore-mxyq9czu.jpg', 'MidiaRockStore, o clube dos rockers: tudo para o estilo rock, produtos e conversa entre fãs de rock.'],
+        ['Vídeos Achadinhos da Shô', 'Vídeos', 'https://chat.whatsapp.com/C0MBMREwZzLBb9fMMiXifc', 'https://gruposdowpp.com.br/foto/videos-achadinhos-da-sho-mvof1dj0.jpg', 'Vídeos Achadinhos da Shô: vídeos de achadinhos da Shopee para afiliados economizarem tempo criando conteúdo.'],
+    ];
+}
+
+function seed_garimpados6(): array {
+    $pdo = db();
+    $st = $pdo->prepare("SELECT id FROM users WHERE email = ?");
+    $st->execute(['garimpados@achegrupo.store']);
+    $uid = $st->fetchColumn();
+    if (!$uid) {
+        $pdo->prepare("INSERT INTO users (name, email, pass_hash, is_admin) VALUES (?,?,?,0)")
+            ->execute(['AcheLinks Grupos WhatsApp — grupos garimpados', 'garimpados@achegrupo.store', password_hash(bin2hex(random_bytes(24)), PASSWORD_DEFAULT)]);
+        $uid = (int)$pdo->lastInsertId();
+    } else {
+        $uid = (int)$uid;
+    }
+    $inserted = 0; $skipped = 0;
+    $now = date('Y-m-d H:i:s');
+    $freeUntil = garimpado_fixed_until(); // pedido nº 37: garimpado FIXO, sem as 24h do gratis normal
+    foreach (garimpados6_data() as [$name, $cat, $url, $photo, $desc]) {
+        $dup = $pdo->prepare("SELECT id, source FROM groups_whats WHERE invite_url = ? LIMIT 1");
+        $dup->execute([$url]);
+        $row = $dup->fetch(PDO::FETCH_ASSOC);
+        if ($row) {
+            if (($row['source'] ?? '') !== 'garimpado' && !is_owner_replaced_code_157($url)) { // nº 157: anuncio do dono que substituiu garimpado nunca volta a ser garimpado
+                $pdo->prepare("UPDATE groups_whats SET source='garimpado' WHERE id=?")->execute([(int)$row['id']]);
+            }
+            $skipped++;
+            continue;
+        }
+        $probe = probe_invite($url);
+        if ($probe['verdict'] === 'broken') { $skipped++; continue; } // revalidacao falhou: fica de fora
+        if ($photo === '' && is_real_invite_photo((string)($probe['photo_url'] ?? ''))) $photo = $probe['photo_url']; // nº 160: dado garimpado sem foto usa a foto real da sonda
+        $linkStatus = $probe['verdict'] === 'ok' ? 'ok' : 'unknown';
+        $pdo->prepare("INSERT INTO groups_whats (user_id, name, category, description, invite_url, photo_url, banner_url, rules, city, state, is_adult, status, block_reason, clicks, highlight_until, link_status, link_checked_at, free_expires_at, source, created_at) VALUES (?,?,?,?,?,?, '', '', '', '', 0, 'approved', '', 0, NULL, ?, ?, ?, 'garimpado', ?)")
+            ->execute([$uid, $name, $cat, $desc, $url, $photo, $linkStatus, $now, $freeUntil, $now]);
+        register_free_use(['invite_url' => $url, 'name' => $name, 'photo_url' => $photo], $uid, 'garimpados@achegrupo.store', (int)$pdo->lastInsertId());
+        $inserted++;
+    }
+    return [$inserted, $skipped];
+}
+
 // Gatilho unico da quarta leva: chamado na home, roda o seed UMA vez
 // (marcador data/garimpados4-seeded.txt, o mesmo do seed-garimpados4.php)
 // e nunca repete. Falha de rede na revalidacao nao quebra a visita.
@@ -4916,6 +5022,19 @@ function maybe_seed_garimpados5(): void {
     if (file_exists($marker)) return;
     try {
         [$n, $pulados] = seed_garimpados5();
+        if (!is_dir(__DIR__ . '/data')) mkdir(__DIR__ . '/data', 0775, true);
+        file_put_contents($marker, date('c') . " inseridos=$n pulados=$pulados\n");
+    } catch (Throwable $e) { /* tenta de novo numa proxima visita */ }
+}
+
+// Gatilho unico da sexta leva: chamado na home, roda o seed UMA vez
+// (marcador data/garimpados6-seeded.txt, o mesmo do seed-garimpados6.php)
+// e nunca repete. Falha de rede na revalidacao nao quebra a visita.
+function maybe_seed_garimpados6(): void {
+    $marker = __DIR__ . '/data/garimpados6-seeded.txt';
+    if (file_exists($marker)) return;
+    try {
+        [$n, $pulados] = seed_garimpados6();
         if (!is_dir(__DIR__ . '/data')) mkdir(__DIR__ . '/data', 0775, true);
         file_put_contents($marker, date('c') . " inseridos=$n pulados=$pulados\n");
     } catch (Throwable $e) { /* tenta de novo numa proxima visita */ }
