@@ -55,6 +55,8 @@ $guideLast = [
     'grupos-de-whatsapp-de-musica' => '2026-12-28',
     'grupos-de-whatsapp-de-educacao-e-cursos' => '2026-12-28',
     'grupos-de-whatsapp-de-academia-e-fitness' => '2026-12-28',
+    'grupos-de-whatsapp-de-cidades' => '2026-12-30',
+    'grupos-de-whatsapp-de-esportes' => '2026-12-30',
 ];
 foreach (guides() as $slug => $g) $add(site_base() . '/guia/' . $slug . '/', 'monthly', 0.6, $guideLast[$slug] ?? '2026-12-22');
 $staticLast = date('Y-m-d', (int)(@filemtime(__DIR__ . '/index.php') ?: strtotime('2026-12-22')));
